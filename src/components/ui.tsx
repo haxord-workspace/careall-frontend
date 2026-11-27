@@ -59,9 +59,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 function ToastItem({ t }: { t: Toast }) {
   const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (ref.current) gsap.from(ref.current, { y: 16, opacity: 0, duration: 0.28, ease: 'power2.out' });
-  }, []);
+  useLayoutEffect(() => popIn(ref.current, 16), []);
   return (
     <div ref={ref} className="toast">
       <span className={`ci ${t.kind === 'ok' ? 'bg-g' : 'bg-r'}`}>
@@ -73,6 +71,19 @@ function ToastItem({ t }: { t: Toast }) {
 }
 
 // ---------- motion ----------
+
+/**
+ * Slides an element in. Always animates TO full opacity and clears the inline styles at the end,
+ * so a re-run (React StrictMode runs effects twice in development) can never leave it faded.
+ */
+function popIn(el: HTMLElement | null, y: number): () => void {
+  if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return () => undefined;
+  const tw = gsap.fromTo(el, { y, opacity: 0 }, { y: 0, opacity: 1, duration: 0.25, ease: 'power2.out', clearProps: 'transform,opacity' });
+  return () => {
+    tw.kill();
+    gsap.set(el, { clearProps: 'transform,opacity' });
+  };
+}
 
 /** Small entrance animation for a page: children with [data-a] rise in, staggered. Respects reduced motion. */
 export function useEnter(dep: unknown = null) {
@@ -203,12 +214,15 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
 
 export function Modal({ title, onClose, children, footer, wide }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (ref.current) gsap.from(ref.current, { y: 24, opacity: 0, duration: 0.25, ease: 'power2.out' });
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+  // Animate once on open (not on every parent re-render).
+  useLayoutEffect(() => popIn(ref.current, 24), []);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && close.current();
     window.addEventListener('keydown', esc);
     return () => window.removeEventListener('keydown', esc);
-  }, [onClose]);
+  }, []);
   return (
     <div className="ov" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={ref} className={`md ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
