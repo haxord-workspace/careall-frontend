@@ -117,6 +117,8 @@ function Sidebar({ items, open, onNav, portal }: { items: NavItem[]; open: boole
           <small>{portal ? (user?.organisation?.shortName ?? 'Client portal') : 'Staff workspace'}</small>
         </span>
       </div>
+      {/* Only the links scroll; the logo above and the switch card below stay in place. */}
+      <nav className="side-nav">
       {items
         .filter((i) => !i.perm || can(i.perm))
         .map((i) =>
@@ -150,7 +152,7 @@ function Sidebar({ items, open, onNav, portal }: { items: NavItem[]; open: boole
             </NavLink>
           ),
         )}
-      <div className="sp" />
+      </nav>
       <div className="swc">
         <p>{portal ? 'Careall staff member? Use the staff sign-in.' : 'Testing the client view? Sign in as a client user.'}</p>
         <button
