@@ -1,0 +1,86 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { fileUrl, openFile, upload } from '../lib/api';
+import { initials, grad } from '../lib/format';
+import { Icon } from './icons';
+import { useToast } from './ui';
+
+/** Shows a protected image (photo, logo) fetched with the user's token. Nothing is public. */
+export function SecureImg({ id, alt, fallback }: { id: string | null | undefined; alt: string; fallback?: ReactNode }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    setSrc(null);
+    if (id) fileUrl(id).then((u) => live && setSrc(u)).catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [id]);
+  if (!src) return <>{fallback ?? null}</>;
+  return <img src={src} alt={alt} />;
+}
+
+export function Avatar({ name, fileId, size = '' }: { name: string; fileId?: string | null; size?: '' | 'sm' | 'lg' | 'xl' }) {
+  return (
+    <span className={`av ${size} ${grad(name)}`}>
+      <SecureImg id={fileId} alt={name} fallback={initials(name)} />
+    </span>
+  );
+}
+
+export function SecureVideo({ id }: { id: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    fileUrl(id).then(setSrc).catch(() => undefined);
+  }, [id]);
+  return src ? <video src={src} controls style={{ width: '100%', borderRadius: 14, background: '#000', maxHeight: 360 }} /> : <div className="spin" />;
+}
+
+/** Upload box. Calls onUploaded with the new file id. */
+export function FileDrop({ kind, accept, label, hint, onUploaded, previewId, image }: { kind: string; accept: string; label: string; hint?: string; onUploaded: (id: string, name: string) => void | Promise<void>; previewId?: string | null; image?: boolean }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [name, setName] = useState<string | null>(null);
+  const toast = useToast();
+  async function pick(f: File | undefined) {
+    if (!f) return;
+    setBusy(true);
+    try {
+      const r = await upload(f, kind);
+      setName(f.name);
+      await onUploaded(r.id, f.name);
+    } catch (e) {
+      toast((e as Error).message, 'err');
+    } finally {
+      setBusy(false);
+      if (ref.current) ref.current.value = '';
+    }
+  }
+  return (
+    <label
+      className="dz"
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        pick(e.dataTransfer.files[0]);
+      }}
+    >
+      <div className="ph0">{image && previewId ? <SecureImg id={previewId} alt={label} fallback={<Icon n="image" />} /> : <Icon n={busy ? 'refresh' : previewId ? 'check' : 'upload'} />}</div>
+      <div style={{ minWidth: 0 }}>
+        <b>{label}</b>
+        <div className="mut" style={{ fontSize: 12.5 }}>{busy ? 'Uploading and encrypting…' : name ?? (previewId ? 'Uploaded. Click to replace.' : hint ?? 'Click or drop a file')}</div>
+      </div>
+      <input ref={ref} type="file" accept={accept} style={{ display: 'none' }} onChange={(e) => pick(e.target.files?.[0])} />
+    </label>
+  );
+}
+
+export function FileButton({ id, children = 'Open' }: { id: string | null | undefined; children?: ReactNode }) {
+  const toast = useToast();
+  if (!id) return <span className="mut">–</span>;
+  return (
+    <button className="btn sm s" onClick={() => openFile(id).catch((e) => toast((e as Error).message, 'err'))}>
+      <Icon n="eye" size="sm" />
+      {children}
+    </button>
+  );
+}

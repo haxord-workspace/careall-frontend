@@ -1,0 +1,9 @@
+{
+  "name": "Careall",
+  "short_name": "Careall",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F1F4FC",
+  "theme_color": "#0F2A78",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

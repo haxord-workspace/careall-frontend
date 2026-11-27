@@ -1,0 +1,298 @@
+import { useEffect, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { post } from '../lib/api';
+import { useAuth } from '../lib/auth';
+import { ago } from '../lib/format';
+import { Avatar } from './files';
+import { Icon } from './icons';
+import { useQ } from './ui';
+
+interface NavItem {
+  label: string;
+  icon: string;
+  tone: string;
+  to?: string;
+  perm?: string;
+  children?: Array<{ label: string; to: string; perm?: string; action?: 'view' | 'create' | 'edit' | 'approve' }>;
+}
+
+export const STAFF_NAV: NavItem[] = [
+  { label: 'Dashboard', icon: 'home', tone: 'bg-p', to: '/staff' },
+  {
+    label: 'Candidates', icon: 'users', tone: 'bg-c', perm: 'candidates',
+    children: [
+      { label: 'All candidates', to: '/staff/candidates' },
+      { label: 'Add candidate', to: '/staff/candidates/new', perm: 'candidates', action: 'create' },
+      { label: 'Private requests', to: '/staff/private-requests' },
+      { label: 'Agents', to: '/staff/agents', perm: 'agents' },
+    ],
+  },
+  {
+    label: 'Processing', icon: 'plane', tone: 'bg-v', perm: 'lmis',
+    children: [
+      { label: 'LMIS board', to: '/staff/processing' },
+      { label: 'Candidate costs', to: '/staff/costs', perm: 'costs' },
+      { label: 'Guarantee cases', to: '/staff/guarantee' },
+    ],
+  },
+  { label: 'Clients', icon: 'building', tone: 'bg-g', to: '/staff/clients', perm: 'clients' },
+  { label: 'Invoices', icon: 'doc', tone: 'bg-a', to: '/staff/invoices', perm: 'invoices' },
+  {
+    label: 'Accounting', icon: 'book', tone: 'bg-r', perm: 'accounting',
+    children: [
+      { label: 'Day book', to: '/staff/accounting/day-book' },
+      { label: 'Receipts', to: '/staff/accounting/vouchers?group=receipt' },
+      { label: 'Payments', to: '/staff/accounting/vouchers?group=payment' },
+      { label: 'Contra', to: '/staff/accounting/vouchers?group=contra' },
+      { label: 'Journal', to: '/staff/accounting/vouchers?group=journal' },
+      { label: 'Cash and bank', to: '/staff/accounting/cash-bank' },
+      { label: 'Ledgers', to: '/staff/accounting/ledgers' },
+      { label: 'Bills and vendors', to: '/staff/accounting/bills' },
+      { label: 'Bank reconciliation', to: '/staff/accounting/reconciliation' },
+    ],
+  },
+  {
+    label: 'Reports', icon: 'chart', tone: 'bg-c', perm: 'accounting',
+    children: [
+      { label: 'Trial balance', to: '/staff/reports/trial-balance' },
+      { label: 'Profit and loss', to: '/staff/reports/profit-loss' },
+      { label: 'Balance sheet', to: '/staff/reports/balance-sheet' },
+      { label: 'Candidate-wise', to: '/staff/reports/candidate-wise' },
+      { label: 'Client-wise', to: '/staff/reports/client-wise' },
+    ],
+  },
+  {
+    label: 'Settings', icon: 'gear', tone: 'bg-v', perm: 'settings',
+    children: [
+      { label: 'Company and tax', to: '/staff/settings' },
+      { label: 'Countries and skills', to: '/staff/settings/lists' },
+      { label: 'Users and roles', to: '/staff/settings/users', perm: 'users' },
+      { label: 'Accounting periods', to: '/staff/settings/periods', perm: 'accounting' },
+    ],
+  },
+];
+
+export const PORTAL_NAV: NavItem[] = [
+  { label: 'Home', icon: 'home', tone: 'bg-p', to: '/portal' },
+  { label: 'Browse candidates', icon: 'users', tone: 'bg-c', to: '/portal/candidates' },
+  { label: 'My selections', icon: 'clip', tone: 'bg-g', to: '/portal/selections' },
+  { label: 'Invoices', icon: 'doc', tone: 'bg-a', to: '/portal/invoices' },
+  { label: 'Private requests', icon: 'heart', tone: 'bg-r', to: '/portal/private-requests' },
+  { label: 'CV template', icon: 'image', tone: 'bg-v', to: '/portal/cv-template' },
+  { label: 'Team', icon: 'user', tone: 'bg-c', to: '/portal/team' },
+];
+
+const STAFF_TABS = [
+  { label: 'Home', icon: 'home', to: '/staff' },
+  { label: 'Candidates', icon: 'users', to: '/staff/candidates', perm: 'candidates' },
+  { label: 'Processing', icon: 'plane', to: '/staff/processing', perm: 'lmis' },
+  { label: 'Accounts', icon: 'book', to: '/staff/accounting/day-book', perm: 'accounting' },
+];
+const PORTAL_TABS = [
+  { label: 'Home', icon: 'home', to: '/portal' },
+  { label: 'Browse', icon: 'users', to: '/portal/candidates' },
+  { label: 'Selections', icon: 'clip', to: '/portal/selections' },
+  { label: 'Invoices', icon: 'doc', to: '/portal/invoices' },
+];
+
+function Sidebar({ items, open, onNav, portal }: { items: NavItem[]; open: boolean; onNav: () => void; portal: boolean }) {
+  const { can, user, logout } = useAuth();
+  const loc = useLocation();
+  const nav = useNavigate();
+  const here = loc.pathname + loc.search;
+  const isOn = (to: string) => (to.includes('?') ? here === to : loc.pathname === to.split('?')[0] && !loc.search.includes('group='));
+  const [exp, setExp] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    const m: Record<string, boolean> = {};
+    for (const i of items) if (i.children?.some((c) => loc.pathname.startsWith(c.to.split('?')[0]))) m[i.label] = true;
+    setExp((x) => ({ ...x, ...m }));
+  }, [loc.pathname]);
+  const brand = useQ<{ name: string; logoUrl: string | null }>(['branding'], '/public/branding');
+  return (
+    <aside className={`side ${open ? 'open' : ''}`} aria-label="Main navigation">
+      <div className="brand">
+        <span className="logo">{brand.data?.logoUrl ? <img src={brand.data.logoUrl} alt="" /> : 'C'}</span>
+        <span>
+          Careall
+          <small>{portal ? (user?.organisation?.shortName ?? 'Client portal') : 'Staff workspace'}</small>
+        </span>
+      </div>
+      {items
+        .filter((i) => !i.perm || can(i.perm))
+        .map((i) =>
+          i.children ? (
+            <div key={i.label}>
+              <button className="nv" aria-expanded={Boolean(exp[i.label])} onClick={() => setExp((x) => ({ ...x, [i.label]: !x[i.label] }))}>
+                <span className={`ch ${i.tone}`}>
+                  <Icon n={i.icon} size="sm" />
+                </span>
+                {i.label}
+                <Icon n="chev" size="sm" className="cvx" />
+              </button>
+              {exp[i.label] && (
+                <div className="sub">
+                  {i.children
+                    .filter((c) => !c.perm || can(c.perm, c.action ?? 'view'))
+                    .map((c) => (
+                      <Link key={c.to} to={c.to} className={isOn(c.to) ? 'on' : ''} onClick={onNav}>
+                        {c.label}
+                      </Link>
+                    ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <NavLink key={i.to} to={i.to!} end className={({ isActive }) => `nv ${isActive ? 'on' : ''}`} onClick={onNav}>
+              <span className={`ch ${i.tone}`}>
+                <Icon n={i.icon} size="sm" />
+              </span>
+              {i.label}
+            </NavLink>
+          ),
+        )}
+      <div className="sp" />
+      <div className="swc">
+        <p>{portal ? 'Careall staff member? Use the staff sign-in.' : 'Testing the client view? Sign in as a client user.'}</p>
+        <button
+          className="swb"
+          onClick={() => logout(portal ? '/login' : '/login?portal=client')}
+        >
+          {portal ? 'Switch to staff sign-in' : 'Switch to client sign-in'}
+        </button>
+      </div>
+    </aside>
+  );
+}
+
+function Notifications() {
+  const [open, setOpen] = useState(false);
+  const q = useQ<Array<{ id: string; title: string; body: string | null; link: string | null; readAt: string | null; createdAt: string }>>(['notifications'], '/notifications');
+  const unread = (q.data ?? []).filter((n) => !n.readAt).length;
+  const nav = useNavigate();
+  return (
+    <div style={{ position: 'relative' }}>
+      <button className="iconb" aria-label="Notifications" onClick={() => setOpen((o) => !o)}>
+        <Icon n="bell" />
+        {unread > 0 && <span className="badge">{unread}</span>}
+      </button>
+      {open && (
+        <div className="dd" style={{ right: 0, top: 50 }} onMouseLeave={() => setOpen(false)}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <h4>Notifications</h4>
+            {unread > 0 && (
+              <button className="btn sm ghost" onClick={() => post('/notifications/read-all').then(() => q.refetch())}>
+                Mark all read
+              </button>
+            )}
+          </div>
+          {(q.data ?? []).length === 0 && <div className="empty">Nothing new</div>}
+          {(q.data ?? []).map((n) => (
+            <div
+              key={n.id}
+              className="it"
+              onClick={() => {
+                post(`/notifications/${n.id}/read`).then(() => q.refetch());
+                setOpen(false);
+                if (n.link) nav(n.link);
+              }}
+            >
+              <span className={`av sm ${n.readAt ? '' : 'bg-p'}`} style={n.readAt ? { background: '#E2E8F0', color: '#64748B' } : undefined}>
+                <Icon n="bell" size="sm" />
+              </span>
+              <div>
+                <b style={{ fontSize: 13 }}>{n.title}</b>
+                {n.body && <div className="mut" style={{ fontSize: 12 }}>{n.body}</div>}
+                <div className="mut" style={{ fontSize: 11 }}>{ago(n.createdAt)}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function UserMenu() {
+  const { user, logout } = useAuth();
+  const [open, setOpen] = useState(false);
+  const nav = useNavigate();
+  if (!user) return null;
+  return (
+    <div style={{ position: 'relative' }}>
+      <button className="usr" onClick={() => setOpen((o) => !o)} aria-label="Account menu">
+        <Avatar name={user.fullName} />
+        <span className="nm" style={{ textAlign: 'left', lineHeight: 1.2 }}>
+          <b style={{ display: 'block', fontSize: 13 }}>{user.fullName}</b>
+          <span className="mut" style={{ fontSize: 11.5 }}>{user.role.name}</span>
+        </span>
+      </button>
+      {open && (
+        <div className="dd" style={{ right: 0, top: 50, width: 240 }} onMouseLeave={() => setOpen(false)}>
+          <div className="it" onClick={() => nav('/account/password')}>
+            <Icon n="lock" /> Change password
+          </div>
+          <div
+            className="it"
+            onClick={() => logout(user.type === 'client' ? '/login?portal=client' : '/login')}
+          >
+            <Icon n="out" /> Sign out
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function titleFor(items: NavItem[], path: string): string {
+  for (const i of items) {
+    if (i.to && (i.to === path || (i.to !== '/staff' && i.to !== '/portal' && path.startsWith(i.to)))) return i.label;
+    for (const c of i.children ?? []) if (path.startsWith(c.to.split('?')[0])) return c.label;
+  }
+  return 'Careall';
+}
+
+export function Shell({ portal }: { portal: boolean }) {
+  const [open, setOpen] = useState(false);
+  const { can } = useAuth();
+  const loc = useLocation();
+  const items = portal ? PORTAL_NAV : STAFF_NAV;
+  const tabs = (portal ? PORTAL_TABS : STAFF_TABS).filter((t) => !('perm' in t) || !t.perm || can(t.perm as string));
+  useEffect(() => {
+    setOpen(false);
+    window.scrollTo({ top: 0 });
+  }, [loc.pathname]);
+  return (
+    <div className="app">
+      <Sidebar items={items} open={open} onNav={() => setOpen(false)} portal={portal} />
+      <div className={`scrim ${open ? 'open' : ''}`} onClick={() => setOpen(false)} />
+      <div className="main">
+        <header className="top">
+          <button className="iconb menu-b" aria-label="Open menu" onClick={() => setOpen(true)}>
+            <Icon n="menu" />
+          </button>
+          <span className="ttl">{titleFor(items, loc.pathname)}</span>
+          <div style={{ flex: 1 }} />
+          <Notifications />
+          <UserMenu />
+        </header>
+        <main className="page">
+          <div className="wrap">
+            <Outlet />
+          </div>
+        </main>
+      </div>
+      <nav className="tabbar" aria-label="Quick navigation">
+        {tabs.map((t) => (
+          <NavLink key={t.to} to={t.to} end={t.to === '/staff' || t.to === '/portal'} className={({ isActive }) => (isActive ? 'on' : '')}>
+            <Icon n={t.icon} />
+            {t.label}
+          </NavLink>
+        ))}
+        <button onClick={() => setOpen(true)}>
+          <Icon n="more" />
+          More
+        </button>
+      </nav>
+    </div>
+  );
+}

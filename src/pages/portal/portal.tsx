@@ -1,0 +1,469 @@
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { CvView, SAMPLE_CV, type CvTemplate } from '../../components/cv';
+import { FileButton, FileDrop, SecureImg, SecureVideo } from '../../components/files';
+import { Icon } from '../../components/icons';
+import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, useDebounced, useEnter, useM, useQ } from '../../components/ui';
+import { patch, post, put } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
+import { date, dateTime, grad, initials, label, money } from '../../lib/format';
+import { ClientUserModal, TempPassword } from '../staff/clients';
+import { InvoiceView, type InvoiceData } from '../staff/invoices';
+
+export function PortalHome() {
+  const q = useQ<any>(['portal-overview'], '/portal/overview');
+  const { user } = useAuth();
+  const nav = useNavigate();
+  const ref = useEnter(q.data);
+  return (
+    <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+      <section className="hero" data-a>
+        <h1>Welcome, {user?.fullName.split(' ')[0]}</h1>
+        <p>{user?.organisation?.name}{user?.partner ? ` · ${user.partner.name}` : ''}</p>
+        <div className="acts" style={{ marginTop: 16 }}>
+          <button className="btn" onClick={() => nav('/portal/candidates')}><Icon n="users" size="sm" /> Browse candidates</button>
+          <button className="btn s" onClick={() => nav('/portal/selections')}><Icon n="clip" size="sm" /> My selections</button>
+        </div>
+      </section>
+      <Loading q={q}>
+        {() => (
+          <>
+            <div className="kpis">
+              <Kpi icon="users" tone="c" value={q.data.available} label="Available now" />
+              <Kpi icon="clip" tone="p" value={q.data.active} label="In process" />
+              <Kpi icon="upload" tone="a" value={q.data.awaitingVisa} label="Waiting for your visa" />
+              <Kpi icon="plane" tone="g" value={q.data.departed} label="Departed" />
+              <Kpi icon="doc" tone="r" value={q.data.openInvoices} label={`Open invoices${q.data.overdueInvoices ? ` (${q.data.overdueInvoices} overdue)` : ''}`} />
+            </div>
+            <Card title="Latest selections" actions={<Link className="btn sm s" to="/portal/selections">All</Link>}>
+              {q.data.recent.length === 0 ? (
+                <Empty icon="users" title="You have not selected anyone yet"><Link to="/portal/candidates">Browse candidates</Link></Empty>
+              ) : (
+                q.data.recent.map((s: any) => <SelectionRow key={s.id} s={s} />)
+              )}
+            </Card>
+          </>
+        )}
+      </Loading>
+    </div>
+  );
+}
+
+function SelectionRow({ s }: { s: any }) {
+  const nav = useNavigate();
+  return (
+    <div className="line-it" style={{ alignItems: 'center', cursor: 'pointer' }} onClick={() => nav(`/portal/selections/${s.id}`)}>
+      <span className={`av ${grad(s.fullName)}`}><SecureImg id={s.photoFileId} alt={s.fullName} fallback={initials(s.fullName)} /></span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <b>{s.fullName}</b>
+        <div className="mut" style={{ fontSize: 12 }}>{s.refNo} · {s.stageName}{s.partner ? ` · ${s.partner}` : ''}</div>
+      </div>
+      {s.lmisStatus && <span className="pill vi">{label(s.lmisStatus)}</span>}
+      {s.status === 'selected' && !s.hasVisa ? <span className="pill wa">Upload visa</span> : <Pill s={s.status} />}
+    </div>
+  );
+}
+
+export function PortalCandidates() {
+  const [f, setF] = useState({ q: '', religion: '', minAge: '', maxAge: '', experienced: '' });
+  const dq = useDebounced(f.q);
+  const list = useQ<{ total: number; items: Array<{ id: string; refNo: string; fullName: string; age: number; religion: string | null; maritalStatus: string | null; experienceYears: number; skills: string[]; photoFileId: string | null }> }>(['portal-candidates'], '/portal/candidates', { q: dq, religion: f.religion, minAge: f.minAge, maxAge: f.maxAge, experienced: f.experienced, limit: 200 });
+  const nav = useNavigate();
+  const ref = useEnter(list.data);
+  return (
+    <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <PageHead title="Browse candidates" sub={list.data ? `${list.data.total} candidates available to you right now` : 'Candidates published for your country'} />
+      <div className="toolbar" data-a>
+        <SearchBox value={f.q} onChange={(v) => setF({ ...f, q: v })} placeholder="Name, ref or skill" />
+        <select className="inp" value={f.religion} onChange={(e) => setF({ ...f, religion: e.target.value })} aria-label="Religion">
+          <option value="">Any religion</option>
+          <option value="muslim">Muslim</option>
+          <option value="christian">Christian</option>
+          <option value="other">Other</option>
+        </select>
+        <select className="inp" value={f.experienced} onChange={(e) => setF({ ...f, experienced: e.target.value })} aria-label="Experience">
+          <option value="">Any experience</option>
+          <option value="yes">Experienced abroad</option>
+          <option value="no">First time</option>
+        </select>
+        <input className="inp" style={{ minWidth: 90, width: 90 }} type="number" placeholder="Min age" value={f.minAge} onChange={(e) => setF({ ...f, minAge: e.target.value })} />
+        <input className="inp" style={{ minWidth: 90, width: 90 }} type="number" placeholder="Max age" value={f.maxAge} onChange={(e) => setF({ ...f, maxAge: e.target.value })} />
+      </div>
+      <Loading q={list}>
+        {() =>
+          list.data!.items.length === 0 ? (
+            <Card><Empty icon="users" title="No candidates match">New candidates are published regularly.</Empty></Card>
+          ) : (
+            <div className="cg">
+              {list.data!.items.map((c) => (
+                <div key={c.id} className="cc" data-a>
+                  <div className={`im ${grad(c.fullName)}`} onClick={() => nav(`/portal/candidates/${c.id}`)}>
+                    <SecureImg id={c.photoFileId} alt={c.fullName} fallback={initials(c.fullName)} />
+                  </div>
+                  <div className="bd2">
+                    <b style={{ fontSize: 16 }}>{c.fullName}</b>
+                    <span className="mut">{c.refNo} · {c.age} years · {label(c.religion)}</span>
+                    <div>{c.skills.slice(0, 4).map((s) => <span key={s} className="tg">{s}</span>)}</div>
+                    <span className="mut" style={{ fontSize: 12.5 }}>{c.experienceYears ? `${c.experienceYears} years abroad` : 'First time abroad'}</span>
+                    <Btn kind="p" small onClick={() => nav(`/portal/candidates/${c.id}`)}>View CV</Btn>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )
+        }
+      </Loading>
+    </div>
+  );
+}
+
+export function PortalCandidate() {
+  const { id } = useParams();
+  const q = useQ<any>(['portal-candidate', id], `/portal/candidates/${id}`);
+  const tpl = useQ<CvTemplate | null>(['cv-template'], '/portal/cv-template');
+  const { can } = useAuth();
+  const nav = useNavigate();
+  const [confirm, setConfirm] = useState(false);
+  const sel = useM(() => post<{ placementId: string }>(`/portal/candidates/${id}/select`, {}), { ok: 'Selected. Upload the visa and agreement next.', invalidate: [['portal-candidates'], ['portal-overview']], onDone: (r) => nav(`/portal/selections/${r.placementId}`) });
+  const ref = useEnter(q.data?.id);
+  return (
+    <Loading q={q}>
+      {() => {
+        const c = q.data;
+        const t: CvTemplate = tpl.data ?? { layout: 'classic', primaryColor: '#4338CA', displayName: 'Careall', contactLine: null, footerText: null, logoUrl: null };
+        return (
+          <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <div className="crumb noprint" data-a><Link to="/portal/candidates">Browse candidates</Link> / {c.refNo}</div>
+            <div className="acts noprint" data-a>
+              {c.placementId ? (
+                <Link className="btn g" to={`/portal/selections/${c.placementId}`}><Icon n="check" size="sm" /> Selected by you</Link>
+              ) : (
+                can('portal', 'create') && <Btn kind="p" icon="check" onClick={() => setConfirm(true)}>Select this candidate</Btn>
+              )}
+              <Btn icon="print" onClick={() => window.print()}>Download CV</Btn>
+              <Link className="btn s" to="/portal/cv-template">Edit my CV template</Link>
+            </div>
+            <CvView t={t} c={c} />
+            {c.media.intro_video && (
+              <Card title="Introduction video" className="noprint">
+                <div style={{ maxWidth: 560 }}><SecureVideo id={c.media.intro_video} /></div>
+              </Card>
+            )}
+            {c.media.full_photo && (
+              <Card title="Full-length photo" className="noprint">
+                <div style={{ maxWidth: 280, borderRadius: 16, overflow: 'hidden' }}><SecureImg id={c.media.full_photo} alt="Full-length photo" /></div>
+              </Card>
+            )}
+            {confirm && (
+              <Modal title={`Select ${c.fullName}?`} onClose={() => setConfirm(false)} footer={<><Btn onClick={() => setConfirm(false)}>Cancel</Btn><Btn kind="p" busy={sel.isPending} onClick={() => sel.mutate(undefined)}>Yes, select her</Btn></>}>
+                <p>She is reserved for you as soon as you confirm and is hidden from other clients. Next, upload the visa and the signed agreement.</p>
+              </Modal>
+            )}
+          </div>
+        );
+      }}
+    </Loading>
+  );
+}
+
+export function PortalSelections() {
+  const q = useQ<any[]>(['portal-selections'], '/portal/selections');
+  const ref = useEnter(q.data);
+  return (
+    <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <PageHead title="My selections" sub="Track each candidate from selection to arrival." />
+      <Card>
+        <Loading q={q}>
+          {() => (q.data!.length === 0 ? <Empty icon="clip" title="No selections yet"><Link to="/portal/candidates">Browse candidates</Link></Empty> : q.data!.map((s) => <SelectionRow key={s.id} s={s} />))}
+        </Loading>
+      </Card>
+    </div>
+  );
+}
+
+export function PortalSelection() {
+  const { id } = useParams();
+  const q = useQ<any>(['portal-selection', id], `/portal/selections/${id}`);
+  const { can } = useAuth();
+  const [cancel, setCancel] = useState(false);
+  const [visaNo, setVisaNo] = useState('');
+  const reload = () => q.refetch();
+  const ref = useEnter(q.data?.status);
+  const cancelM = useM((reason: string) => post(`/portal/selections/${id}/cancel`, { reason }), { ok: 'Selection cancelled', onDone: () => (setCancel(false), reload()) });
+  const visa = useM((fileId: string) => post(`/portal/selections/${id}/visa`, { fileId, visaNumber: visaNo || null }), { ok: 'Visa uploaded. Careall has been notified.', onDone: reload });
+  const agr = useM((fileId: string) => post(`/portal/selections/${id}/agreement`, { fileId }), { ok: 'Agreement uploaded', onDone: reload });
+  return (
+    <Loading q={q}>
+      {() => {
+        const s = q.data;
+        const live = ['selected', 'visa_received', 'processing'].includes(s.status);
+        return (
+          <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+            <div className="crumb" data-a><Link to="/portal/selections">My selections</Link> / {s.candidate.refNo}</div>
+            <section className="hero" data-a>
+              <h1>{s.candidate.fullName ?? 'Candidate'}</h1>
+              <p>{s.candidate.refNo} · selected {date(s.selectedAt)} · {label(s.status)}</p>
+              <div className="acts" style={{ marginTop: 14 }}>
+                {s.candidate.fullName && <Link className="btn s sm" to={`/portal/candidates/${s.candidate.id}`}>CV</Link>}
+                {s.status === 'selected' && can('portal', 'delete') && <Btn small kind="d" onClick={() => setCancel(true)}>Cancel selection</Btn>}
+              </div>
+            </section>
+            {s.cancelReason && <div className="card" style={{ background: '#FFF1F2' }}><b>{label(s.status)}:</b> {s.cancelReason}</div>}
+            {live && can('portal', 'create') && (
+              <Card title="Your documents" actions={<span className="mut"><Icon n="lock" size="sm" /> Encrypted on upload</span>}>
+                <div className="g2">
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <Field label="Visa number (optional)"><input value={visaNo} onChange={(e) => setVisaNo(e.target.value)} /></Field>
+                    <FileDrop kind="document" accept="image/*,application/pdf" label="Visa" hint="PDF or photo" previewId={s.visaFileId} onUploaded={(fid) => visa.mutateAsync(fid).then(() => undefined)} />
+                  </div>
+                  <FileDrop kind="document" accept="image/*,application/pdf" label="Signed agreement" hint="PDF or photo" previewId={s.agreementFileId} onUploaded={(fid) => agr.mutateAsync(fid).then(() => undefined)} />
+                </div>
+              </Card>
+            )}
+            <div className="g2">
+              <Card title="Progress">
+                <div className="tl">
+                  {s.timeline.map((t: any) => (
+                    <div key={t.code} className={`t ${t.state === 'done' ? 'dn' : t.state === 'skipped' ? 'sk' : t.state === 'current' ? 'cur' : ''}`}>
+                      <span className="d">{t.state === 'done' && <Icon n="check" size="sm" />}</span>
+                      <b style={{ fontWeight: t.state === 'current' ? 800 : 600 }}>{t.name}</b>
+                      <span className="tm">{t.at ? date(t.at) : ''}</span>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+              <Card title="LMIS">
+                {s.lmis.length === 0 ? <Empty icon="clock" title="Not submitted to LMIS yet" /> : (
+                  <div className="tl">
+                    {s.lmis.map((l: any) => (
+                      <div key={l.status} className="t dn">
+                        <span className="d"><Icon n="check" size="sm" /></span>
+                        <b>{label(l.status)}</b>
+                        <span className="tm">{dateTime(l.at)}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="kv" style={{ marginTop: 14 }}>
+                  <span>Expected travel</span><b>{date(s.expectedTravelDate)}</b>
+                  <span>Travelled</span><b>{date(s.travelDate)}</b>
+                  <span>Flight</span><b>{s.flightDetails ?? '–'}</b>
+                  <span>Guarantee</span><b>{s.guaranteeEndsOn ? `until ${date(s.guaranteeEndsOn)}` : `${s.guaranteeMonths} months from arrival`}</b>
+                </div>
+              </Card>
+            </div>
+            <div className="g2">
+              <Card title="Documents">
+                {s.documents.length === 0 ? <Empty icon="file" title="No documents yet" /> : s.documents.map((d: any) => (
+                  <div key={d.id} className="line-it" style={{ alignItems: 'center' }}>
+                    <span style={{ flex: 1 }}>{d.typeName}</span>
+                    <Pill s={d.status} />
+                    <FileButton id={d.fileId} />
+                  </div>
+                ))}
+              </Card>
+              <Card title="Invoice">
+                {s.invoice ? (
+                  <Link to={`/portal/invoices/${s.invoice.id}`} className="line-it" style={{ color: 'inherit', alignItems: 'center' }}>
+                    <b style={{ flex: 1 }}>{s.invoice.invoiceNo}</b>
+                    <Pill s={s.invoice.status} />
+                    <span>{money(s.invoice.total)}</span>
+                  </Link>
+                ) : (
+                  <Empty icon="doc" title="No invoice yet" />
+                )}
+              </Card>
+            </div>
+            {cancel && <ReasonModal title="Cancel this selection" action="Cancel selection" busy={cancelM.isPending} onClose={() => setCancel(false)} onSubmit={(r) => cancelM.mutate(r)}><p className="mut">The candidate becomes available to other clients again.</p></ReasonModal>}
+          </div>
+        );
+      }}
+    </Loading>
+  );
+}
+
+export function PortalInvoices() {
+  const q = useQ<any[]>(['portal-invoices'], '/portal/invoices');
+  const nav = useNavigate();
+  const ref = useEnter(q.data);
+  return (
+    <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <PageHead title="Invoices" sub="Pay each invoice in full and quote the invoice number with your transfer." />
+      <Card flat>
+        <Loading q={q}>
+          {() =>
+            q.data!.length === 0 ? <Empty icon="doc" title="No invoices yet" /> : (
+              <div className="tw">
+                <table>
+                  <thead><tr><th>Invoice</th><th>Candidate</th><th>Issued</th><th>Due</th><th>Status</th><th className="r">Total</th></tr></thead>
+                  <tbody>
+                    {q.data!.map((i) => (
+                      <tr key={i.id} className="cl" onClick={() => nav(`/portal/invoices/${i.id}`)}>
+                        <td><b>{i.invoice_no}</b></td><td>{i.candidateName} <span className="mut">{i.ref_no}</span></td><td>{date(i.issue_date)}</td><td>{date(i.due_date)}</td><td><Pill s={i.status} /></td><td className="r"><b>{money(i.total, i.currency)}</b></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )
+          }
+        </Loading>
+      </Card>
+    </div>
+  );
+}
+
+export function PortalInvoice() {
+  const { id } = useParams();
+  const q = useQ<InvoiceData>(['portal-invoice', id], `/portal/invoices/${id}`);
+  return (
+    <Loading q={q}>
+      {() => (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <div className="acts noprint">
+            <Link className="btn" to="/portal/invoices"><Icon n="left" size="sm" /> Invoices</Link>
+            <Btn icon="print" onClick={() => window.print()}>Print or save PDF</Btn>
+          </div>
+          <InvoiceView i={q.data!} />
+        </div>
+      )}
+    </Loading>
+  );
+}
+
+export function PortalPrivate() {
+  const q = useQ<any[]>(['portal-private'], '/portal/private-requests');
+  const [open, setOpen] = useState(false);
+  const [v, setV] = useState({ candidateName: '', passportNumber: '', relativeName: '', relativePhone: '', notes: '' });
+  const { can } = useAuth();
+  const m = useM(() => post('/portal/private-requests', { ...v, passportNumber: v.passportNumber || null, relativePhone: v.relativePhone || null, notes: v.notes || null }), { ok: 'Request sent to Careall', onDone: () => (setOpen(false), setV({ candidateName: '', passportNumber: '', relativeName: '', relativePhone: '', notes: '' }), q.refetch()) });
+  const ref = useEnter(q.data);
+  return (
+    <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <PageHead title="Private requests" sub="Ask Careall to process a specific person, for example the relative of someone already working for your sponsor.">
+        {can('portal', 'create') && <Btn kind="p" icon="plus" onClick={() => setOpen(true)}>New request</Btn>}
+      </PageHead>
+      <Card>
+        <Loading q={q}>
+          {() =>
+            q.data!.length === 0 ? <Empty icon="heart" title="No private requests" /> : q.data!.map((r) => (
+              <div key={r.id} className="line-it" style={{ alignItems: 'center' }}>
+                <div style={{ flex: 1 }}>
+                  <b>{r.candidateName}</b>
+                  <div className="mut" style={{ fontSize: 12 }}>Relative: {r.relativeName} · sent {date(r.createdAt)}</div>
+                </div>
+                <Pill s={r.status} />
+                {r.placementId && <Link className="btn sm s" to={`/portal/selections/${r.placementId}`}>Track</Link>}
+              </div>
+            ))
+          }
+        </Loading>
+      </Card>
+      {open && (
+        <Modal title="New private request" onClose={() => setOpen(false)} footer={<Btn kind="p" busy={m.isPending} disabled={!v.candidateName || !v.relativeName} onClick={() => m.mutate(undefined)}>Send</Btn>}>
+          <p className="mut"><Icon n="lock" size="sm" /> Names, passport and phone are encrypted.</p>
+          <div className="fg">
+            <Field label="Candidate name"><input value={v.candidateName} onChange={(e) => setV({ ...v, candidateName: e.target.value })} /></Field>
+            <Field label="Passport number"><input value={v.passportNumber} onChange={(e) => setV({ ...v, passportNumber: e.target.value.toUpperCase() })} /></Field>
+            <Field label="Relative abroad"><input value={v.relativeName} onChange={(e) => setV({ ...v, relativeName: e.target.value })} /></Field>
+            <Field label="Relative's phone"><input value={v.relativePhone} onChange={(e) => setV({ ...v, relativePhone: e.target.value })} /></Field>
+            <Field label="Notes" span><textarea value={v.notes} onChange={(e) => setV({ ...v, notes: e.target.value })} /></Field>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+export function PortalTemplate() {
+  const q = useQ<any>(['cv-template'], '/portal/cv-template');
+  const sample = useQ<any>(['portal-candidates', 'sample'], '/portal/candidates', { limit: 1 });
+  const first = sample.data?.items?.[0]?.id;
+  const cand = useQ<any>(['portal-candidate', first], first ? `/portal/candidates/${first}` : null);
+  const { user, can } = useAuth();
+  const [v, setV] = useState<any>(null);
+  const t = v ?? (q.data ? { name: q.data.name, layout: q.data.layout, primaryColor: q.data.primaryColor, displayName: q.data.isOwn ? q.data.displayName : (user?.organisation?.name ?? ''), contactLine: q.data.isOwn ? q.data.contactLine ?? '' : '', footerText: q.data.isOwn ? q.data.footerText ?? '' : '', logoFileId: q.data.isOwn ? q.data.logoFileId : null, logoUrl: q.data.isOwn ? q.data.logoUrl : null } : null);
+  const set = (p: any) => setV({ ...t, ...p });
+  const m = useM(() => put('/portal/cv-template', { name: t.name || 'Our CV', layout: t.layout, primaryColor: t.primaryColor, displayName: t.displayName, contactLine: t.contactLine || null, footerText: t.footerText || null, logoFileId: t.logoFileId || null }), { ok: 'CV template saved', invalidate: [['cv-template']], onDone: () => setV(null) });
+  return (
+    <Loading q={q}>
+      {() =>
+        !t ? null : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <PageHead title="CV template" sub="Every CV you open or download uses your logo, colour and layout.">
+              {can('portal', 'edit') && <Btn kind="p" busy={m.isPending} onClick={() => m.mutate(undefined)}>Save template</Btn>}
+            </PageHead>
+            <div className="g21">
+              <div>
+                <CvView t={t} c={cand.data ?? SAMPLE_CV} />
+              </div>
+              <Card title="Design">
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                  <Field label="Layout">
+                    <div className="toolbar">
+                      {(['classic', 'compact', 'photo'] as const).map((l) => (
+                        <button key={l} className={`chip ${t.layout === l ? 'on' : ''}`} onClick={() => set({ layout: l })}>{label(l)}</button>
+                      ))}
+                    </div>
+                  </Field>
+                  <Field label="Colour">
+                    <div className="toolbar">
+                      {['#4338CA', '#2563EB', '#0891B2', '#059669', '#B45309', '#BE185D', '#7C3AED', '#0F172A'].map((c) => (
+                        <button key={c} aria-label={c} onClick={() => set({ primaryColor: c })} style={{ width: 34, height: 34, borderRadius: 10, background: c, border: t.primaryColor === c ? '3px solid #0F172A' : '2px solid #fff', boxShadow: '0 0 0 1px #E4E9F5', cursor: 'pointer' }} />
+                      ))}
+                      <input type="color" value={t.primaryColor} onChange={(e) => set({ primaryColor: e.target.value.toUpperCase() })} aria-label="Custom colour" />
+                    </div>
+                  </Field>
+                  <Field label="Company name on the CV"><input value={t.displayName} onChange={(e) => set({ displayName: e.target.value })} /></Field>
+                  <Field label="Contact line"><input value={t.contactLine} onChange={(e) => set({ contactLine: e.target.value })} placeholder="Phone, email, address" /></Field>
+                  <Field label="Footer"><input value={t.footerText} onChange={(e) => set({ footerText: e.target.value })} /></Field>
+                  <FileDrop kind="logo" accept="image/png,image/jpeg,image/svg+xml,image/webp" label="Your logo" hint="PNG or SVG with a transparent background" previewId={t.logoFileId} onUploaded={(id) => set({ logoFileId: id, logoUrl: null })} />
+                  {t.logoFileId && !t.logoUrl && <p className="mut">Save to see the new logo on the CV.</p>}
+                </div>
+              </Card>
+            </div>
+          </div>
+        )
+      }
+    </Loading>
+  );
+}
+
+export function PortalTeam() {
+  const q = useQ<any[]>(['portal-team'], '/portal/team');
+  const { user, can } = useAuth();
+  const [add, setAdd] = useState(false);
+  const [temp, setTemp] = useState<{ who: string; password: string } | null>(null);
+  const isAdmin = user?.role.code !== 'client_staff';
+  const status = useM((u: any) => patch(`/portal/team/${u.id}`, { status: u.status === 'suspended' ? 'active' : 'suspended' }), { ok: 'Saved', onDone: () => q.refetch() });
+  const partners = [...new Map((q.data ?? []).filter((u) => u.partnerId).map((u) => [u.partnerId, { id: u.partnerId, name: u.partner }])).values()];
+  const ref = useEnter(q.data);
+  return (
+    <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <PageHead title="Team" sub={user?.role.code === 'org_admin' ? 'Everyone in your organisation.' : 'Everyone in your office.'}>
+        {isAdmin && can('portal', 'create') && <Btn kind="p" icon="plus" onClick={() => setAdd(true)}>Add member</Btn>}
+      </PageHead>
+      <Card>
+        <Loading q={q}>
+          {() =>
+            q.data!.map((u) => (
+              <div key={u.id} className="line-it" style={{ alignItems: 'center' }}>
+                <span className={`av ${grad(u.fullName)}`}>{initials(u.fullName)}</span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <b>{u.fullName}</b>
+                  <div className="mut" style={{ fontSize: 12 }}>{u.username} · {u.roleName}{u.partner ? ` · ${u.partner}` : ''}</div>
+                </div>
+                <Pill s={u.status} />
+                {isAdmin && u.id !== user?.id && u.role !== 'org_admin' && <Btn small kind="ghost" onClick={() => status.mutate(u)}>{u.status === 'suspended' ? 'Activate' : 'Suspend'}</Btn>}
+              </div>
+            ))
+          }
+        </Loading>
+      </Card>
+      {add && <ClientUserModal portal partners={user?.role.code === 'org_admin' ? partners : []} onClose={() => setAdd(false)} onDone={(r) => (setAdd(false), q.refetch(), setTemp({ who: r.username, password: r.temporaryPassword }))} />}
+      {temp && <TempPassword {...temp} onClose={() => setTemp(null)} />}
+    </div>
+  );
+}
+
+export { Select };

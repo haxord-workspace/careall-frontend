@@ -1,0 +1,600 @@
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { Avatar, FileButton, FileDrop, SecureImg, SecureVideo } from '../../components/files';
+import { Icon } from '../../components/icons';
+import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ, useToast } from '../../components/ui';
+import { post } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
+import { ago, date, dateTime, label } from '../../lib/format';
+import { EMPTY, PersonalFields, PublishBox, SkillsFields, saveCandidate, type CandidateDraft, type Country } from './candidateNew';
+
+interface Row {
+  id: string;
+  refNo: string;
+  candidateType: string;
+  fullName: string;
+  lmisId: string | null;
+  age: number;
+  religion: string | null;
+  agentName: string | null;
+  isPublished: boolean;
+  isGlobal: boolean;
+  destinations: string[];
+  photoFileId: string | null;
+  clientName: string | null;
+  lmisStatus: string | null;
+  group: string;
+  createdAt: string;
+}
+
+const GROUPS = ['Draft', 'Published', 'In process', 'Departed', 'Rejected'];
+
+export function CandidatesList() {
+  const [tab, setTab] = useState<'all' | 'regular' | 'private' | 'draft'>('all');
+  const [q, setQ] = useState('');
+  const [group, setGroup] = useState('');
+  const [offset, setOffset] = useState(0);
+  const [sel, setSel] = useState<string[]>([]);
+  const [bulk, setBulk] = useState(false);
+  const dq = useDebounced(q);
+  const { can } = useAuth();
+  const nav = useNavigate();
+  const list = useQ<{ total: number; counts: Record<string, number>; items: Row[] }>(['candidates'], '/candidates', { tab, q: dq, group, offset, limit: 50 });
+  const ref = useEnter(list.data);
+  return (
+    <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <PageHead title="Candidates" sub="Search by name, reference, LMIS ID or passport number.">
+        {can('candidates', 'create') && (
+          <Btn kind="p" icon="plus" onClick={() => nav('/staff/candidates/new')}>
+            Add candidate
+          </Btn>
+        )}
+      </PageHead>
+      <div className="toolbar" data-a>
+        <Tabs
+          value={tab}
+          onChange={(v) => {
+            setTab(v);
+            setOffset(0);
+          }}
+          items={[
+            ['all', `All ${list.data ? `(${list.data.counts.all})` : ''}`],
+            ['regular', 'Regular'],
+            ['private', 'Private'],
+            ['draft', 'Drafts'],
+          ]}
+        />
+        <SearchBox value={q} onChange={(v) => (setQ(v), setOffset(0))} placeholder="Name, ref, LMIS or passport" />
+      </div>
+      <div className="toolbar" data-a>
+        <button className={`chip ${group === '' ? 'on' : ''}`} onClick={() => setGroup('')}>
+          Any status
+        </button>
+        {GROUPS.map((g) => (
+          <button key={g} className={`chip ${group === g ? 'on' : ''}`} onClick={() => (setGroup(g), setOffset(0))}>
+            {g}
+          </button>
+        ))}
+        {sel.length > 0 && can('candidates', 'approve') && (
+          <Btn kind="g" small icon="globe" onClick={() => setBulk(true)}>
+            Publish {sel.length} selected
+          </Btn>
+        )}
+      </div>
+      <Card flat>
+        <Loading q={list}>
+          {() =>
+            list.data!.items.length === 0 ? (
+              <Empty title="No candidates match" />
+            ) : (
+              <div className="tw">
+                <table>
+                  <thead>
+                    <tr>
+                      <th style={{ width: 36 }}>
+                        <input type="checkbox" aria-label="Select all" checked={sel.length > 0 && sel.length === list.data!.items.length} onChange={(e) => setSel(e.target.checked ? list.data!.items.map((i) => i.id) : [])} />
+                      </th>
+                      <th>Candidate</th>
+                      <th>LMIS ID</th>
+                      <th>Age</th>
+                      <th>Agent</th>
+                      <th>Visible to</th>
+                      <th>Status</th>
+                      <th>Client</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {list.data!.items.map((c) => (
+                      <tr key={c.id} className="cl" onClick={() => nav(`/staff/candidates/${c.id}`)}>
+                        <td onClick={(e) => e.stopPropagation()}>
+                          <input type="checkbox" aria-label={`Select ${c.fullName}`} checked={sel.includes(c.id)} onChange={(e) => setSel(e.target.checked ? [...sel, c.id] : sel.filter((x) => x !== c.id))} />
+                        </td>
+                        <td>
+                          <div className="who">
+                            <Avatar name={c.fullName} fileId={c.photoFileId} />
+                            <div>
+                              <b>{c.fullName}</b>
+                              <small>
+                                {c.refNo} {c.candidateType === 'private' && <span className="pill pk">Private</span>}
+                              </small>
+                            </div>
+                          </div>
+                        </td>
+                        <td>{c.lmisId ?? '–'}</td>
+                        <td>{c.age}</td>
+                        <td>{c.agentName ?? 'Direct'}</td>
+                        <td>{c.isPublished ? (c.isGlobal ? <span className="pill in">Global</span> : c.destinations.join(', ')) : <span className="mut">Not published</span>}</td>
+                        <td>
+                          <Pill s={c.group}>{c.group}</Pill> {c.lmisStatus && <span className="pill vi">{label(c.lmisStatus)}</span>}
+                        </td>
+                        <td>{c.clientName ?? '–'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )
+          }
+        </Loading>
+      </Card>
+      {list.data && list.data.total > 50 && (
+        <div className="toolbar" style={{ justifyContent: 'center' }}>
+          <Btn small disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 50))}>
+            Previous
+          </Btn>
+          <span className="mut">
+            {offset + 1}–{Math.min(offset + 50, list.data.total)} of {list.data.total}
+          </span>
+          <Btn small disabled={offset + 50 >= list.data.total} onClick={() => setOffset(offset + 50)}>
+            Next
+          </Btn>
+        </div>
+      )}
+      {bulk && <BulkPublish ids={sel} onClose={() => setBulk(false)} onDone={() => (setSel([]), setBulk(false), list.refetch())} />}
+    </div>
+  );
+}
+
+function BulkPublish({ ids, onClose, onDone }: { ids: string[]; onClose: () => void; onDone: () => void }) {
+  const countries = useQ<Country[]>(['countries'], '/countries');
+  const [global, setGlobal] = useState(true);
+  const [cs, setCs] = useState<string[]>([]);
+  const toast = useToast();
+  const m = useM(() => post<{ done: number; failed: Array<{ id: string; message: string }> }>('/candidates/bulk-publish', { ids, publish: true, isGlobal: global, countryIds: cs }), {
+    onDone: (r) => {
+      toast(`${r.done} published${r.failed.length ? `, ${r.failed.length} skipped: ${r.failed[0].message}` : ''}`, r.failed.length ? 'err' : 'ok');
+      onDone();
+    },
+  });
+  return (
+    <Modal title={`Publish ${ids.length} candidates`} onClose={onClose} footer={<Btn kind="g" busy={m.isPending} onClick={() => m.mutate(undefined)}>Publish</Btn>}>
+      <div className="toolbar">
+        <button className={`chip ${global ? 'on' : ''}`} onClick={() => setGlobal(true)}>
+          Global
+        </button>
+        <button className={`chip ${!global ? 'on' : ''}`} onClick={() => setGlobal(false)}>
+          Chosen countries
+        </button>
+      </div>
+      {!global &&
+        (countries.data ?? [])
+          .filter((c) => c.isDestination && c.isActive)
+          .map((c) => (
+            <label key={c.id} className="check">
+              <input type="checkbox" checked={cs.includes(c.id)} onChange={(e) => setCs(e.target.checked ? [...cs, c.id] : cs.filter((x) => x !== c.id))} /> {c.name}
+            </label>
+          ))}
+    </Modal>
+  );
+}
+
+interface Detail {
+  id: string;
+  refNo: string;
+  candidateType: string;
+  profileStatus: string;
+  isPublished: boolean;
+  publishedAt: string | null;
+  isGlobal: boolean;
+  destinations: Array<{ id: string; name: string }>;
+  lmisId: string | null;
+  fullName: string;
+  gender: string;
+  dateOfBirth: string;
+  age: number;
+  placeOfBirth: string | null;
+  nationalityId: string | null;
+  religion: string | null;
+  maritalStatus: string | null;
+  childrenCount: number;
+  heightCm: number | null;
+  weightKg: number | null;
+  education: string | null;
+  phone: string | null;
+  emergencyContactName: string | null;
+  emergencyContactPhone: string | null;
+  agent: { id: string; name: string } | null;
+  agentPerson: { id: string; name: string } | null;
+  rejectionReason: string | null;
+  passport: { number: string; issueDate: string; expiryDate: string; placeOfIssue: string; scanFileId: string | null } | null;
+  skills: Array<{ id: string; name: string }>;
+  languages: Array<{ language: string; level: string }>;
+  experience: Array<{ countryId: string; country: string; position: string; years: number }>;
+  media: Record<string, string>;
+  documents: Array<{ id: string; documentType: string; typeName: string; fileId: string | null; documentNo: string | null; expiresOn: string | null; status: string; createdAt: string }>;
+  events: Array<{ id: string; type: string; message: string; at: string }>;
+  placement: null | { id: string; status: string; currentStage: string; client: { organisation: string; partner: string | null } | null };
+  group: string;
+}
+
+function toDraft(c: Detail): CandidateDraft {
+  return {
+    ...EMPTY,
+    candidateType: c.candidateType as 'regular',
+    lmisId: c.lmisId ?? '',
+    fullName: c.fullName,
+    gender: c.gender as 'female',
+    dateOfBirth: c.dateOfBirth,
+    placeOfBirth: c.placeOfBirth ?? '',
+    religion: c.religion ?? '',
+    maritalStatus: c.maritalStatus ?? '',
+    childrenCount: c.childrenCount,
+    heightCm: c.heightCm ? String(c.heightCm) : '',
+    weightKg: c.weightKg ? String(c.weightKg) : '',
+    education: c.education ?? '',
+    phone: c.phone ?? '',
+    emergencyContactName: c.emergencyContactName ?? '',
+    emergencyContactPhone: c.emergencyContactPhone ?? '',
+    agentId: c.agent?.id ?? '',
+    agentPersonId: c.agentPerson?.id ?? '',
+    passport: c.passport ? { number: c.passport.number, issueDate: c.passport.issueDate, expiryDate: c.passport.expiryDate, placeOfIssue: c.passport.placeOfIssue } : EMPTY.passport,
+    skills: c.skills.map((s) => s.name),
+    languages: c.languages,
+    experience: c.experience.map((x) => ({ countryId: x.countryId, position: x.position, years: x.years })),
+  };
+}
+
+export function CandidateDetail() {
+  const { id } = useParams();
+  const q = useQ<Detail>(['candidate', id], `/candidates/${id}`);
+  const { can } = useAuth();
+  const [modal, setModal] = useState<'' | 'edit' | 'publish' | 'reject' | 'doc'>('');
+  const ref = useEnter(q.data?.id);
+  const toast = useToast();
+  const reload = () => q.refetch();
+  const unpublish = useM(() => post(`/candidates/${id}/unpublish`), { ok: 'Unpublished', onDone: reload });
+  const reject = useM((reason: string) => post(`/candidates/${id}/reject`, { reason }), { ok: 'Candidate rejected', onDone: () => (setModal(''), reload()) });
+  async function attach(kind: string, fileId: string) {
+    try {
+      await post(`/candidates/${id}/media`, { kind, fileId });
+      toast('Uploaded and encrypted');
+      reload();
+    } catch (e) {
+      toast((e as Error).message, 'err');
+    }
+  }
+  return (
+    <Loading q={q}>
+      {() => {
+        const c = q.data!;
+        return (
+          <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+            <div className="crumb" data-a>
+              <Link to="/staff/candidates">Candidates</Link> / {c.refNo}
+            </div>
+            <section className="card" data-a style={{ display: 'flex', gap: 18, alignItems: 'center', flexWrap: 'wrap' }}>
+              <Avatar name={c.fullName} fileId={c.media.photo} size="xl" />
+              <div style={{ flex: 1, minWidth: 200 }}>
+                <h1 style={{ fontSize: 22, fontWeight: 800 }}>{c.fullName}</h1>
+                <p className="mut">
+                  {c.refNo} · {c.age} years · {label(c.religion)} · {c.agent ? `via ${c.agent.name}` : 'Direct'}
+                </p>
+                <div className="toolbar" style={{ marginTop: 8 }}>
+                  <Pill s={c.group}>{c.group}</Pill>
+                  {c.candidateType === 'private' && <span className="pill pk">Private</span>}
+                  {c.isPublished && <span className="pill in">{c.isGlobal ? 'Global' : c.destinations.map((d) => d.name).join(', ')}</span>}
+                  {c.placement?.client && <span className="pill vi">{c.placement.client.organisation}</span>}
+                </div>
+              </div>
+              <div className="acts">
+                {can('candidates', 'edit') && c.profileStatus !== 'rejected' && (
+                  <Btn icon="edit" onClick={() => setModal('edit')}>
+                    Edit
+                  </Btn>
+                )}
+                {can('candidates', 'approve') && c.candidateType === 'regular' && c.profileStatus !== 'rejected' && !c.placement && (c.isPublished ? <Btn icon="eye" busy={unpublish.isPending} onClick={() => unpublish.mutate(undefined)}>Unpublish</Btn> : <Btn kind="g" icon="globe" onClick={() => setModal('publish')}>Publish</Btn>)}
+                {c.isPublished && can('candidates', 'approve') && (
+                  <Btn kind="s" icon="globe" onClick={() => setModal('publish')}>
+                    Change visibility
+                  </Btn>
+                )}
+                {can('candidates', 'edit') && c.profileStatus !== 'rejected' && !c.placement && (
+                  <Btn kind="d" icon="x" onClick={() => setModal('reject')}>
+                    Reject
+                  </Btn>
+                )}
+                {c.placement && can('lmis') && (
+                  <Link className="btn p" to={`/staff/processing/${c.placement.id}`}>
+                    <Icon n="plane" size="sm" /> Processing
+                  </Link>
+                )}
+              </div>
+            </section>
+            {c.rejectionReason && (
+              <div className="card" data-a style={{ borderColor: '#FECDD3', background: '#FFF1F2' }}>
+                <b>Rejected:</b> {c.rejectionReason}
+              </div>
+            )}
+            <div className="g2">
+              <Card title="Profile">
+                <div className="kv">
+                  <span>LMIS Labour ID</span>
+                  <b>{c.lmisId ?? '–'}</b>
+                  <span>Date of birth</span>
+                  <b>{date(c.dateOfBirth)}</b>
+                  <span>Place of birth</span>
+                  <b>{c.placeOfBirth ?? '–'}</b>
+                  <span>Marital status</span>
+                  <b>
+                    {label(c.maritalStatus)}, {c.childrenCount} children
+                  </b>
+                  <span>Height / weight</span>
+                  <b>
+                    {c.heightCm ?? '–'} cm / {c.weightKg ?? '–'} kg
+                  </b>
+                  <span>Education</span>
+                  <b>{label(c.education)}</b>
+                  <span>Phone</span>
+                  <b>{c.phone ?? '–'}</b>
+                  <span>Emergency contact</span>
+                  <b>{c.emergencyContactName ? `${c.emergencyContactName} · ${c.emergencyContactPhone ?? ''}` : '–'}</b>
+                  <span>Agent person</span>
+                  <b>{c.agentPerson?.name ?? '–'}</b>
+                </div>
+              </Card>
+              <Card title="Passport" actions={<FileButton id={c.passport?.scanFileId}>Scan</FileButton>}>
+                {c.passport ? (
+                  <div className="kv">
+                    <span>Number</span>
+                    <b>{c.passport.number}</b>
+                    <span>Issued</span>
+                    <b>{date(c.passport.issueDate)}</b>
+                    <span>Expires</span>
+                    <b>{date(c.passport.expiryDate)}</b>
+                    <span>Place of issue</span>
+                    <b>{c.passport.placeOfIssue}</b>
+                  </div>
+                ) : (
+                  <Empty title="No passport" />
+                )}
+                <h4 style={{ margin: '16px 0 8px' }}>Skills</h4>
+                <div>{c.skills.length ? c.skills.map((s) => <span key={s.id} className="tg">{s.name}</span>) : <span className="mut">None</span>}</div>
+                <h4 style={{ margin: '12px 0 8px' }}>Languages</h4>
+                <div>{c.languages.map((l) => <span key={l.language} className="tg">{l.language}: {l.level}</span>)}</div>
+                <h4 style={{ margin: '12px 0 8px' }}>Experience</h4>
+                <div>{c.experience.length ? c.experience.map((x) => <span key={x.countryId} className="tg">{x.country} · {x.position} · {x.years} y</span>) : <span className="mut">First time abroad</span>}</div>
+              </Card>
+            </div>
+            <Card title="Photos, video and documents" actions={<span className="mut"><Icon n="lock" size="sm" /> Encrypted, private storage</span>}>
+              <div className="g3">
+                <FileDrop kind="photo" accept="image/*" image label="Passport-size photo" previewId={c.media.photo} onUploaded={(f) => attach('photo', f)} />
+                <FileDrop kind="photo" accept="image/*" image label="Full-length photo" previewId={c.media.full_photo} onUploaded={(f) => attach('full_photo', f)} />
+                <FileDrop kind="video" accept="video/*" label="Introduction video" previewId={c.media.intro_video} onUploaded={(f) => attach('intro_video', f)} />
+                <FileDrop kind="passport" accept="image/*,application/pdf" label="Passport scan" previewId={c.media.passport_scan} onUploaded={(f) => attach('passport_scan', f)} />
+                <FileDrop kind="document" accept="image/*,application/pdf" label="COC certificate" previewId={c.media.coc} onUploaded={(f) => attach('coc', f)} />
+              </div>
+              {c.media.intro_video && (
+                <div style={{ marginTop: 16, maxWidth: 520 }}>
+                  <SecureVideo id={c.media.intro_video} />
+                </div>
+              )}
+            </Card>
+            <div className="g2">
+              <Card title="Documents" actions={can('candidates', 'edit') && <Btn small kind="s" icon="plus" onClick={() => setModal('doc')}>Add document</Btn>}>
+                {c.documents.length === 0 ? (
+                  <Empty icon="file" title="No documents yet" />
+                ) : (
+                  c.documents.map((d) => (
+                    <div key={d.id} className="line-it" style={{ alignItems: 'center' }}>
+                      <span className="av sm bg-c">
+                        <Icon n="file" size="sm" />
+                      </span>
+                      <div style={{ flex: 1 }}>
+                        <b>{d.typeName}</b>
+                        <div className="mut" style={{ fontSize: 12 }}>
+                          {d.documentNo ?? ''} {d.expiresOn ? `· expires ${date(d.expiresOn)}` : ''}
+                        </div>
+                      </div>
+                      <Pill s={d.status} />
+                      <FileButton id={d.fileId} />
+                    </div>
+                  ))
+                )}
+              </Card>
+              <Card title="Activity">
+                <div className="tl">
+                  {c.events.map((e) => (
+                    <div key={e.id} className="t dn">
+                      <span className="d">
+                        <Icon n="check" size="sm" />
+                      </span>
+                      <span>{e.message}</span>
+                      <span className="tm">{ago(e.at)}</span>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            </div>
+            {can('accounting') && <Link to={`/staff/reports/candidate-wise?candidate=${c.id}`} className="btn s" style={{ alignSelf: 'flex-start' }}><Icon n="book" size="sm" /> Candidate account</Link>}
+            {modal === 'edit' && <EditCandidate c={c} onClose={() => setModal('')} onDone={() => (setModal(''), reload())} />}
+            {modal === 'publish' && (
+              <Modal title="Publish to clients" onClose={() => setModal('')}>
+                <PublishBox id={c.id} onDone={() => (setModal(''), reload())} />
+              </Modal>
+            )}
+            {modal === 'reject' && <ReasonModal title="Reject candidate" action="Reject" busy={reject.isPending} onClose={() => setModal('')} onSubmit={(r) => reject.mutate(r)} />}
+            {modal === 'doc' && <AddDocument candidateId={c.id} onClose={() => setModal('')} onDone={() => (setModal(''), reload())} />}
+          </div>
+        );
+      }}
+    </Loading>
+  );
+}
+
+function EditCandidate({ c, onClose, onDone }: { c: Detail; onClose: () => void; onDone: () => void }) {
+  const [d, setD] = useState(toDraft(c));
+  const [tab, setTab] = useState<'personal' | 'passport' | 'skills'>('personal');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const set = (p: Partial<CandidateDraft>) => setD((x) => ({ ...x, ...p }));
+  const m = useM(() => saveCandidate(c.id, d), { ok: 'Profile saved', onDone });
+  return (
+    <Modal
+      wide
+      title={`Edit ${c.refNo}`}
+      onClose={onClose}
+      footer={
+        <Btn kind="p" busy={m.isPending} onClick={() => m.mutate(undefined, { onError: (e) => setErrors(Object.fromEntries(((e as { errors?: Array<{ path: string; message: string }> }).errors ?? []).map((x) => [x.path, x.message]))) })}>
+          Save changes
+        </Btn>
+      }
+    >
+      <Tabs value={tab} onChange={setTab} items={[['personal', 'Personal'], ['passport', 'Passport and LMIS'], ['skills', 'Skills and experience']]} />
+      {tab === 'personal' && <PersonalFields d={d} set={set} errors={errors} />}
+      {tab === 'passport' && (
+        <div className="fg">
+          <Field label="LMIS Labour ID" error={errors.lmisId}>
+            <input value={d.lmisId} onChange={(e) => set({ lmisId: e.target.value.toUpperCase() })} />
+          </Field>
+          <Field label="Passport number" error={errors['passport.number']} hint="A new number keeps the old passport in history">
+            <input value={d.passport.number} onChange={(e) => set({ passport: { ...d.passport, number: e.target.value.toUpperCase() } })} />
+          </Field>
+          <Field label="Issue date" error={errors['passport.issueDate']}>
+            <input type="date" value={d.passport.issueDate} onChange={(e) => set({ passport: { ...d.passport, issueDate: e.target.value } })} />
+          </Field>
+          <Field label="Expiry date">
+            <input type="date" value={d.passport.expiryDate} onChange={(e) => set({ passport: { ...d.passport, expiryDate: e.target.value } })} />
+          </Field>
+          <Field label="Place of issue">
+            <input value={d.passport.placeOfIssue} onChange={(e) => set({ passport: { ...d.passport, placeOfIssue: e.target.value } })} />
+          </Field>
+        </div>
+      )}
+      {tab === 'skills' && <SkillsFields d={d} set={set} />}
+    </Modal>
+  );
+}
+
+function AddDocument({ candidateId, onClose, onDone }: { candidateId: string; onClose: () => void; onDone: () => void }) {
+  const ref = useQ<{ documentTypes: Array<{ code: string; name: string; hasExpiry: boolean }> }>(['reference'], '/reference');
+  const [v, setV] = useState({ documentType: 'medical', fileId: '', documentNo: '', issuedOn: '', expiresOn: '', status: 'valid' });
+  const m = useM(() => post(`/candidates/${candidateId}/documents`, { ...v, fileId: v.fileId || null, documentNo: v.documentNo || null, issuedOn: v.issuedOn || null, expiresOn: v.expiresOn || null }), { ok: 'Document recorded', onDone });
+  const t = ref.data?.documentTypes.find((x) => x.code === v.documentType);
+  return (
+    <Modal title="Add document" onClose={onClose} footer={<Btn kind="p" busy={m.isPending} onClick={() => m.mutate(undefined)}>Save</Btn>}>
+      <div className="fg">
+        <Field label="Type">
+          <Select value={v.documentType} onChange={(x) => setV({ ...v, documentType: x })} options={(ref.data?.documentTypes ?? []).map((d) => ({ value: d.code, label: d.name }))} />
+        </Field>
+        <Field label="Document number">
+          <input value={v.documentNo} onChange={(e) => setV({ ...v, documentNo: e.target.value })} />
+        </Field>
+        <Field label="Issued on">
+          <input type="date" value={v.issuedOn} onChange={(e) => setV({ ...v, issuedOn: e.target.value })} />
+        </Field>
+        {t?.hasExpiry && (
+          <Field label="Expires on">
+            <input type="date" value={v.expiresOn} onChange={(e) => setV({ ...v, expiresOn: e.target.value })} />
+          </Field>
+        )}
+        <Field label="Status">
+          <Select value={v.status} onChange={(x) => setV({ ...v, status: x })} options={['pending', 'valid', 'rejected', 'missing'].map((s) => ({ value: s, label: label(s) }))} />
+        </Field>
+      </div>
+      <FileDrop kind="document" accept="image/*,application/pdf" label="Upload the file" previewId={v.fileId || null} onUploaded={(id) => setV((x) => ({ ...x, fileId: id }))} />
+    </Modal>
+  );
+}
+
+export function PrivateRequests() {
+  const q = useQ<Array<{ id: string; organisation: string; candidateName: string; passportNumber: string | null; relativeName: string; relativePhone: string | null; notes: string | null; status: string; createdAt: string; candidateId: string | null }>>(['private-requests'], '/private-requests');
+  const [open, setOpen] = useState<string | null>(null);
+  const ref = useEnter(q.data);
+  return (
+    <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <PageHead title="Private requests" sub="Clients ask for a candidate who already has a relative abroad. Register her as a private candidate, then accept the request." />
+      <Card flat>
+        <Loading q={q}>
+          {() =>
+            q.data!.length === 0 ? (
+              <Empty icon="heart" title="No private requests" />
+            ) : (
+              <div className="tw">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Requested</th>
+                      <th>Client</th>
+                      <th>Candidate</th>
+                      <th>Relative abroad</th>
+                      <th>Status</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {q.data!.map((r) => (
+                      <tr key={r.id}>
+                        <td>{dateTime(r.createdAt)}</td>
+                        <td>{r.organisation}</td>
+                        <td>
+                          <b>{r.candidateName}</b>
+                          <div className="mut" style={{ fontSize: 12 }}>{r.passportNumber ?? 'No passport given'}</div>
+                        </td>
+                        <td>
+                          {r.relativeName}
+                          <div className="mut" style={{ fontSize: 12 }}>{r.relativePhone}</div>
+                        </td>
+                        <td>
+                          <Pill s={r.status} />
+                        </td>
+                        <td>{r.status === 'new' && <Btn small kind="s" onClick={() => setOpen(r.id)}>Decide</Btn>}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )
+          }
+        </Loading>
+      </Card>
+      {open && <Decide id={open} onClose={() => setOpen(null)} onDone={() => (setOpen(null), q.refetch())} />}
+    </div>
+  );
+}
+
+function Decide({ id, onClose, onDone }: { id: string; onClose: () => void; onDone: () => void }) {
+  const cands = useQ<{ items: Row[] }>(['candidates', 'private'], '/candidates', { tab: 'private', limit: 200 });
+  const [cid, setCid] = useState('');
+  const m = useM((accept: boolean) => post(`/private-requests/${id}/decide`, { accept, candidateId: accept ? cid || null : null }), { ok: 'Saved', onDone });
+  return (
+    <Modal
+      title="Decide private request"
+      onClose={onClose}
+      footer={
+        <>
+          <Btn kind="d" busy={m.isPending} onClick={() => m.mutate(false)}>
+            Decline
+          </Btn>
+          <Btn kind="g" busy={m.isPending} onClick={() => m.mutate(true)}>
+            Accept
+          </Btn>
+        </>
+      }
+    >
+      <Field label="Private candidate profile" hint="Accepting with a profile creates the placement for this client">
+        <Select value={cid} onChange={setCid} options={(cands.data?.items ?? []).filter((c) => !c.clientName).map((c) => ({ value: c.id, label: `${c.fullName} · ${c.refNo}` }))} placeholder="Accept without linking yet" />
+      </Field>
+    </Modal>
+  );
+}
+
+export { SecureImg };
