@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FileDrop } from '../../components/files';
-import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, Select, useEnter, useM, useQ } from '../../components/ui';
+import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, Select, useEnter, useM, useQ, useToast } from '../../components/ui';
 import { del, patch, post, put } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { date, dateTime, label, today } from '../../lib/format';
@@ -93,13 +93,52 @@ export function SettingsPage() {
 }
 
 function Rates() {
-  const q = useQ<Array<{ id: string; quoteCurrency: string; rate: string; effectiveOn: string }>>(['rates'], '/exchange-rates');
+  const q = useQ<Array<{ id: string; quoteCurrency: string; rate: string; effectiveOn: string; source: string }>>(['rates'], '/exchange-rates');
+  const s = useQ<any>(['settings'], '/settings');
   const [v, setV] = useState({ quoteCurrency: 'ETB', rate: '', effectiveOn: today() });
   const { can } = useAuth();
-  const m = useM(() => post('/exchange-rates', v), { ok: 'Rate saved', onDone: () => (setV({ ...v, rate: '' }), q.refetch()) });
+  const toast = useToast();
+  const auto: { enabled: boolean; currencies: string[] } = s.data?.fx_auto ?? { enabled: true, currencies: ['ETB'] };
+  const m = useM(() => post('/exchange-rates', v), { ok: 'Rate saved. It will not be overwritten by the automatic update.', onDone: () => (setV({ ...v, rate: '' }), q.refetch()) });
+  const refresh = useM(() => post<{ ok: boolean; source: string | null; saved: Array<{ currency: string; rate: string; kept?: string }>; missing: string[]; error?: string }>('/exchange-rates/refresh'), {
+    onDone: (r) => {
+      if (!r.ok) toast(`Could not get rates: ${r.error}`, 'err');
+      else toast(`Updated from ${r.source}: ${r.saved.map((x) => `${x.currency} ${Number(x.rate).toFixed(2)}${x.kept ? ' (manual kept)' : ''}`).join(', ')}`);
+      q.refetch();
+    },
+  });
+  const setAuto = useM((val: { enabled: boolean; currencies: string[] }) => put('/settings/fx_auto', { value: val }), { ok: 'Saved', invalidate: [['settings']] });
+  const edit = can('settings', 'edit');
+  const latest = (q.data ?? []).find((r) => r.quoteCurrency === 'ETB');
   return (
-    <Card title="Exchange rates (units per 1 USD)">
-      {can('settings', 'edit') && (
+    <Card
+      title="Exchange rates (units per 1 USD)"
+      actions={edit && <Btn small kind="c" icon="refresh" busy={refresh.isPending} onClick={() => refresh.mutate(undefined)}>Update now</Btn>}
+    >
+      <div className="toolbar" style={{ marginBottom: 12, justifyContent: 'space-between' }}>
+        <label className="check">
+          <input type="checkbox" disabled={!edit} checked={auto.enabled} onChange={(e) => setAuto.mutate({ ...auto, enabled: e.target.checked })} />
+          Update automatically every day (07:30 and 13:30 Addis time)
+        </label>
+        <span className="mut" style={{ fontSize: 12.5 }}>
+          {latest ? `USD/ETB ${Number(latest.rate).toFixed(2)} on ${date(latest.effectiveOn)} · ${!latest.source || latest.source === 'manual' ? 'entered by staff' : 'automatic'}` : 'No ETB rate yet'}
+        </span>
+      </div>
+      {auto.enabled && (
+        <div className="toolbar" style={{ marginBottom: 12 }}>
+          <span className="mut">Currencies:</span>
+          {['ETB', 'AED', 'KWD', 'SAR', 'QAR', 'OMR', 'BHD', 'JOD', 'EUR'].map((c) => (
+            <label key={c} className="check chip" style={{ background: auto.currencies.includes(c) ? '#EEF2FF' : '#fff' }}>
+              <input type="checkbox" disabled={!edit} checked={auto.currencies.includes(c)} onChange={(e) => setAuto.mutate({ ...auto, currencies: e.target.checked ? [...auto.currencies, c] : auto.currencies.filter((x) => x !== c) })} />
+              {c}
+            </label>
+          ))}
+        </div>
+      )}
+      <p className="mut" style={{ fontSize: 12.5, marginBottom: 10 }}>
+        Rates come from free public market feeds (open.er-api.com, with currency-api as backup). A rate you type in below always wins for that day, for example the bank's own rate.
+      </p>
+      {edit && (
         <div className="toolbar" style={{ marginBottom: 12 }}>
           <select className="inp" value={v.quoteCurrency} onChange={(e) => setV({ ...v, quoteCurrency: e.target.value })}>
             {['ETB', 'AED', 'KWD', 'SAR', 'QAR'].map((c) => <option key={c}>{c}</option>)}
@@ -111,8 +150,17 @@ function Rates() {
       )}
       <div className="tw">
         <table>
-          <thead><tr><th>Currency</th><th className="r">Rate</th><th>Effective</th></tr></thead>
-          <tbody>{(q.data ?? []).slice(0, 12).map((r) => <tr key={r.id}><td>USD/{r.quoteCurrency}</td><td className="r">{r.rate}</td><td>{date(r.effectiveOn)}</td></tr>)}</tbody>
+          <thead><tr><th>Currency</th><th className="r">Rate</th><th>Effective</th><th>Source</th></tr></thead>
+          <tbody>
+            {(q.data ?? []).slice(0, 15).map((r) => (
+              <tr key={r.id}>
+                <td>USD/{r.quoteCurrency}</td>
+                <td className="r">{Number(r.rate).toFixed(4)}</td>
+                <td>{date(r.effectiveOn)}</td>
+                <td>{!r.source || r.source === 'manual' ? <span className="pill vi">Manual</span> : <span className="pill in">Auto · {r.source.replace('auto:', '')}</span>}</td>
+              </tr>
+            ))}
+          </tbody>
         </table>
       </div>
     </Card>
