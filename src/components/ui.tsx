@@ -249,10 +249,23 @@ export function ReasonModal({ title, label = 'Reason', action, kind = 'd', busy,
   );
 }
 
+/** Password input with a show/hide (eye) button. */
+export function PasswordInput(p: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type'>) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="pw">
+      <input {...p} type={show ? 'text' : 'password'} />
+      <button type="button" className="pw-eye" onClick={() => setShow((s) => !s)} aria-label={show ? 'Hide password' : 'Show password'} aria-pressed={show} title={show ? 'Hide password' : 'Show password'}>
+        <Icon n={show ? 'eyeOff' : 'eye'} />
+      </button>
+    </div>
+  );
+}
+
 export function Field({ label, error, children, hint, span }: { label: string; error?: string; children: ReactNode; hint?: string; span?: boolean }) {
   const auto = useId();
   // Link the label to a single input/select/textarea child so screen readers and clicks work.
-  const single = isValidElement(children) && ['input', 'select', 'textarea'].includes(String(children.type)) ? (children as ReactElement<{ id?: string; 'aria-invalid'?: boolean }>) : null;
+  const single = isValidElement(children) && (['input', 'select', 'textarea'].includes(String(children.type)) || children.type === PasswordInput) ? (children as ReactElement<{ id?: string; 'aria-invalid'?: boolean }>) : null;
   const id = single?.props.id ?? auto;
   return (
     <div className={`f ${error ? 'err' : ''}`} style={span ? { gridColumn: '1 / -1' } : undefined}>

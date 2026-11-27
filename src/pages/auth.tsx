@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router';
 import { Icon } from '../components/icons';
-import { Btn, Card, Field, PageHead, Tabs, useToast } from '../components/ui';
+import { Btn, Card, Field, PageHead, PasswordInput, Tabs, useToast } from '../components/ui';
 import { post, setToken } from '../lib/api';
 import { useAuth, type Profile } from '../lib/auth';
 
@@ -75,7 +75,7 @@ export function Login() {
             <input value={username} onChange={(e) => setU(e.target.value)} autoComplete="username" autoCapitalize="none" required />
           </Field>
           <Field label="Password">
-            <input type="password" value={password} onChange={(e) => setP(e.target.value)} autoComplete="current-password" required />
+            <PasswordInput value={password} onChange={(e) => setP(e.target.value)} autoComplete="current-password" required />
           </Field>
           {err && (
             <div className="pill bd" style={{ padding: '10px 14px', borderRadius: 12, whiteSpace: 'normal' }}>
@@ -127,13 +127,13 @@ export function ChangePassword() {
         <Card>
           <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <Field label={forced ? 'Temporary password' : 'Current password'}>
-              <input type="password" value={cur} onChange={(e) => setCur(e.target.value)} autoComplete="current-password" required />
+              <PasswordInput value={cur} onChange={(e) => setCur(e.target.value)} autoComplete="current-password" required />
             </Field>
             <Field label="New password" hint="At least 10 characters, with letters and a number">
-              <input type="password" value={nw} onChange={(e) => setNw(e.target.value)} autoComplete="new-password" minLength={10} required />
+              <PasswordInput value={nw} onChange={(e) => setNw(e.target.value)} autoComplete="new-password" minLength={10} required />
             </Field>
             <Field label="Repeat new password">
-              <input type="password" value={again} onChange={(e) => setAgain(e.target.value)} autoComplete="new-password" required />
+              <PasswordInput value={again} onChange={(e) => setAgain(e.target.value)} autoComplete="new-password" required />
             </Field>
             <div className="acts">
               <button className="btn p" type="submit" disabled={busy}>
