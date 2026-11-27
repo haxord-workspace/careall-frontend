@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { CvView, SAMPLE_CV, type CvTemplate } from '../../components/cv';
+import { CV_LAYOUTS, CvView, DEFAULT_OPTIONS, SAMPLE_CV, type CvOptions, type CvTemplate } from '../../components/cv';
+import { fileUrl } from '../../lib/api';
 import { FileButton, FileDrop, SecureImg, SecureVideo } from '../../components/files';
 import { Icon } from '../../components/icons';
-import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, useDebounced, useEnter, useM, useQ } from '../../components/ui';
+import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, useDebounced, useEnter, useM, useQ, useToast } from '../../components/ui';
 import { patch, post, put } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { date, dateTime, grad, initials, label, money } from '../../lib/format';
@@ -120,8 +121,9 @@ export function PortalCandidates() {
 export function PortalCandidate() {
   const { id } = useParams();
   const q = useQ<any>(['portal-candidate', id], `/portal/candidates/${id}`);
-  const tpl = useQ<CvTemplate | null>(['cv-template'], '/portal/cv-template');
-  const { can } = useAuth();
+  const tpl = useQ<(CvTemplate & { isOwn?: boolean }) | null>(['cv-template'], '/portal/cv-template');
+  const skills = useQ<Array<{ name: string }>>(['skills'], '/skills');
+  const { can, user } = useAuth();
   const nav = useNavigate();
   const [confirm, setConfirm] = useState(false);
   const sel = useM(() => post<{ placementId: string }>(`/portal/candidates/${id}/select`, {}), { ok: 'Selected. Upload the visa and agreement next.', invalidate: [['portal-candidates'], ['portal-overview']], onDone: (r) => nav(`/portal/selections/${r.placementId}`) });
@@ -130,7 +132,7 @@ export function PortalCandidate() {
     <Loading q={q}>
       {() => {
         const c = q.data;
-        const t: CvTemplate = tpl.data ?? { layout: 'classic', primaryColor: '#4338CA', displayName: 'Careall', contactLine: null, footerText: null, logoUrl: null };
+        const t: CvTemplate = tpl.data?.isOwn ? (tpl.data as CvTemplate) : { layout: 'form', primaryColor: tpl.data?.primaryColor ?? '#1E3A8A', displayName: user?.organisation?.name ?? 'Careall', contactLine: null, footerText: null, logoUrl: null };
         return (
           <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
             <div className="crumb noprint" data-a><Link to="/portal/candidates">Browse candidates</Link> / {c.refNo}</div>
@@ -143,7 +145,7 @@ export function PortalCandidate() {
               <Btn icon="print" onClick={() => window.print()}>Download CV</Btn>
               <Link className="btn s" to="/portal/cv-template">Edit my CV template</Link>
             </div>
-            <CvView t={t} c={c} />
+            <CvView t={t} c={c} allSkills={(skills.data ?? []).map((s) => s.name)} />
             {c.media.intro_video && (
               <Card title="Introduction video" className="noprint">
                 <div style={{ maxWidth: 560 }}><SecureVideo id={c.media.intro_video} /></div>
@@ -380,47 +382,117 @@ export function PortalTemplate() {
   const sample = useQ<any>(['portal-candidates', 'sample'], '/portal/candidates', { limit: 1 });
   const first = sample.data?.items?.[0]?.id;
   const cand = useQ<any>(['portal-candidate', first], first ? `/portal/candidates/${first}` : null);
+  const skills = useQ<Array<{ name: string }>>(['skills'], '/skills');
   const { user, can } = useAuth();
   const [v, setV] = useState<any>(null);
-  const t = v ?? (q.data ? { name: q.data.name, layout: q.data.layout, primaryColor: q.data.primaryColor, displayName: q.data.isOwn ? q.data.displayName : (user?.organisation?.name ?? ''), contactLine: q.data.isOwn ? q.data.contactLine ?? '' : '', footerText: q.data.isOwn ? q.data.footerText ?? '' : '', logoFileId: q.data.isOwn ? q.data.logoFileId : null, logoUrl: q.data.isOwn ? q.data.logoUrl : null } : null);
+  const own = Boolean(q.data?.isOwn);
+  const t = v ?? (q.data
+    ? {
+        name: q.data.name,
+        layout: own ? q.data.layout : 'form',
+        primaryColor: q.data.primaryColor,
+        displayName: own ? q.data.displayName : (user?.organisation?.name ?? ''),
+        contactLine: own ? q.data.contactLine ?? '' : '',
+        footerText: own ? q.data.footerText ?? '' : '',
+        logoFileId: own ? q.data.logoFileId : null,
+        logoUrl: own ? q.data.logoUrl : null,
+        options: { ...DEFAULT_OPTIONS, ...(own ? q.data.options ?? {} : {}) },
+      }
+    : null);
   const set = (p: any) => setV({ ...t, ...p });
-  const m = useM(() => put('/portal/cv-template', { name: t.name || 'Our CV', layout: t.layout, primaryColor: t.primaryColor, displayName: t.displayName, contactLine: t.contactLine || null, footerText: t.footerText || null, logoFileId: t.logoFileId || null }), { ok: 'CV template saved', invalidate: [['cv-template']], onDone: () => setV(null) });
+  const setO = (p: Partial<CvOptions>) => set({ options: { ...t.options, ...p } });
+  const toast = useToast();
+  const m = useM(
+    () => put('/portal/cv-template', { name: t.name || 'Our CV', layout: t.layout, primaryColor: t.primaryColor, displayName: t.displayName, contactLine: t.contactLine || null, footerText: t.footerText || null, logoFileId: t.logoFileId || null, options: t.options }),
+    { ok: 'CV template saved. Every CV now uses it.', invalidate: [['cv-template']], onDone: () => setV(null) },
+  );
+  const allSkills = (skills.data ?? []).map((s) => s.name);
+  const preview = cand.data ?? SAMPLE_CV;
+  const field = (k: keyof CvOptions, l: string, ph = '') => (
+    <Field label={l}>
+      <input value={String(t.options[k] ?? '')} placeholder={ph} onChange={(e) => setO({ [k]: e.target.value } as Partial<CvOptions>)} />
+    </Field>
+  );
   return (
     <Loading q={q}>
       {() =>
         !t ? null : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-            <PageHead title="CV template" sub="Every CV you open or download uses your logo, colour and layout.">
-              {can('portal', 'edit') && <Btn kind="p" busy={m.isPending} onClick={() => m.mutate(undefined)}>Save template</Btn>}
+            <PageHead title="CV template" sub="Pick a standard layout, add your letterhead and colour. Every CV you open, print or download uses it.">
+              {v && <Btn onClick={() => setV(null)}>Discard changes</Btn>}
+              {can('portal', 'edit') && <Btn kind="p" icon="check" busy={m.isPending} onClick={() => m.mutate(undefined)}>Save template</Btn>}
             </PageHead>
-            <div className="g21">
-              <div>
-                <CvView t={t} c={cand.data ?? SAMPLE_CV} />
+            <Card title="1. Choose a layout">
+              <div className="tpl-gal">
+                {CV_LAYOUTS.map((l) => (
+                  <button key={l.id} type="button" className={`tpl ${t.layout === l.id ? 'on' : ''}`} onClick={() => set({ layout: l.id })} aria-pressed={t.layout === l.id}>
+                    <div className="thumb">
+                      <CvView t={{ ...t, layout: l.id }} c={SAMPLE_CV} allSkills={allSkills} />
+                    </div>
+                    <b>{l.name}</b>
+                    <small>{l.hint}</small>
+                  </button>
+                ))}
               </div>
-              <Card title="Design">
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                  <Field label="Layout">
-                    <div className="toolbar">
-                      {(['classic', 'compact', 'photo'] as const).map((l) => (
-                        <button key={l} className={`chip ${t.layout === l ? 'on' : ''}`} onClick={() => set({ layout: l })}>{label(l)}</button>
-                      ))}
-                    </div>
-                  </Field>
-                  <Field label="Colour">
-                    <div className="toolbar">
-                      {['#4338CA', '#2563EB', '#0891B2', '#059669', '#B45309', '#BE185D', '#7C3AED', '#0F172A'].map((c) => (
-                        <button key={c} aria-label={c} onClick={() => set({ primaryColor: c })} style={{ width: 34, height: 34, borderRadius: 10, background: c, border: t.primaryColor === c ? '3px solid #0F172A' : '2px solid #fff', boxShadow: '0 0 0 1px #E4E9F5', cursor: 'pointer' }} />
-                      ))}
-                      <input type="color" value={t.primaryColor} onChange={(e) => set({ primaryColor: e.target.value.toUpperCase() })} aria-label="Custom colour" />
-                    </div>
-                  </Field>
-                  <Field label="Company name on the CV"><input value={t.displayName} onChange={(e) => set({ displayName: e.target.value })} /></Field>
-                  <Field label="Contact line"><input value={t.contactLine} onChange={(e) => set({ contactLine: e.target.value })} placeholder="Phone, email, address" /></Field>
-                  <Field label="Footer"><input value={t.footerText} onChange={(e) => set({ footerText: e.target.value })} /></Field>
-                  <FileDrop kind="logo" accept="image/png,image/jpeg,image/svg+xml,image/webp" label="Your logo" hint="PNG or SVG with a transparent background" previewId={t.logoFileId} onUploaded={(id) => set({ logoFileId: id, logoUrl: null })} />
-                  {t.logoFileId && !t.logoUrl && <p className="mut">Save to see the new logo on the CV.</p>}
-                </div>
+            </Card>
+            <div className="g21">
+              <Card title="Preview" actions={<span className="mut">A4 · {cand.data ? `using ${preview.refNo}` : 'sample candidate'}</span>}>
+                <CvView t={t} c={preview} allSkills={allSkills} />
               </Card>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                <Card title="2. Letterhead">
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    <Field label="Company name"><input value={t.displayName} onChange={(e) => set({ displayName: e.target.value })} /></Field>
+                    <Field label="Address"><input value={t.contactLine} onChange={(e) => set({ contactLine: e.target.value })} placeholder="Office, street, city" /></Field>
+                    <div className="fg">
+                      {field('phone', 'Phone', '+971 …')}
+                      {field('email', 'Email', 'office@…')}
+                    </div>
+                    {field('website', 'Website', 'www.…')}
+                    <FileDrop
+                      kind="logo"
+                      accept="image/png,image/jpeg,image/svg+xml,image/webp"
+                      label="Your logo"
+                      hint="PNG or SVG, transparent background"
+                      previewId={t.logoFileId}
+                      onUploaded={async (id) => {
+                        try {
+                          set({ logoFileId: id, logoUrl: await fileUrl(id) });
+                        } catch (e) {
+                          toast((e as Error).message, 'err');
+                        }
+                      }}
+                    />
+                  </div>
+                </Card>
+                <Card title="3. Content">
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    {field('position', 'Position applied for', 'Domestic worker')}
+                    <label className="check"><input type="checkbox" checked={t.options.showSkillGrid} onChange={(e) => setO({ showSkillGrid: e.target.checked })} /> Skills as a Yes / No table</label>
+                    <label className="check"><input type="checkbox" checked={t.options.showFullPhoto} onChange={(e) => setO({ showFullPhoto: e.target.checked })} /> Show the full-length photo</label>
+                    <Field label="Footer note"><input value={t.footerText} onChange={(e) => set({ footerText: e.target.value })} placeholder="Licence no., declaration or slogan" /></Field>
+                  </div>
+                </Card>
+                <Card title="4. Style">
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    <Field label="Colour">
+                      <div className="toolbar">
+                        {['#1E3A8A', '#4338CA', '#0891B2', '#047857', '#B45309', '#9F1239', '#7C3AED', '#0F172A'].map((c) => (
+                          <button key={c} type="button" aria-label={`Colour ${c}`} onClick={() => set({ primaryColor: c })} style={{ width: 32, height: 32, borderRadius: 10, background: c, border: t.primaryColor === c ? '3px solid #0F172A' : '2px solid #fff', boxShadow: '0 0 0 1px #E4E9F5', cursor: 'pointer' }} />
+                        ))}
+                        <input type="color" value={t.primaryColor} onChange={(e) => set({ primaryColor: e.target.value.toUpperCase() })} aria-label="Custom colour" />
+                      </div>
+                    </Field>
+                    <Field label="Font">
+                      <div className="toolbar">
+                        {([['inter', 'Sans'], ['serif', 'Serif'], ['rounded', 'Rounded']] as const).map(([f, n]) => (
+                          <button key={f} type="button" className={`chip ${t.options.font === f ? 'on' : ''}`} onClick={() => setO({ font: f })}>{n}</button>
+                        ))}
+                      </div>
+                    </Field>
+                  </div>
+                </Card>
+              </div>
             </div>
           </div>
         )

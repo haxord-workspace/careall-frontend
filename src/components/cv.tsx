@@ -1,13 +1,37 @@
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { initials, label } from '../lib/format';
 import { SecureImg } from './files';
 
+/** Layouts a client can pick. The order here is the order of the gallery. */
+export const CV_LAYOUTS = [
+  { id: 'form', name: 'Application form', hint: 'The standard Gulf agency form with tables and tick boxes' },
+  { id: 'classic', name: 'Executive', hint: 'Centred letterhead, two clean columns' },
+  { id: 'compact', name: 'Sidebar', hint: 'Coloured side panel with photo and key facts' },
+  { id: 'modern', name: 'Modern', hint: 'Bold colour header and section cards' },
+  { id: 'photo', name: 'Photo profile', hint: 'Large photo banner, fact cards' },
+  { id: 'minimal', name: 'Minimal', hint: 'Plain, typographic, prints lightly' },
+] as const;
+export type CvLayout = (typeof CV_LAYOUTS)[number]['id'];
+
+export interface CvOptions {
+  position: string;
+  phone: string;
+  email: string;
+  website: string;
+  font: 'inter' | 'serif' | 'rounded';
+  showFullPhoto: boolean;
+  showSkillGrid: boolean;
+}
+export const DEFAULT_OPTIONS: CvOptions = { position: 'Domestic worker', phone: '', email: '', website: '', font: 'inter', showFullPhoto: true, showSkillGrid: true };
+
 export interface CvTemplate {
-  layout: 'classic' | 'compact' | 'photo';
+  layout: CvLayout;
   primaryColor: string;
   displayName: string;
   contactLine: string | null;
   footerText: string | null;
   logoUrl: string | null;
+  options?: Partial<CvOptions> | null;
 }
 
 export interface CvCandidate {
@@ -15,6 +39,7 @@ export interface CvCandidate {
   fullName: string;
   age: number;
   gender?: string;
+  nationality?: string;
   religion: string | null;
   maritalStatus: string | null;
   childrenCount: number;
@@ -25,143 +50,569 @@ export interface CvCandidate {
   languages: Array<{ language: string; level: string }>;
   experience: Array<{ country: string; position: string; years: number }>;
   media: Record<string, string>;
-  passport?: { number: string | null; expiryDate: string } | null;
+  passport?: { number: string | null; issueDate?: string; expiryDate: string; placeOfIssue?: string } | null;
   dateOfBirth?: string;
+  placeOfBirth?: string | null;
 }
 
-function Logo({ t }: { t: CvTemplate }) {
-  return <span className="cvlogo">{t.logoUrl ? <img src={t.logoUrl} alt="" /> : initials(t.displayName)}</span>;
+const FONTS: Record<CvOptions['font'], string> = {
+  inter: "Inter, 'Segoe UI', system-ui, sans-serif",
+  serif: "Georgia, Cambria, 'Times New Roman', serif",
+  rounded: "ui-rounded, 'Nunito', 'Segoe UI', system-ui, sans-serif",
+};
+const LEVELS = ['little', 'fair', 'good', 'fluent'];
+const LEVEL_NAMES = ['Basic', 'Fair', 'Good', 'Fluent'];
+const lvl = (l: string) => LEVELS.indexOf(l);
+const dmy = (d?: string | null) => (d ? new Date(`${d.slice(0, 10)}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
+const yearsAbroad = (c: CvCandidate) => c.experience.reduce((a, b) => a + Number(b.years), 0);
+
+/** A short, factual profile sentence built from the candidate's own data. */
+function summary(c: CvCandidate, position: string): string {
+  const y = yearsAbroad(c);
+  const where = [...new Set(c.experience.map((x) => x.country))].join(', ');
+  const skills = c.skills.slice(0, 4).join(', ').toLowerCase();
+  return `${c.age}-year-old ${label(c.maritalStatus).toLowerCase()} ${c.religion ? `${label(c.religion).toLowerCase()} ` : ''}${c.gender ?? 'female'} candidate from ${c.nationality ?? 'Ethiopia'} applying as ${position.toLowerCase()}. ${y ? `${y} years of experience abroad (${where}).` : 'First time working abroad.'}${skills ? ` Skilled in ${skills}.` : ''}`;
 }
 
-function Facts({ c }: { c: CvCandidate }) {
+function facts(c: CvCandidate): Array<[string, ReactNode]> {
+  return [
+    ['Full name', c.fullName],
+    ['Nationality', c.nationality ?? 'Ethiopia'],
+    ['Religion', label(c.religion)],
+    ['Date of birth', c.dateOfBirth ? `${dmy(c.dateOfBirth)} (${c.age} yrs)` : `${c.age} years`],
+    ['Place of birth', c.placeOfBirth ?? '–'],
+    ['Marital status', label(c.maritalStatus)],
+    ['Children', String(c.childrenCount)],
+    ['Height', c.heightCm ? `${c.heightCm} cm` : '–'],
+    ['Weight', c.weightKg ? `${c.weightKg} kg` : '–'],
+    ['Education', label(c.education)],
+  ];
+}
+
+function passportRows(c: CvCandidate): Array<[string, ReactNode]> {
+  if (!c.passport?.number) return [['Passport', <i key="p" className="cvm">Shown after selection</i>]];
+  return [
+    ['Passport no.', c.passport.number],
+    ['Date of issue', dmy(c.passport.issueDate)],
+    ['Date of expiry', dmy(c.passport.expiryDate)],
+    ['Place of issue', c.passport.placeOfIssue ?? '–'],
+  ];
+}
+
+// ---------- building blocks ----------
+
+function Logo({ t, size = 56 }: { t: CvTemplate; size?: number }) {
   return (
-    <div className="kv">
-      <span>Reference</span>
-      <b>{c.refNo}</b>
-      <span>Age</span>
-      <b>{c.age}</b>
-      <span>Religion</span>
-      <b>{label(c.religion)}</b>
-      <span>Marital status</span>
-      <b>{label(c.maritalStatus)}</b>
-      <span>Children</span>
-      <b>{c.childrenCount}</b>
-      <span>Height / weight</span>
-      <b>
-        {c.heightCm ?? '–'} cm / {c.weightKg ?? '–'} kg
-      </b>
-      <span>Education</span>
-      <b>{label(c.education)}</b>
-      {c.passport?.number && (
-        <>
-          <span>Passport</span>
-          <b>{c.passport.number}</b>
-        </>
+    <span className="cv-logo" style={{ width: size, height: size }}>
+      {t.logoUrl ? <img src={t.logoUrl} alt="" /> : initials(t.displayName)}
+    </span>
+  );
+}
+function Photo({ c, kind = 'photo', className = 'cv-photo' }: { c: CvCandidate; kind?: string; className?: string }) {
+  return (
+    <div className={className}>
+      <SecureImg id={c.media[kind]} alt={kind === 'photo' ? c.fullName : `${c.fullName}, full length`} fallback={<span>{kind === 'photo' ? initials(c.fullName) : 'Full photo'}</span>} />
+    </div>
+  );
+}
+function Contacts({ t, o }: { t: CvTemplate; o: CvOptions }) {
+  const items = [t.contactLine, o.phone, o.email, o.website].filter(Boolean);
+  return items.length ? <div className="cv-contacts">{items.join('  ·  ')}</div> : null;
+}
+function KvTable({ title, rows }: { title?: string; rows: Array<[string, ReactNode]> }) {
+  return (
+    <table className="cv-t">
+      {title && (
+        <thead>
+          <tr>
+            <th colSpan={2}>{title}</th>
+          </tr>
+        </thead>
       )}
+      <tbody>
+        {rows.map(([k, v]) => (
+          <tr key={k}>
+            <td className="k">{k}</td>
+            <td>{v}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+function LanguageTable({ c, title = 'Languages' }: { c: CvCandidate; title?: string }) {
+  return (
+    <table className="cv-t cv-grid">
+      <thead>
+        <tr>
+          <th className="l">{title}</th>
+          {LEVEL_NAMES.map((n) => (
+            <th key={n}>{n}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {c.languages.map((l) => (
+          <tr key={l.language}>
+            <td className="k">{l.language}</td>
+            {LEVELS.map((x, i) => (
+              <td key={x} className="c">
+                {lvl(l.level) === i ? '✓' : ''}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+function SkillGrid({ c, all, title = 'Skills' }: { c: CvCandidate; all: string[]; title?: string }) {
+  const names = [...new Set([...all, ...c.skills])];
+  const has = new Set(c.skills.map((s) => s.toLowerCase()));
+  const half = Math.ceil(names.length / 2);
+  const cols = [names.slice(0, half), names.slice(half)];
+  return (
+    <table className="cv-t cv-grid">
+      <thead>
+        <tr>
+          <th className="l">{title}</th>
+          <th>Yes</th>
+          <th>No</th>
+          <th className="l">{title}</th>
+          <th>Yes</th>
+          <th>No</th>
+        </tr>
+      </thead>
+      <tbody>
+        {cols[0].map((n, i) => (
+          <tr key={n}>
+            {[n, cols[1][i]].map((s, j) => (s ? <SkillCells key={j} s={s} yes={has.has(s.toLowerCase())} /> : <td key={j} colSpan={3} />))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+function SkillCells({ s, yes }: { s: string; yes: boolean }) {
+  return (
+    <>
+      <td className="k">{s}</td>
+      <td className="c">{yes ? '✓' : ''}</td>
+      <td className="c">{yes ? '' : '✗'}</td>
+    </>
+  );
+}
+function Chips({ items }: { items: string[] }) {
+  return <div className="cv-chips">{items.length ? items.map((s) => <span key={s}>{s}</span>) : <i className="cvm">–</i>}</div>;
+}
+function ExperienceTable({ c }: { c: CvCandidate }) {
+  return (
+    <table className="cv-t cv-grid">
+      <thead>
+        <tr>
+          <th className="l">Country</th>
+          <th className="l">Position</th>
+          <th>Years</th>
+        </tr>
+      </thead>
+      <tbody>
+        {c.experience.length ? (
+          c.experience.map((x, i) => (
+            <tr key={i}>
+              <td className="k">{x.country}</td>
+              <td>{x.position}</td>
+              <td className="c">{x.years}</td>
+            </tr>
+          ))
+        ) : (
+          <tr>
+            <td colSpan={3} className="c cvm">
+              First time abroad
+            </td>
+          </tr>
+        )}
+      </tbody>
+    </table>
+  );
+}
+function LangBars({ c }: { c: CvCandidate }) {
+  return (
+    <div className="cv-bars">
+      {c.languages.map((l) => (
+        <div key={l.language}>
+          <span>{l.language}</span>
+          <i>
+            {LEVELS.map((x, i) => (
+              <b key={x} className={i <= lvl(l.level) ? 'on' : ''} />
+            ))}
+          </i>
+        </div>
+      ))}
+    </div>
+  );
+}
+function H({ children }: { children: ReactNode }) {
+  return <h3 className="cv-h">{children}</h3>;
+}
+function Footer({ t, o }: { t: CvTemplate; o: CvOptions }) {
+  return (
+    <div className="cv-foot">
+      {t.footerText && <div>{t.footerText}</div>}
+      <div className="cvm">
+        {t.displayName}
+        {o.phone ? ` · ${o.phone}` : ''}
+        {o.email ? ` · ${o.email}` : ''}
+      </div>
     </div>
   );
 }
 
-function Body({ c }: { c: CvCandidate }) {
-  const years = c.experience.reduce((a, b) => a + Number(b.years), 0);
+// ---------- layouts ----------
+
+interface Props {
+  t: CvTemplate;
+  c: CvCandidate;
+  o: CvOptions;
+  all: string[];
+}
+
+function FormLayout({ t, c, o, all }: Props) {
   return (
     <>
-      <h4>Skills</h4>
-      <div>{c.skills.length ? c.skills.map((s) => <span key={s} className="tg">{s}</span>) : <span className="mut">–</span>}</div>
-      <h4>Languages</h4>
-      <div>{c.languages.map((l) => <span key={l.language} className="tg">{l.language}: {label(l.level)}</span>)}</div>
-      <h4>Experience abroad {years ? `(${years} years)` : ''}</h4>
-      <div>{c.experience.length ? c.experience.map((x, i) => <span key={i} className="tg">{x.country} · {x.position} · {x.years} y</span>) : <span className="mut">First time abroad</span>}</div>
+      <header className="cvf-head">
+        <Logo t={t} size={64} />
+        <div className="cvf-org">
+          <h1>{t.displayName}</h1>
+          <Contacts t={t} o={o} />
+        </div>
+        <div className="cvf-ref">
+          <b>APPLICATION FOR EMPLOYMENT</b>
+          <span>Ref. no. {c.refNo}</span>
+        </div>
+      </header>
+      <div className="cvf-pos">
+        Position applied for: <b>{o.position}</b>
+      </div>
+      <div className="cvf-body">
+        <div className="cvf-main">
+          <KvTable title="Personal details" rows={facts(c)} />
+          <KvTable title="Passport details" rows={passportRows(c)} />
+          <LanguageTable c={c} />
+        </div>
+        <div className="cvf-side">
+          <Photo c={c} />
+          {o.showFullPhoto && c.media.full_photo && <Photo c={c} kind="full_photo" className="cv-full" />}
+        </div>
+      </div>
+      {o.showSkillGrid ? (
+        <SkillGrid c={c} all={all} title="Skills and duties" />
+      ) : (
+        <>
+          <H>Skills</H>
+          <Chips items={c.skills} />
+        </>
+      )}
+      <div className="cv-sec-t">Previous employment abroad</div>
+      <ExperienceTable c={c} />
+      <Footer t={t} o={o} />
     </>
   );
 }
 
-/** The candidate CV, in the client's own template (logo, colour, layout). Printable. */
-export function CvView({ t, c }: { t: CvTemplate; c: CvCandidate }) {
-  const photo = (
-    <span className="cvp">
-      <SecureImg id={c.media.photo} alt={c.fullName} fallback={initials(c.fullName)} />
-    </span>
+function ClassicLayout({ t, c, o, all }: Props) {
+  return (
+    <>
+      <header className="cvc-head">
+        <Logo t={t} size={60} />
+        <h1>{t.displayName}</h1>
+        <Contacts t={t} o={o} />
+      </header>
+      <div className="cvc-name">
+        <div>
+          <h2>{c.fullName}</h2>
+          <div className="cv-pos">
+            {o.position} · Ref. {c.refNo}
+          </div>
+          <p className="cv-sum">{summary(c, o.position)}</p>
+        </div>
+        <Photo c={c} />
+      </div>
+      <div className="cv-2col">
+        <div>
+          <H>Personal details</H>
+          <KvTable rows={facts(c).slice(1)} />
+          <H>Passport</H>
+          <KvTable rows={passportRows(c)} />
+        </div>
+        <div>
+          <H>Languages</H>
+          <LanguageTable c={c} title="Language" />
+          <H>Experience abroad</H>
+          <ExperienceTable c={c} />
+          {o.showFullPhoto && c.media.full_photo && <Photo c={c} kind="full_photo" className="cv-full sm" />}
+        </div>
+      </div>
+      <H>Skills</H>
+      {o.showSkillGrid ? <SkillGrid c={c} all={all} /> : <Chips items={c.skills} />}
+      <Footer t={t} o={o} />
+    </>
   );
-  const style = { '--c': t.primaryColor } as React.CSSProperties;
-  const footer = (
-    <div className="ft">
-      {t.footerText ?? ''} {t.contactLine ? `· ${t.contactLine}` : ''}
+}
+
+function SidebarLayout({ t, c, o, all }: Props) {
+  return (
+    <div className="cvs">
+      <aside className="cvs-side">
+        <Logo t={t} size={48} />
+        <Photo c={c} />
+        <h2>{c.fullName}</h2>
+        <div className="cvs-pos">{o.position}</div>
+        <div className="cvs-ref">Ref. {c.refNo}</div>
+        <div className="cvs-block">
+          <h4>Key facts</h4>
+          {facts(c)
+            .slice(1)
+            .map(([k, v]) => (
+              <div key={k} className="cvs-kv">
+                <span>{k}</span>
+                <b>{v}</b>
+              </div>
+            ))}
+        </div>
+        <div className="cvs-block">
+          <h4>Languages</h4>
+          <LangBars c={c} />
+        </div>
+      </aside>
+      <main className="cvs-main">
+        <div className="cvs-org">
+          <b>{t.displayName}</b>
+          <Contacts t={t} o={o} />
+        </div>
+        <H>Profile</H>
+        <p className="cv-sum">{summary(c, o.position)}</p>
+        <H>Skills</H>
+        {o.showSkillGrid ? <SkillGrid c={c} all={all} /> : <Chips items={c.skills} />}
+        <H>Experience abroad</H>
+        <ExperienceTable c={c} />
+        <H>Passport</H>
+        <KvTable rows={passportRows(c)} />
+        {o.showFullPhoto && c.media.full_photo && <Photo c={c} kind="full_photo" className="cv-full sm" />}
+        <Footer t={t} o={o} />
+      </main>
     </div>
   );
-  if (t.layout === 'compact') {
-    return (
-      <div className="cv compact" style={style}>
-        <div className="sd">
-          <Logo t={t} />
-          {photo}
-          <b style={{ fontSize: 16 }}>{c.fullName}</b>
-          <span style={{ opacity: 0.85 }}>{c.refNo}</span>
-        </div>
-        <div className="ct">
-          <div className="cvh" style={{ marginBottom: 12 }}>
-            <h2>{t.displayName}</h2>
-          </div>
-          <Facts c={c} />
-          <Body c={c} />
-          {footer}
-        </div>
-      </div>
-    );
-  }
-  if (t.layout === 'photo') {
-    return (
-      <div className="cv photo" style={style}>
-        <div className="hero2">
-          {photo}
-          <div style={{ flex: 1 }}>
-            <h2>{c.fullName}</h2>
-            <div>{c.refNo} · {c.age} years</div>
-          </div>
-          <Logo t={t} />
-        </div>
-        <div className="g2">
-          <div><Facts c={c} /></div>
-          <div><Body c={c} /></div>
-        </div>
-        {footer}
-      </div>
-    );
-  }
+}
+
+function ModernLayout({ t, c, o, all }: Props) {
   return (
-    <div className="cv" style={style}>
-      <div className="cvh">
+    <>
+      <header className="cvm-head">
+        <div className="cvm-org">
+          <Logo t={t} size={52} />
+          <div>
+            <b>{t.displayName}</b>
+            <Contacts t={t} o={o} />
+          </div>
+        </div>
+        <div className="cvm-person">
+          <Photo c={c} />
+          <div>
+            <h2>{c.fullName}</h2>
+            <div className="cvm-pos">{o.position}</div>
+            <div className="cvm-tags">
+              <span>{c.age} yrs</span>
+              <span>{label(c.religion)}</span>
+              <span>{label(c.maritalStatus)}</span>
+              <span>Ref. {c.refNo}</span>
+            </div>
+          </div>
+        </div>
+      </header>
+      <div className="cvm-body">
+        <section className="cvm-card wide">
+          <H>Profile</H>
+          <p className="cv-sum">{summary(c, o.position)}</p>
+        </section>
+        <section className="cvm-card">
+          <H>Personal details</H>
+          <KvTable rows={facts(c).slice(1)} />
+        </section>
+        <section className="cvm-card">
+          <H>Languages</H>
+          <LangBars c={c} />
+          <H>Passport</H>
+          <KvTable rows={passportRows(c)} />
+        </section>
+        <section className="cvm-card wide">
+          <H>Skills</H>
+          {o.showSkillGrid ? <SkillGrid c={c} all={all} /> : <Chips items={c.skills} />}
+        </section>
+        <section className="cvm-card wide">
+          <H>Experience abroad</H>
+          <ExperienceTable c={c} />
+        </section>
+      </div>
+      <Footer t={t} o={o} />
+    </>
+  );
+}
+
+function PhotoLayout({ t, c, o, all }: Props) {
+  return (
+    <>
+      <header className="cvp-hero">
+        <Photo c={c} />
+        <div className="cvp-who">
+          <div className="cvp-org">
+            <Logo t={t} size={40} />
+            <span>{t.displayName}</span>
+          </div>
+          <h2>{c.fullName}</h2>
+          <div>
+            {o.position} · Ref. {c.refNo}
+          </div>
+        </div>
+        {o.showFullPhoto && c.media.full_photo && <Photo c={c} kind="full_photo" className="cvp-full" />}
+      </header>
+      <div className="cvp-cards">
+        {facts(c)
+          .slice(1)
+          .map(([k, v]) => (
+            <div key={k}>
+              <span>{k}</span>
+              <b>{v}</b>
+            </div>
+          ))}
+      </div>
+      <p className="cv-sum">{summary(c, o.position)}</p>
+      <div className="cv-2col">
         <div>
-          <h2>{t.displayName}</h2>
-          {t.contactLine && <div className="mut">{t.contactLine}</div>}
+          <H>Languages</H>
+          <LanguageTable c={c} title="Language" />
+          <H>Passport</H>
+          <KvTable rows={passportRows(c)} />
         </div>
-        <Logo t={t} />
-      </div>
-      <div className="cvb">
-        {photo}
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <h2 style={{ marginBottom: 10 }}>{c.fullName}</h2>
-          <Facts c={c} />
+        <div>
+          <H>Experience abroad</H>
+          <ExperienceTable c={c} />
         </div>
       </div>
-      <Body c={c} />
-      {footer}
+      <H>Skills</H>
+      {o.showSkillGrid ? <SkillGrid c={c} all={all} /> : <Chips items={c.skills} />}
+      <Footer t={t} o={o} />
+    </>
+  );
+}
+
+function MinimalLayout({ t, c, o, all }: Props) {
+  return (
+    <>
+      <header className="cvn-head">
+        <div>
+          <h2>{c.fullName}</h2>
+          <div className="cv-pos">
+            {o.position} · Ref. {c.refNo}
+          </div>
+        </div>
+        <Logo t={t} size={44} />
+      </header>
+      <div className="cvn-top">
+        <Photo c={c} />
+        <p className="cv-sum">{summary(c, o.position)}</p>
+      </div>
+      <div className="cv-2col">
+        <div>
+          <H>Personal details</H>
+          <KvTable rows={facts(c).slice(1)} />
+        </div>
+        <div>
+          <H>Passport</H>
+          <KvTable rows={passportRows(c)} />
+          <H>Languages</H>
+          <LanguageTable c={c} title="Language" />
+        </div>
+      </div>
+      <H>Experience abroad</H>
+      <ExperienceTable c={c} />
+      <H>Skills</H>
+      {o.showSkillGrid ? <SkillGrid c={c} all={all} /> : <Chips items={c.skills} />}
+      <div className="cvn-foot">
+        <b>{t.displayName}</b>
+        <Contacts t={t} o={o} />
+        {t.footerText && <div className="cvm">{t.footerText}</div>}
+      </div>
+    </>
+  );
+}
+
+const RENDER: Record<CvLayout, (p: Props) => ReactNode> = {
+  form: FormLayout,
+  classic: ClassicLayout,
+  compact: SidebarLayout,
+  modern: ModernLayout,
+  photo: PhotoLayout,
+  minimal: MinimalLayout,
+};
+
+/** The A4 page itself (794 × 1123 px at 96 dpi). Prints as one A4 sheet. */
+export function CvPage({ t, c, allSkills = [] }: { t: CvTemplate; c: CvCandidate; allSkills?: string[] }) {
+  const o: CvOptions = { ...DEFAULT_OPTIONS, ...(t.options ?? {}) };
+  const layout = (RENDER[t.layout] ? t.layout : 'form') as CvLayout;
+  const Render = RENDER[layout];
+  const style = { '--c': t.primaryColor, '--cf': FONTS[o.font] ?? FONTS.inter } as CSSProperties;
+  return (
+    <div className={`cv4 cv4-${layout}`} style={style}>
+      <Render t={t} c={c} o={o} all={allSkills} />
+    </div>
+  );
+}
+
+/** Shows the A4 page scaled down to fit its container (phone, panel or thumbnail). Prints at full size. */
+export function CvView({ t, c, allSkills, maxScale = 1 }: { t: CvTemplate; c: CvCandidate; allSkills?: string[]; maxScale?: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  const page = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState({ scale: 1, h: 1123 });
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => {
+      const scale = Math.min(maxScale, el.clientWidth / 794);
+      setFit({ scale, h: (page.current?.offsetHeight ?? 1123) * scale });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    if (page.current) ro.observe(page.current);
+    return () => ro.disconnect();
+  }, [maxScale]);
+  return (
+    <div ref={box} className="cv-fit" style={{ height: fit.h }}>
+      <div ref={page} className="cv-scale" style={{ transform: `scale(${fit.scale})` }}>
+        <CvPage t={t} c={c} allSkills={allSkills} />
+      </div>
     </div>
   );
 }
 
 export const SAMPLE_CV: CvCandidate = {
-  refNo: 'CA-0000',
+  refNo: 'CARE/0000/2026',
   fullName: 'Sample Candidate',
   age: 27,
+  gender: 'female',
+  nationality: 'Ethiopia',
   religion: 'muslim',
   maritalStatus: 'single',
   childrenCount: 0,
   heightCm: 160,
   weightKg: 56,
   education: 'secondary',
-  skills: ['Cleaning', 'Cooking', 'Child care'],
-  languages: [{ language: 'Amharic', level: 'fluent' }, { language: 'Arabic', level: 'fair' }],
+  skills: ['Cleaning', 'Cooking', 'Child care', 'Ironing'],
+  languages: [
+    { language: 'Amharic', level: 'fluent' },
+    { language: 'Arabic', level: 'fair' },
+    { language: 'English', level: 'little' },
+  ],
   experience: [{ country: 'United Arab Emirates', position: 'Housemaid', years: 2 }],
   media: {},
 };
