@@ -1,0 +1,20 @@
+[build]
+  command = "pnpm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Send API calls to the backend on Render. The browser only sees this site, so the
+# SameSite=strict login cookie keeps working and no CORS is needed.
+[[redirects]]
+  from = "/api/v1/*"
+  to = "https://careall-backend.onrender.com/api/v1/:splat"
+  status = 200
+  force = true
+
+# Single-page app: every other path loads index.html so React Router can show the page.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
