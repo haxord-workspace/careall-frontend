@@ -1,14 +1,18 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { HistoryCard, LockNotice, useControls } from '../../components/controls';
 import { FileDrop } from '../../components/files';
+import { ShareButton } from '../../components/share';
 import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ } from '../../components/ui';
 import { patch, post } from '../../lib/api';
+import type { Ledger } from './accounting';
 import { useAuth } from '../../lib/auth';
 import { amt, date, label, money, today } from '../../lib/format';
 
 interface InvRow {
   id: string;
   invoiceNo: string;
+  kind: 'placement' | 'general';
   issueDate: string;
   dueDate: string;
   total: string;
@@ -23,16 +27,37 @@ export function Invoices() {
   const [sp, setSp] = useSearchParams();
   const tab = sp.get('status') ?? (sp.get('tab') === 'unbilled' ? 'unbilled' : 'all');
   const [q, setQ] = useState('');
+  const [kind, setKind] = useState('');
   const dq = useDebounced(q);
-  const list = useQ<InvRow[]>(['invoices'], tab === 'unbilled' ? null : '/invoices', { status: tab === 'all' ? undefined : tab, q: dq });
+  const list = useQ<InvRow[]>(['invoices'], tab === 'unbilled' ? null : '/invoices', { status: tab === 'all' ? undefined : tab, q: dq, kind: kind || undefined });
   const unbilled = useQ<Array<{ placementId: string; status: string; organisation: string; candidateRef: string; candidateName: string; unbilledCosts: string; selectedAt: string }>>(['unbilled'], tab === 'unbilled' ? '/invoices/unbilled' : null);
   const { can } = useAuth();
   const nav = useNavigate();
   const ref = useEnter(tab);
-  const create = useM((placementId: string) => post<{ id: string }>('/invoices', { placementId }), { ok: 'Draft invoice created', onDone: (r) => nav(`/staff/invoices/${r.id}`) });
+  const create = useM((v: { placementId: string; placementFee: string }) => post<{ id: string }>('/invoices', v), { ok: 'Draft invoice created', onDone: (r) => nav(`/staff/accounting/invoices/${r.id}`) });
+  const [newOpen, setNewOpen] = useState<'' | 'choose' | 'placement' | 'general'>('');
+  const [preset, setPreset] = useState('');
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <PageHead title="Invoices" sub="One invoice per candidate: placement fee, costs Careall paid, and tax. Payments are recorded in full." />
+      <PageHead title="Invoices" sub="Candidate invoices (placement fee, costs Careall paid, and tax) and other invoices such as office services. Payments are recorded in full.">
+        {can('invoices', 'create') && <Btn kind="p" icon="plus" onClick={() => (setPreset(''), setNewOpen('choose'))}>New invoice</Btn>}
+      </PageHead>
+      {newOpen === 'choose' && (
+        <Modal title="New invoice" onClose={() => setNewOpen('')}>
+          <div className="share-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
+            <button type="button" className="share-opt" style={{ flexDirection: 'column', padding: 16, minHeight: 110 }} onClick={() => setNewOpen('placement')}>
+              <b>Candidate invoice</b>
+              <span className="mut" style={{ fontWeight: 500, fontSize: 13 }}>Placement fee and the costs paid for one candidate</span>
+            </button>
+            <button type="button" className="share-opt" style={{ flexDirection: 'column', padding: 16, minHeight: 110 }} onClick={() => setNewOpen('general')}>
+              <b>Other invoice</b>
+              <span className="mut" style={{ fontWeight: 500, fontSize: 13 }}>Office services or anything not tied to a candidate</span>
+            </button>
+          </div>
+        </Modal>
+      )}
+      {newOpen === 'placement' && <NewInvoiceModal initialId={preset} onClose={() => setNewOpen('')} onPick={(v) => create.mutate(v)} busy={create.isPending} />}
+      {newOpen === 'general' && <GeneralInvoiceModal onClose={() => setNewOpen('')} onDone={(id) => nav(`/staff/accounting/invoices/${id}`)} />}
       <div className="toolbar" data-a>
         <Tabs
           value={tab}
@@ -47,7 +72,16 @@ export function Invoices() {
             ['void', 'Void'],
           ]}
         />
-        {tab !== 'unbilled' && <SearchBox value={q} onChange={setQ} placeholder="Invoice, candidate or client" />}
+        {tab !== 'unbilled' && (
+          <>
+            <SearchBox value={q} onChange={setQ} placeholder="Invoice, candidate or client" />
+            <select className="inp" value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Invoice kind">
+              <option value="">All invoices</option>
+              <option value="placement">Candidate invoices</option>
+              <option value="general">Other invoices</option>
+            </select>
+          </>
+        )}
       </div>
       <Card flat>
         {tab === 'unbilled' ? (
@@ -68,7 +102,7 @@ export function Invoices() {
                           <td>{u.organisation}</td>
                           <td><Pill s={u.status} /></td>
                           <td className="r">{money(u.unbilledCosts)}</td>
-                          <td>{can('invoices', 'create') && <Btn small kind="p" busy={create.isPending} onClick={() => create.mutate(u.placementId)}>Create invoice</Btn>}</td>
+                          <td>{can('invoices', 'create') && <Btn small kind="p" onClick={() => (setPreset(u.placementId), setNewOpen('placement'))}>Create invoice</Btn>}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -90,9 +124,9 @@ export function Invoices() {
                     </thead>
                     <tbody>
                       {list.data!.map((i) => (
-                        <tr key={i.id} className="cl" onClick={() => nav(`/staff/invoices/${i.id}`)}>
+                        <tr key={i.id} className="cl" onClick={() => nav(`/staff/accounting/invoices/${i.id}`)}>
                           <td><b>{i.invoiceNo}</b></td>
-                          <td>{i.candidateName} <span className="mut">{i.candidateRef}</span></td>
+                          <td>{i.kind === 'general' ? <span className="pill mu">Other</span> : <>{i.candidateName} <span className="mut">{i.candidateRef}</span></>}</td>
                           <td>{i.organisation}{i.partner ? ` · ${i.partner}` : ''}</td>
                           <td>{date(i.issueDate)}</td>
                           <td>{date(i.dueDate)}</td>
@@ -112,6 +146,31 @@ export function Invoices() {
   );
 }
 
+function NewInvoiceModal({ initialId, onClose, onPick, busy }: { initialId: string; onClose: () => void; onPick: (v: { placementId: string; placementFee: string }) => void; busy: boolean }) {
+  const q = useQ<Array<{ placementId: string; organisation: string; candidateRef: string; candidateName: string; unbilledCosts: string }>>(['unbilled'], '/invoices/unbilled');
+  const [id, setId] = useState(initialId);
+  const [fee, setFee] = useState('');
+  const rows = q.data ?? [];
+  const feeOk = /^\d+(\.\d{1,2})?$/.test(fee.trim());
+  return (
+    <Modal title="New invoice" onClose={onClose} footer={<Btn kind="p" busy={busy} disabled={!id || !feeOk} onClick={() => onPick({ placementId: id, placementFee: fee.trim() })}>Create draft invoice</Btn>}>
+      <p className="mut">Choose the candidate to bill and enter the placement fee for this candidate. Unbilled costs are added automatically; you can edit the draft before sending.</p>
+      <Field label="Placement fee (USD)" hint="Set per candidate">
+        <input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} placeholder="1000.00" />
+      </Field>
+      {q.isLoading ? (
+        <p className="mut">Loading placements</p>
+      ) : rows.length === 0 ? (
+        <p className="mut">Every active placement already has an invoice.</p>
+      ) : (
+        <Field label="Placement">
+          <Select value={id} onChange={setId} placeholder="Choose candidate" options={rows.map((r) => ({ value: r.placementId, label: `${r.candidateName} · ${r.candidateRef} · ${r.organisation} · costs ${money(r.unbilledCosts)}` }))} />
+        </Field>
+      )}
+    </Modal>
+  );
+}
+
 export interface InvoiceData {
   id: string;
   invoiceNo: string;
@@ -127,12 +186,16 @@ export interface InvoiceData {
   status: string;
   displayStatus: string;
   notes: string | null;
-  placementId: string;
-  candidateId: string;
-  lines: Array<{ id: string; lineNo: number; kind: string; description: string; amount: string; costId: string | null }>;
-  organisation: { name: string; shortName: string; contactName: string | null; contactEmail: string | null; contactPhone: string | null };
+  kind: 'placement' | 'general';
+  placementId: string | null;
+  candidateId: string | null;
+  organisationId: string | null;
+  customerName: string | null;
+  customerDetails: string | null;
+  lines: Array<{ id: string; lineNo: number; kind: string; description: string; amount: string; costId: string | null; accountId?: string | null; accountName?: string | null }>;
+  organisation: { id?: string | null; name: string; shortName: string; contactName: string | null; contactEmail: string | null; contactPhone: string | null };
   partner: string | null;
-  candidate: { refNo: string; fullName: string };
+  candidate: { refNo: string; fullName: string } | null;
   payment: null | { paidOn: string; method: string; reference: string | null; amount: string; account?: string };
   company: { name: string; address: string };
   vouchers: Array<{ id: string; entryNo: string; type: string; date: string }>;
@@ -164,13 +227,16 @@ export function InvoiceView({ i }: { i: InvoiceData }) {
           <div className="mut" style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase' }}>Bill to</div>
           <b>{i.organisation.name}</b>
           {i.partner && <div>{i.partner}</div>}
+          {i.customerDetails && <div style={{ whiteSpace: 'pre-line' }}>{i.customerDetails}</div>}
           <div className="mut">{[i.organisation.contactName, i.organisation.contactEmail, i.organisation.contactPhone].filter(Boolean).join(' · ')}</div>
         </div>
-        <div>
-          <div className="mut" style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase' }}>Candidate</div>
-          <b>{i.candidate.fullName}</b>
-          <div className="mut">{i.candidate.refNo}</div>
-        </div>
+        {i.candidate && (
+          <div>
+            <div className="mut" style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase' }}>Candidate</div>
+            <b>{i.candidate.fullName}</b>
+            <div className="mut">{i.candidate.refNo}</div>
+          </div>
+        )}
       </div>
       <div className="tw" style={{ marginTop: 18 }}>
         <table>
@@ -206,24 +272,44 @@ export function InvoiceDetail() {
   const reload = () => q.refetch();
   const ref = useEnter(q.data?.status);
   const send = useM(() => post<{ entryNo: string }>(`/invoices/${id}/send`), { ok: (r) => `Sent. Sales voucher ${r.entryNo} posted.`, onDone: reload });
-  const voidM = useM((reason: string) => post(`/invoices/${id}/void`, { reason }), { ok: 'Invoice voided', onDone: () => (setModal(''), reload()) });
+  const voidM = useM((reason: string) => post(`/invoices/${id}/void`, { reason }), { ok: 'Invoice voided', onDone: () => (setModal(''), reload(), ctl.refetch()) });
+  const ctl = useControls('invoice', id);
+  const locked = Boolean(ctl.data?.lock.locked);
+  const done = () => (setModal(''), reload(), ctl.refetch());
   return (
     <Loading q={q}>
       {() => {
         const i = q.data!;
+        const editable = ['draft', 'sent'].includes(i.status);
+        const shareText = [
+          `Invoice ${i.invoiceNo}`,
+          `Bill to: ${i.organisation.name}`,
+          i.candidate ? `Candidate: ${i.candidate.fullName} (${i.candidate.refNo})` : null,
+          `Issued: ${date(i.issueDate)} · Due: ${date(i.dueDate)}`,
+          '',
+          ...i.lines.filter((l) => l.kind !== 'tax').map((l) => `${l.description}: ${amt(l.amount)}`),
+          `Tax ${i.taxRate}%: ${amt(i.taxAmount)}`,
+          `Total: ${money(i.total, i.currency)}`,
+          `Status: ${label(i.displayStatus)}`,
+          '',
+          `Please quote ${i.invoiceNo} with your payment.`,
+          i.company.name,
+        ].filter((x) => x !== null).join('\n');
         return (
           <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
             <div className="crumb noprint" data-a>
-              <Link to="/staff/invoices">Invoices</Link> / {i.invoiceNo}
+              <Link to="/staff/accounting/invoices">Invoices</Link> / {i.invoiceNo}
             </div>
             <div className="acts noprint" data-a>
-              {i.status === 'draft' && can('invoices', 'edit') && <Btn icon="edit" onClick={() => setModal('edit')}>Edit draft</Btn>}
+              {editable && can('invoices', 'edit') && <Btn icon="edit" disabled={locked} onClick={() => setModal('edit')}>{i.status === 'draft' ? 'Edit draft' : 'Edit invoice'}</Btn>}
               {i.status === 'draft' && can('invoices', 'edit') && <Btn kind="p" icon="right" busy={send.isPending} onClick={() => send.mutate(undefined)}>Send to client</Btn>}
               {i.status === 'sent' && can('invoices', 'edit') && <Btn kind="g" icon="money" onClick={() => setModal('pay')}>Record payment</Btn>}
-              {['draft', 'sent'].includes(i.status) && can('invoices', 'delete') && <Btn kind="d" icon="x" onClick={() => setModal('void')}>Void</Btn>}
+              {editable && can('invoices', 'delete') && <Btn kind="d" icon="x" disabled={locked} onClick={() => setModal('void')}>Void</Btn>}
               <Btn icon="print" onClick={() => window.print()}>Print or save PDF</Btn>
-              <Link className="btn s" to={`/staff/processing/${i.placementId}`}>Placement</Link>
+              <ShareButton small={false} title={`Invoice ${i.invoiceNo}`} text={shareText} />
+              {i.placementId && <Link className="btn s" to={`/staff/processing/${i.placementId}`}>Placement</Link>}
             </div>
+            {editable && <LockNotice type="invoice" id={i.id} c={ctl.data} />}
             <InvoiceView i={i} />
             {i.vouchers.length > 0 && (
               <Card title="Vouchers" className="noprint">
@@ -234,9 +320,10 @@ export function InvoiceDetail() {
                 </div>
               </Card>
             )}
-            {modal === 'pay' && <PayModal i={i} onClose={() => setModal('')} onDone={() => (setModal(''), reload())} />}
-            {modal === 'void' && <ReasonModal title={`Void ${i.invoiceNo}`} action="Void invoice" busy={voidM.isPending} onClose={() => setModal('')} onSubmit={(r) => voidM.mutate(r)}><p className="mut">{i.status === 'sent' ? 'A reversal voucher is posted and the costs become billable again.' : 'The draft is cancelled.'}</p></ReasonModal>}
-            {modal === 'edit' && <EditDraft i={i} onClose={() => setModal('')} onDone={() => (setModal(''), reload())} />}
+            <HistoryCard c={ctl.data} />
+            {modal === 'pay' && <PayModal i={i} onClose={() => setModal('')} onDone={done} />}
+            {modal === 'void' && <ReasonModal title={`Void ${i.invoiceNo}`} action="Void invoice" busy={voidM.isPending} onClose={() => setModal('')} onSubmit={(r) => voidM.mutate(r)}><p className="mut">{i.status === 'sent' ? `A reversal voucher is posted${i.kind === 'placement' ? ' and the costs become billable again' : ''}.` : 'The draft is cancelled.'}</p></ReasonModal>}
+            {modal === 'edit' && (i.kind === 'general' ? <GeneralInvoiceModal i={i} onClose={() => setModal('')} onDone={done} /> : <EditDraft i={i} onClose={() => setModal('')} onDone={done} />)}
           </div>
         );
       }}
@@ -268,13 +355,13 @@ function PayModal({ i, onClose, onDone }: { i: InvoiceData; onClose: () => void;
 }
 
 function EditDraft({ i, onClose, onDone }: { i: InvoiceData; onClose: () => void; onDone: () => void }) {
-  const preview = useQ<{ costs: Array<{ id: string; category: string; amountUsd: string; incurredOn: string; reimbursable: boolean }> }>(['invoice-preview', i.placementId], `/invoices/preview/${i.placementId}`);
+  const preview = useQ<{ costs: Array<{ id: string; category: string; amountUsd: string; incurredOn: string; reimbursable: boolean }> }>(['invoice-preview', i.placementId], i.placementId ? `/invoices/preview/${i.placementId}` : null);
   const billed = i.lines.filter((l) => l.costId).map((l) => l.costId!);
   const [fee, setFee] = useState(i.placementFee);
   const [issueDate, setIssue] = useState(i.issueDate);
   const [notes, setNotes] = useState(i.notes ?? '');
   const [costIds, setCostIds] = useState<string[]>(billed);
-  const m = useM(() => patch(`/invoices/${i.id}`, { placementFee: fee, issueDate, notes: notes || null, costIds }), { ok: 'Draft updated', onDone });
+  const m = useM<void, { entryNo: string | null }>(() => patch(`/invoices/${i.id}`, { placementFee: fee, issueDate, notes: notes || null, costIds }), { ok: (r) => (r.entryNo ? `Invoice updated. New sales voucher ${r.entryNo} posted.` : 'Draft updated'), onDone });
   const all = [...i.lines.filter((l) => l.costId).map((l) => ({ id: l.costId!, category: l.description, amountUsd: l.amount, incurredOn: '', reimbursable: true })), ...(preview.data?.costs ?? [])];
   return (
     <Modal title={`Edit ${i.invoiceNo}`} onClose={onClose} footer={<Btn kind="p" busy={m.isPending} onClick={() => m.mutate(undefined)}>Save</Btn>}>
@@ -292,6 +379,102 @@ function EditDraft({ i, onClose, onDone }: { i: InvoiceData; onClose: () => void
       ))}
       <Field label="Notes"><textarea value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
       <p className="mut">Tax is recalculated from the client's rate (or the company default).</p>
+      {i.status === 'sent' && <SentWarning />}
+    </Modal>
+  );
+}
+
+function SentWarning() {
+  return (
+    <div className="lock-note warn" style={{ marginBottom: 0 }}>
+      <span>This invoice was already sent. Saving reverses its sales voucher and posts a new one with the changed amounts. The client sees the updated invoice.</span>
+    </div>
+  );
+}
+
+type GLine = { description: string; accountId: string; amount: string };
+const okMoney = (s: string) => /^\d+(\.\d{1,2})?$/.test(s.trim());
+
+/** Create or edit an invoice that is not tied to a candidate (office services and the like). */
+function GeneralInvoiceModal({ i, onClose, onDone }: { i?: InvoiceData; onClose: () => void; onDone: (id: string) => void }) {
+  const orgs = useQ<Array<{ id: string; name: string }>>(['organisations'], '/organisations');
+  const ledgers = useQ<Ledger[]>(['ledgers'], '/accounting/ledgers');
+  const income = (ledgers.data ?? []).filter((l) => l.type === 'income' && l.isActive);
+  const [to, setTo] = useState<'client' | 'other'>(i ? (i.organisationId ? 'client' : 'other') : 'client');
+  const [v, setV] = useState({
+    organisationId: i?.organisationId ?? '',
+    customerName: i?.customerName ?? '',
+    customerDetails: i?.customerDetails ?? '',
+    issueDate: i?.issueDate ?? today(),
+    dueDate: i?.dueDate ?? '',
+    applyTax: i ? Number(i.taxAmount) > 0 : true,
+    notes: i?.notes ?? '',
+  });
+  const [lines, setLines] = useState<GLine[]>(
+    i ? i.lines.filter((l) => l.kind === 'item').map((l) => ({ description: l.description, accountId: l.accountId ?? '', amount: l.amount })) : [{ description: '', accountId: '', amount: '' }],
+  );
+  const setLine = (n: number, p: Partial<GLine>) => setLines(lines.map((x, j) => (j === n ? { ...x, ...p } : x)));
+  const body = {
+    organisationId: to === 'client' ? v.organisationId || null : null,
+    customerName: to === 'other' ? v.customerName.trim() || null : null,
+    customerDetails: to === 'other' ? v.customerDetails.trim() || null : null,
+    issueDate: v.issueDate,
+    dueDate: v.dueDate || null,
+    applyTax: v.applyTax,
+    notes: v.notes.trim() || null,
+    lines: lines.map((l) => ({ description: l.description.trim(), accountId: l.accountId, amount: l.amount.trim() })),
+  };
+  const m = useM<void, { id?: string; entryNo?: string | null }>(() => (i ? patch(`/invoices/${i.id}`, body) : post('/invoices/general', body)), {
+    ok: (r) => (i ? (r.entryNo ? `Invoice updated. New sales voucher ${r.entryNo} posted.` : 'Invoice updated') : 'Draft invoice created'),
+    invalidate: [['invoices']],
+    onDone: (r) => onDone(i?.id ?? r.id!),
+  });
+  const shownTotal = lines.reduce((a, l) => a + (okMoney(l.amount) ? Number(l.amount) : 0), 0);
+  const canSave = (to === 'client' ? Boolean(v.organisationId) : Boolean(v.customerName.trim())) && lines.length > 0 && lines.every((l) => l.description.trim() && l.accountId && okMoney(l.amount) && Number(l.amount) > 0);
+  return (
+    <Modal
+      wide
+      title={i ? `Edit ${i.invoiceNo}` : 'New other invoice'}
+      onClose={onClose}
+      footer={<Btn kind="p" busy={m.isPending} disabled={!canSave} onClick={() => m.mutate(undefined)}>{i ? 'Save' : 'Create draft invoice'}</Btn>}
+    >
+      <Tabs value={to} onChange={setTo} items={[['client', 'Bill a client'], ['other', 'Other customer']]} />
+      <div className="fg" style={{ marginTop: 14 }}>
+        {to === 'client' ? (
+          <Field label="Client *">
+            <Select value={v.organisationId} onChange={(x) => setV({ ...v, organisationId: x })} options={(orgs.data ?? []).map((o) => ({ value: o.id, label: o.name }))} placeholder="Choose client" />
+          </Field>
+        ) : (
+          <>
+            <Field label="Customer name *"><input value={v.customerName} maxLength={160} onChange={(e) => setV({ ...v, customerName: e.target.value })} /></Field>
+            <Field label="Address, phone, tax no. (optional)"><textarea rows={2} value={v.customerDetails} maxLength={500} onChange={(e) => setV({ ...v, customerDetails: e.target.value })} /></Field>
+          </>
+        )}
+        <Field label="Issue date"><input type="date" value={v.issueDate} onChange={(e) => setV({ ...v, issueDate: e.target.value })} /></Field>
+        <Field label="Due date (optional)" hint="Empty uses the payment terms"><input type="date" value={v.dueDate} onChange={(e) => setV({ ...v, dueDate: e.target.value })} /></Field>
+      </div>
+      <h4 style={{ margin: '16px 0 8px' }}>Items</h4>
+      {income.length === 0 && !ledgers.isLoading && <p className="mut">Create an income ledger first (Accounting › Ledgers).</p>}
+      {lines.map((l, n) => (
+        <div key={n} className="toolbar" style={{ marginBottom: 8 }}>
+          <input className="inp" style={{ flex: 3, minWidth: 180 }} placeholder="Description" value={l.description} maxLength={300} onChange={(e) => setLine(n, { description: e.target.value })} aria-label={`Item ${n + 1} description`} />
+          <select className="inp" style={{ flex: 2, minWidth: 160 }} value={l.accountId} onChange={(e) => setLine(n, { accountId: e.target.value })} aria-label={`Item ${n + 1} income ledger`}>
+            <option value="">Income ledger</option>
+            {income.map((a) => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}
+          </select>
+          <input className="inp" style={{ width: 120, textAlign: 'right' }} inputMode="decimal" placeholder="Amount" value={l.amount} onChange={(e) => setLine(n, { amount: e.target.value })} aria-label={`Item ${n + 1} amount`} />
+          {lines.length > 1 && <Btn small kind="ghost" icon="trash" aria-label="Remove item" onClick={() => setLines(lines.filter((_, j) => j !== n))} />}
+        </div>
+      ))}
+      <div className="toolbar" style={{ justifyContent: 'space-between' }}>
+        <Btn small kind="s" icon="plus" disabled={lines.length >= 50} onClick={() => setLines([...lines, { description: '', accountId: '', amount: '' }])}>Item</Btn>
+        <span>Subtotal <b>{amt(shownTotal)}</b></span>
+      </div>
+      <label className="check" style={{ marginTop: 12 }}>
+        <input type="checkbox" checked={v.applyTax} onChange={(e) => setV({ ...v, applyTax: e.target.checked })} /> Add tax (client rate, or the company default)
+      </label>
+      <Field label="Notes (optional)"><textarea value={v.notes} maxLength={1000} onChange={(e) => setV({ ...v, notes: e.target.value })} /></Field>
+      {i?.status === 'sent' && <SentWarning />}
     </Modal>
   );
 }

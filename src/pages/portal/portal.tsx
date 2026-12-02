@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { CV_LAYOUTS, CvView, DEFAULT_OPTIONS, SAMPLE_CV, type CvOptions, type CvTemplate } from '../../components/cv';
 import { fileUrl } from '../../lib/api';
+import { DocPanel } from '../../components/docpanel';
 import { FileButton, FileDrop, SecureImg, SecureVideo } from '../../components/files';
 import { Icon } from '../../components/icons';
 import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, useDebounced, useEnter, useM, useQ, useToast } from '../../components/ui';
@@ -211,15 +212,26 @@ export function PortalSelection() {
               </div>
             </section>
             {s.cancelReason && <div className="card" style={{ background: '#FFF1F2' }}><b>{label(s.status)}:</b> {s.cancelReason}</div>}
-            {live && can('portal', 'create') && (
+            {(live || s.clientDocs?.visa || s.clientDocs?.agreement) && (
               <Card title="Your documents" actions={<span className="mut"><Icon n="lock" size="sm" /> Encrypted on upload</span>}>
-                <div className="g2">
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    <Field label="Visa number (optional)"><input value={visaNo} onChange={(e) => setVisaNo(e.target.value)} /></Field>
-                    <FileDrop kind="document" accept="image/*,application/pdf" label="Visa" hint="PDF or photo" previewId={s.visaFileId} onUploaded={(fid) => visa.mutateAsync(fid).then(() => undefined)} />
-                  </div>
-                  <FileDrop kind="document" accept="image/*,application/pdf" label="Signed agreement" hint="PDF or photo" previewId={s.agreementFileId} onUploaded={(fid) => agr.mutateAsync(fid).then(() => undefined)} />
+                <div className="docpair">
+                  <DocPanel
+                    title="Visa"
+                    doc={s.clientDocs?.visa ?? null}
+                    canUpload={live && can('portal', 'create')}
+                    busy={visa.isPending}
+                    onSubmit={(fid) => visa.mutateAsync(fid)}
+                    extra={<Field label="Visa number (optional)"><input value={visaNo} onChange={(e) => setVisaNo(e.target.value)} /></Field>}
+                  />
+                  <DocPanel
+                    title="Signed agreement"
+                    doc={s.clientDocs?.agreement ?? null}
+                    canUpload={live && can('portal', 'create')}
+                    busy={agr.isPending}
+                    onSubmit={(fid) => agr.mutateAsync(fid)}
+                  />
                 </div>
+                <p className="mut" style={{ fontSize: 12.5, marginBottom: 0 }}>Careall checks each document and marks it verified, or tells you what to fix.</p>
               </Card>
             )}
             <div className="g2">

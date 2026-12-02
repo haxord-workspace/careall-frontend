@@ -419,3 +419,66 @@ export function Periods() {
     </div>
   );
 }
+
+// ---------- editing locks ----------
+
+const LOCK_ITEMS: Array<{ k: 'voucher' | 'invoice' | 'bill' | 'cost'; name: string; hint: string }> = [
+  { k: 'voucher', name: 'Vouchers', hint: 'Receipts, payments, contra and journals' },
+  { k: 'invoice', name: 'Invoices', hint: 'Candidate and general invoices' },
+  { k: 'bill', name: 'Bills', hint: 'Vendor bills' },
+  { k: 'cost', name: 'Candidate costs', hint: 'Costs recorded on a placement' },
+];
+
+/** How many days staff may edit or delete an accounting item after creating it. The admin is never locked. */
+export function EditLocks() {
+  const q = useQ<Record<string, number | null>>(['lock-settings'], '/accounting/lock-settings');
+  const { user, can } = useAuth();
+  const [v, setV] = useState<Record<string, { on: boolean; days: string }> | null>(null);
+  useEffect(() => {
+    if (q.data) setV(Object.fromEntries(LOCK_ITEMS.map((i) => [i.k, { on: q.data![i.k] !== null && q.data![i.k] !== undefined, days: String(q.data![i.k] ?? 2) }])));
+  }, [q.data]);
+  const value = v ? Object.fromEntries(LOCK_ITEMS.map((i) => [i.k, v[i.k].on ? Number(v[i.k].days) : null])) : null;
+  const valid = v ? LOCK_ITEMS.every((i) => !v[i.k].on || (/^\d+$/.test(v[i.k].days) && Number(v[i.k].days) >= 0 && Number(v[i.k].days) <= 365)) : false;
+  const m = useM(() => put('/settings/edit_lock', { value }), { ok: 'Editing locks saved', invalidate: [['lock-settings'], ['controls']] });
+  const admin = user?.role.code === 'super_admin';
+  const ref = useEnter(Boolean(v));
+  return (
+    <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <PageHead title="Editing locks" sub="After these days staff cannot edit or delete the item. Only an admin can allow editing again, item by item." />
+      <Loading q={q}>
+        {() =>
+          !v ? null : (
+            <Card
+              title="Lock after"
+              actions={admin && can('settings', 'edit') && <Btn small kind="p" busy={m.isPending} disabled={!valid} onClick={() => m.mutate(undefined)}>Save</Btn>}
+            >
+              {!admin && <p className="mut" style={{ marginTop: 0 }}>Only the admin can change these.</p>}
+              <div className="tw">
+                <table>
+                  <thead><tr><th>Item</th><th>Lock</th><th>Days after creation</th></tr></thead>
+                  <tbody>
+                    {LOCK_ITEMS.map((i) => (
+                      <tr key={i.k}>
+                        <td><b>{i.name}</b><div className="mut" style={{ fontSize: 12 }}>{i.hint}</div></td>
+                        <td>
+                          <label className="check">
+                            <input type="checkbox" disabled={!admin} checked={v[i.k].on} onChange={(e) => setV({ ...v, [i.k]: { ...v[i.k], on: e.target.checked } })} /> {v[i.k].on ? 'On' : 'Never locks'}
+                          </label>
+                        </td>
+                        <td>
+                          <input className="inp" style={{ width: 110 }} inputMode="numeric" aria-label={`${i.name} lock days`} disabled={!admin || !v[i.k].on} value={v[i.k].days} onChange={(e) => setV({ ...v, [i.k]: { ...v[i.k], days: e.target.value } })} />
+                          <span className="mut"> days</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="mut" style={{ fontSize: 13, marginBottom: 0 }}>0 days locks an item for staff as soon as it is created. To let staff change a locked item, open it and choose “Allow editing”.</p>
+            </Card>
+          )
+        }
+      </Loading>
+    </div>
+  );
+}

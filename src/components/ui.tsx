@@ -153,14 +153,14 @@ export function Card({ title, actions, children, flat, className = '' }: { title
   );
 }
 
-export function Kpi({ icon, tone: t, value, label }: { icon: string; tone: string; value: string | number; label: string }) {
+export function Kpi({ icon, tone: t, value, label, plain }: { icon: string; tone: string; value: string | number; label: string; plain?: boolean }) {
   return (
     <div className="kpi" data-a>
       <div className={`ci bg-${t}`}>
         <Icon n={icon} />
       </div>
       <div>
-        <CountUp value={String(value)} />
+        {plain ? <b>{String(value)}</b> : <CountUp value={String(value)} />}
         <span>{label}</span>
       </div>
     </div>

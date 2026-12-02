@@ -27,6 +27,31 @@ export function Avatar({ name, fileId, size = '' }: { name: string; fileId?: str
   );
 }
 
+/** Inline preview of a protected image or PDF (fetched with the user's token). Other files show an icon. */
+export function FilePreview({ id, alt }: { id: string; alt: string }) {
+  const [f, setF] = useState<{ url: string; type: string } | null>(null);
+  const [err, setErr] = useState(false);
+  useEffect(() => {
+    let live = true;
+    setF(null);
+    setErr(false);
+    fileUrl(id)
+      .then(async (url) => {
+        const type = (await (await fetch(url)).blob()).type;
+        if (live) setF({ url, type });
+      })
+      .catch(() => live && setErr(true));
+    return () => {
+      live = false;
+    };
+  }, [id]);
+  if (err) return <Icon n="alert" />;
+  if (!f) return <div className="spin" />;
+  if (f.type.startsWith('image/')) return <img src={f.url} alt={alt} />;
+  if (f.type === 'application/pdf') return <iframe src={`${f.url}#toolbar=0&view=FitH`} title={alt} style={{ width: '100%', height: '100%', border: 0 }} />;
+  return <Icon n="file" size="lg" />;
+}
+
 export function SecureVideo({ id }: { id: string }) {
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {

@@ -166,11 +166,11 @@ export function CandidateWise() {
         {() => (
           <>
             <div className="kpis">
-              <Kpi icon="doc" tone="p" value={money(list.data!.totals.billed)} label="Billed" />
-              <Kpi icon="money" tone="r" value={money(list.data!.totals.costs)} label="Costs" />
-              <Kpi icon="check" tone="g" value={money(list.data!.totals.received)} label="Received" />
-              <Kpi icon="clock" tone="a" value={money(list.data!.totals.outstanding)} label="Outstanding" />
-              <Kpi icon="star" tone="v" value={money(list.data!.totals.profit)} label="Profit" />
+              <Kpi plain icon="doc" tone="p" value={money(list.data!.totals.billed)} label="Billed" />
+              <Kpi plain icon="money" tone="r" value={money(list.data!.totals.costs)} label="Costs" />
+              <Kpi plain icon="check" tone="g" value={money(list.data!.totals.received)} label="Received" />
+              <Kpi plain icon="clock" tone="a" value={money(list.data!.totals.outstanding)} label="Outstanding" />
+              <Kpi plain icon="star" tone="v" value={money(list.data!.totals.profit)} label="Profit" />
             </div>
             <div className="toolbar" data-a><SearchBox value={q} onChange={setQ} placeholder="Candidate" /></div>
             <Card flat>
@@ -208,10 +208,10 @@ function CandidateAccount({ id, onBack }: { id: string; onBack: () => void }) {
             <Link className="btn s" to={`/staff/candidates/${id}`}>Profile</Link>
           </PageHead>
           <div className="kpis">
-            <Kpi icon="doc" tone="p" value={money(q.data!.summary.billed)} label="Billed" />
-            <Kpi icon="money" tone="r" value={money(q.data!.summary.costs)} label="Costs" />
-            <Kpi icon="check" tone="g" value={money(q.data!.summary.received)} label="Received" />
-            <Kpi icon="star" tone="v" value={money(q.data!.summary.profit)} label="Profit" />
+            <Kpi plain icon="doc" tone="p" value={money(q.data!.summary.billed)} label="Billed" />
+            <Kpi plain icon="money" tone="r" value={money(q.data!.summary.costs)} label="Costs" />
+            <Kpi plain icon="check" tone="g" value={money(q.data!.summary.received)} label="Received" />
+            <Kpi plain icon="star" tone="v" value={money(q.data!.summary.profit)} label="Profit" />
           </div>
           <Card flat>
             {q.data!.lines.length === 0 ? <Empty icon="book" title="No postings for this candidate" /> : (

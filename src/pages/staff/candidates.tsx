@@ -425,7 +425,7 @@ export function CandidateDetail() {
                 </div>
               </Card>
             </div>
-            {can('accounting') && <Link to={`/staff/reports/candidate-wise?candidate=${c.id}`} className="btn s" style={{ alignSelf: 'flex-start' }}><Icon n="book" size="sm" /> Candidate account</Link>}
+            {can('accounting') && <Link to={`/staff/accounting/reports/candidate-wise?candidate=${c.id}`} className="btn s" style={{ alignSelf: 'flex-start' }}><Icon n="book" size="sm" /> Candidate account</Link>}
             {modal === 'edit' && <EditCandidate c={c} onClose={() => setModal('')} onDone={() => (setModal(''), reload())} />}
             {modal === 'publish' && (
               <Modal title="Publish to clients" onClose={() => setModal('')}>

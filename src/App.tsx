@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Navigate, Route, Routes } from 'react-router';
+import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { Shell } from './components/layout';
 import { Spinner } from './components/ui';
 import { useAuth } from './lib/auth';
@@ -10,9 +10,9 @@ import { CandidateNew } from './pages/staff/candidateNew';
 import { Costs, Guarantee, PlacementDetail, ProcessingBoard } from './pages/staff/processing';
 import { AgentDetail, Agents, ClientDetail, Clients } from './pages/staff/clients';
 import { InvoiceDetail, Invoices } from './pages/staff/invoices';
-import { Bills, CashBank, DayBook, LedgerStatement, Ledgers, Reconciliation, VoucherDetail, VoucherNew, Vouchers } from './pages/staff/accounting';
+import { Bills, CashBank, DayBook, LedgerStatement, Ledgers, Reconciliation, Unders, VoucherDetail, VoucherNew, Vouchers } from './pages/staff/accounting';
 import { BalanceSheet, CandidateWise, ClientWise, ProfitLoss, TrialBalance } from './pages/staff/reports';
-import { Lists, Periods, SettingsPage, UsersRoles } from './pages/staff/settings';
+import { EditLocks, Lists, Periods, SettingsPage, UsersRoles } from './pages/staff/settings';
 import { PortalCandidate, PortalCandidates, PortalHome, PortalInvoice, PortalInvoices, PortalPrivate, PortalSelection, PortalSelections, PortalTeam, PortalTemplate } from './pages/portal/portal';
 
 function Guard({ type, children }: { type: 'staff' | 'client'; children: ReactNode }) {
@@ -22,6 +22,12 @@ function Guard({ type, children }: { type: 'staff' | 'client'; children: ReactNo
   if (user.mustChangePassword) return <Navigate to="/account/password" replace />;
   if (user.type !== type) return <Navigate to={user.type === 'client' ? '/portal' : '/staff'} replace />;
   return <>{children}</>;
+}
+
+/** Old /staff/invoices and /staff/reports URLs (bookmarks, stored notifications) now live under /staff/accounting. */
+function MoveToAccounting() {
+  const l = useLocation();
+  return <Navigate to={l.pathname.replace('/staff/', '/staff/accounting/') + l.search} replace />;
 }
 
 function Home() {
@@ -59,8 +65,10 @@ export function App() {
         <Route path="guarantee" element={<Guarantee />} />
         <Route path="clients" element={<Clients />} />
         <Route path="clients/:id" element={<ClientDetail />} />
-        <Route path="invoices" element={<Invoices />} />
-        <Route path="invoices/:id" element={<InvoiceDetail />} />
+        <Route path="accounting/invoices" element={<Invoices />} />
+        <Route path="accounting/invoices/:id" element={<InvoiceDetail />} />
+        <Route path="invoices" element={<MoveToAccounting />} />
+        <Route path="invoices/:id" element={<MoveToAccounting />} />
         <Route path="accounting/day-book" element={<DayBook />} />
         <Route path="accounting/vouchers" element={<Vouchers />} />
         <Route path="accounting/vouchers/new" element={<VoucherNew />} />
@@ -68,17 +76,20 @@ export function App() {
         <Route path="accounting/cash-bank" element={<CashBank />} />
         <Route path="accounting/ledgers" element={<Ledgers />} />
         <Route path="accounting/ledgers/:id" element={<LedgerStatement />} />
+        <Route path="accounting/unders" element={<Unders />} />
         <Route path="accounting/bills" element={<Bills />} />
         <Route path="accounting/reconciliation" element={<Reconciliation />} />
-        <Route path="reports/trial-balance" element={<TrialBalance />} />
-        <Route path="reports/profit-loss" element={<ProfitLoss />} />
-        <Route path="reports/balance-sheet" element={<BalanceSheet />} />
-        <Route path="reports/candidate-wise" element={<CandidateWise />} />
-        <Route path="reports/client-wise" element={<ClientWise />} />
+        <Route path="accounting/reports/trial-balance" element={<TrialBalance />} />
+        <Route path="accounting/reports/profit-loss" element={<ProfitLoss />} />
+        <Route path="accounting/reports/balance-sheet" element={<BalanceSheet />} />
+        <Route path="accounting/reports/candidate-wise" element={<CandidateWise />} />
+        <Route path="accounting/reports/client-wise" element={<ClientWise />} />
+        <Route path="reports/*" element={<MoveToAccounting />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="settings/lists" element={<Lists />} />
         <Route path="settings/users" element={<UsersRoles />} />
         <Route path="settings/periods" element={<Periods />} />
+        <Route path="settings/locks" element={<EditLocks />} />
       </Route>
       <Route
         path="/portal"

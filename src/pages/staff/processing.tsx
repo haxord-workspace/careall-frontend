@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { ItemHistoryModal } from '../../components/controls';
+import { DocPanel, type ClientDoc } from '../../components/docpanel';
 import { FileButton, FileDrop } from '../../components/files';
 import { Icon } from '../../components/icons';
 import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ } from '../../components/ui';
@@ -121,6 +123,7 @@ interface PDetail {
   visaFileId: string | null;
   visaNumber: string | null;
   agreementFileId: string | null;
+  clientDocs?: { visa: ClientDoc | null; agreement: ClientDoc | null };
   expectedTravelDate: string | null;
   travelDate: string | null;
   flightDetails: string | null;
@@ -155,8 +158,11 @@ export function PlacementDetail() {
   const stage = useM((v: { stageCode: string; outcome: string; occurredOn?: string }) => post(`/processing/${id}/stage`, v), { ok: 'Stage updated', onDone: reload });
   const release = useM((reason: string) => post(`/processing/${id}/release`, { reason }), { ok: 'Candidate released back to the pool', onDone: () => (setModal(''), reload()) });
   const close = useM(() => post(`/processing/${id}/close`), { ok: 'Placement closed', onDone: reload });
-  const invoice = useM(() => post<{ id: string }>('/invoices', { placementId: id }), { ok: 'Draft invoice created', onDone: (r) => nav(`/staff/invoices/${r.id}`) });
+  const invoice = useM(() => post<{ id: string }>('/invoices', { placementId: id }), { ok: 'Draft invoice created', onDone: (r) => nav(`/staff/accounting/invoices/${r.id}`) });
   const voidCost = useM((cid: string) => post(`/costs/${cid}/void`, { reason: 'Entered by mistake' }), { ok: 'Cost voided with a reversal', onDone: reload });
+  const verify = useM((v: { kind: 'visa' | 'agreement'; approve: boolean; reason?: string }) => post(`/processing/${id}/documents/${v.kind}/verify`, { approve: v.approve, reason: v.reason ?? null }), { ok: 'Saved', onDone: () => (setReject(null), reload()) });
+  const [reject, setReject] = useState<null | 'visa' | 'agreement'>(null);
+  const [costHist, setCostHist] = useState<null | { id: string; category: string }>(null);
   return (
     <Loading q={q}>
       {() => {
@@ -269,13 +275,37 @@ export function PlacementDetail() {
                 )}
               </Card>
             </div>
+            <Card title="Client documents" actions={<span className="mut">Uploaded by the client</span>}>
+              <div className="docpair">
+                {(['visa', 'agreement'] as const).map((k) => {
+                  const d = p.clientDocs?.[k] ?? (k === 'visa' ? (p.visaFileId ? { fileId: p.visaFileId, status: 'pending', verifiedAt: null, note: null } : null) : p.agreementFileId ? { fileId: p.agreementFileId, status: 'pending', verifiedAt: null, note: null } : null);
+                  return (
+                    <DocPanel
+                      key={k}
+                      title={k === 'visa' ? 'Visa' : 'Signed agreement'}
+                      doc={d}
+                      canUpload={false}
+                      actions={
+                        d && can('lmis', 'edit') && (
+                          <>
+                            {d.status !== 'valid' && <Btn small kind="g" icon="check" busy={verify.isPending} onClick={() => verify.mutate({ kind: k, approve: true })}>Verify</Btn>}
+                            {d.status !== 'rejected' && <Btn small kind="d" icon="x" onClick={() => setReject(k)}>Reject</Btn>}
+                          </>
+                        )
+                      }
+                    />
+                  );
+                })}
+              </div>
+              {!p.visaFileId && !p.agreementFileId && <p className="mut" style={{ marginBottom: 0 }}>Waiting for the client to upload the visa and the signed agreement.</p>}
+            </Card>
+            {reject && <ReasonModal title={`Reject the ${reject === 'visa' ? 'visa' : 'signed agreement'}`} label="What should the client fix?" action="Reject" busy={verify.isPending} onClose={() => setReject(null)} onSubmit={(r) => verify.mutate({ kind: reject, approve: false, reason: r })} />}
+            {costHist && <ItemHistoryModal type="cost" id={costHist.id} title={`History of ${costHist.category}`} onClose={() => setCostHist(null)} />}
             <div className="g2">
               <Card title="Visa, agreement and travel" actions={can('lmis', 'edit') && <Btn small kind="s" icon="edit" onClick={() => setModal('travel')}>Travel</Btn>}>
                 <div className="kv">
-                  <span>Visa</span>
-                  <span>{p.visaFileId ? <FileButton id={p.visaFileId}>Visa {p.visaNumber ?? ''}</FileButton> : <span className="pill wa">Waiting for the client</span>}</span>
-                  <span>Agreement</span>
-                  <span>{p.agreementFileId ? <FileButton id={p.agreementFileId}>Agreement</FileButton> : <span className="pill wa">Waiting for the client</span>}</span>
+                  <span>Visa number</span>
+                  <b>{p.visaNumber ?? '–'}</b>
                   <span>Expected travel</span>
                   <b>{date(p.expectedTravelDate)}</b>
                   <span>Travelled</span>
@@ -341,7 +371,10 @@ export function PlacementDetail() {
                           <td>{c.entryNo}</td>
                           <td className="r">{c.originalCurrency !== 'USD' ? money(c.originalAmount, c.originalCurrency) : ''}</td>
                           <td className="r">{amt(c.amountUsd)}</td>
-                          <td>{!c.voidedAt && !c.invoiceId && can('costs', 'delete') && <Btn small kind="ghost" icon="x" onClick={() => voidCost.mutate(c.id)}>Void</Btn>}</td>
+                          <td style={{ whiteSpace: 'nowrap' }}>
+                            {!c.voidedAt && !c.invoiceId && can('costs', 'delete') && <Btn small kind="ghost" icon="x" onClick={() => voidCost.mutate(c.id)}>Void</Btn>}
+                            {can('accounting', 'view') && <Btn small kind="ghost" icon="clock" aria-label={`History of ${c.category}`} onClick={() => setCostHist({ id: c.id, category: c.category })} />}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -361,7 +394,7 @@ export function PlacementDetail() {
               </Card>
               <Card title="Invoices and guarantee">
                 {p.invoices.map((i) => (
-                  <Link key={i.id} to={`/staff/invoices/${i.id}`} className="line-it" style={{ color: 'inherit' }}>
+                  <Link key={i.id} to={`/staff/accounting/invoices/${i.id}`} className="line-it" style={{ color: 'inherit' }}>
                     <b style={{ flex: 1 }}>{i.invoiceNo}</b>
                     <Pill s={i.status} />
                     <span>{money(i.total)}</span>

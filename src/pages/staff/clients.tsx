@@ -14,7 +14,6 @@ interface Org {
   code: string;
   status: string;
   country: string;
-  feeAmount: string;
   guaranteeMonths: number | null;
   taxRate: string | null;
   partners: number;
@@ -77,7 +76,6 @@ export function Clients() {
                   <div className="toolbar" style={{ gap: 6 }}>
                     <Pill s={o.status} />
                     <span className="pill in">{o.partners} partners</span>
-                    <span className="pill mu">Fee {money(o.feeAmount)}</span>
                   </div>
                   <div className="kv" style={{ gridTemplateColumns: '1fr auto' }}>
                     <span>In process</span>
@@ -105,7 +103,6 @@ function OrgModal({ org, onClose, onDone }: { org?: Record<string, any>; onClose
     name: org?.name ?? '',
     shortName: org?.shortName ?? '',
     countryId: org?.countryId ?? '',
-    feeAmount: org?.feeAmount ?? '1000.00',
     guaranteeMonths: org?.guaranteeMonths ?? '',
     paymentTermsDays: org?.paymentTermsDays ?? '',
     taxRate: org?.taxRate ?? '',
@@ -120,7 +117,6 @@ function OrgModal({ org, onClose, onDone }: { org?: Record<string, any>; onClose
   const body = {
     name: v.name,
     shortName: v.shortName || undefined,
-    feeAmount: String(v.feeAmount),
     guaranteeMonths: num(v.guaranteeMonths),
     paymentTermsDays: num(v.paymentTermsDays),
     taxRate: num(v.taxRate),
@@ -145,9 +141,6 @@ function OrgModal({ org, onClose, onDone }: { org?: Record<string, any>; onClose
             <Select value={v.countryId} onChange={(x) => setV({ ...v, countryId: x })} options={(countries.data ?? []).filter((c) => c.isDestination).map((c) => ({ value: c.id, label: c.name }))} placeholder="Destination" />
           </Field>
         )}
-        <Field label="Placement fee (USD)">
-          <input inputMode="decimal" value={v.feeAmount} onChange={s('feeAmount')} />
-        </Field>
         <Field label="Guarantee (months)" hint="Empty = company default">
           <input type="number" value={v.guaranteeMonths} onChange={s('guaranteeMonths')} />
         </Field>
@@ -231,7 +224,7 @@ export function ClientDetail() {
             <div className="crumb" data-a>
               <Link to="/staff/clients">Clients</Link> / {o.shortName}
             </div>
-            <PageHead title={o.name} sub={`${o.code} · ${o.country} · fee ${money(o.feeAmount)}${o.taxExempt ? ' · tax exempt' : o.taxRate ? ` · tax ${o.taxRate}%` : ''}`}>
+            <PageHead title={o.name} sub={`${o.code} · ${o.country}${o.taxExempt ? ' · tax exempt' : o.taxRate ? ` · tax ${o.taxRate}%` : ''}`}>
               {can('clients', 'edit') && <Btn icon="edit" onClick={() => setModal('edit')}>Edit</Btn>}
               {can('clients', 'create') && <Btn kind="p" icon="plus" onClick={() => setModal('partner')}>Add partner</Btn>}
               {can('clients', 'create') && <Btn kind="s" icon="user" onClick={() => setModal('user')}>Add user</Btn>}

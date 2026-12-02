@@ -36,31 +36,9 @@ export const STAFF_NAV: NavItem[] = [
     ],
   },
   { label: 'Clients', icon: 'building', tone: 'bg-g', to: '/staff/clients', perm: 'clients' },
-  { label: 'Invoices', icon: 'doc', tone: 'bg-a', to: '/staff/invoices', perm: 'invoices' },
-  {
-    label: 'Accounting', icon: 'book', tone: 'bg-r', perm: 'accounting',
-    children: [
-      { label: 'Day book', to: '/staff/accounting/day-book' },
-      { label: 'Receipts', to: '/staff/accounting/vouchers?group=receipt' },
-      { label: 'Payments', to: '/staff/accounting/vouchers?group=payment' },
-      { label: 'Contra', to: '/staff/accounting/vouchers?group=contra' },
-      { label: 'Journal', to: '/staff/accounting/vouchers?group=journal' },
-      { label: 'Cash and bank', to: '/staff/accounting/cash-bank' },
-      { label: 'Ledgers', to: '/staff/accounting/ledgers' },
-      { label: 'Bills and vendors', to: '/staff/accounting/bills' },
-      { label: 'Bank reconciliation', to: '/staff/accounting/reconciliation' },
-    ],
-  },
-  {
-    label: 'Reports', icon: 'chart', tone: 'bg-c', perm: 'accounting',
-    children: [
-      { label: 'Trial balance', to: '/staff/reports/trial-balance' },
-      { label: 'Profit and loss', to: '/staff/reports/profit-loss' },
-      { label: 'Balance sheet', to: '/staff/reports/balance-sheet' },
-      { label: 'Candidate-wise', to: '/staff/reports/candidate-wise' },
-      { label: 'Client-wise', to: '/staff/reports/client-wise' },
-    ],
-  },
+  { label: 'Invoices', icon: 'doc', tone: 'bg-a', to: '/staff/accounting/invoices', perm: 'invoices' },
+  // Accounting is its own section: opening it swaps the sidebar for ACCOUNTING_NAV.
+  { label: 'Accounting', icon: 'book', tone: 'bg-r', to: '/staff/accounting/day-book', perm: 'accounting' },
   {
     label: 'Settings', icon: 'gear', tone: 'bg-v', perm: 'settings',
     children: [
@@ -68,6 +46,38 @@ export const STAFF_NAV: NavItem[] = [
       { label: 'Countries and skills', to: '/staff/settings/lists' },
       { label: 'Users and roles', to: '/staff/settings/users', perm: 'users' },
       { label: 'Accounting periods', to: '/staff/settings/periods', perm: 'accounting' },
+      { label: 'Editing locks', to: '/staff/settings/locks', perm: 'accounting' },
+    ],
+  },
+];
+
+/** Shown instead of STAFF_NAV on every /staff/accounting page. */
+export const ACCOUNTING_NAV: NavItem[] = [
+  { label: 'Day book', icon: 'book', tone: 'bg-r', to: '/staff/accounting/day-book' },
+  { label: 'Invoices', icon: 'doc', tone: 'bg-a', to: '/staff/accounting/invoices', perm: 'invoices' },
+  {
+    label: 'Vouchers', icon: 'doc', tone: 'bg-a', perm: 'accounting',
+    children: [
+      { label: 'All vouchers', to: '/staff/accounting/vouchers' },
+      { label: 'Receipts', to: '/staff/accounting/vouchers?group=receipt' },
+      { label: 'Payments', to: '/staff/accounting/vouchers?group=payment' },
+      { label: 'Contra', to: '/staff/accounting/vouchers?group=contra' },
+      { label: 'Journal', to: '/staff/accounting/vouchers?group=journal' },
+    ],
+  },
+  { label: 'Cash and bank', icon: 'bank', tone: 'bg-g', to: '/staff/accounting/cash-bank' },
+  { label: 'Ledgers', icon: 'clip', tone: 'bg-c', to: '/staff/accounting/ledgers' },
+  { label: 'Unders', icon: 'tag', tone: 'bg-a', to: '/staff/accounting/unders', perm: 'accounting' },
+  { label: 'Bills and vendors', icon: 'briefcase', tone: 'bg-v', to: '/staff/accounting/bills' },
+  { label: 'Bank reconciliation', icon: 'check', tone: 'bg-p', to: '/staff/accounting/reconciliation' },
+  {
+    label: 'Reports', icon: 'chart', tone: 'bg-c', perm: 'accounting',
+    children: [
+      { label: 'Trial balance', to: '/staff/accounting/reports/trial-balance' },
+      { label: 'Profit and loss', to: '/staff/accounting/reports/profit-loss' },
+      { label: 'Balance sheet', to: '/staff/accounting/reports/balance-sheet' },
+      { label: 'Candidate-wise', to: '/staff/accounting/reports/candidate-wise' },
+      { label: 'Client-wise', to: '/staff/accounting/reports/client-wise' },
     ],
   },
 ];
@@ -95,7 +105,7 @@ const PORTAL_TABS = [
   { label: 'Invoices', icon: 'doc', to: '/portal/invoices' },
 ];
 
-function Sidebar({ items, open, onNav, portal }: { items: NavItem[]; open: boolean; onNav: () => void; portal: boolean }) {
+function Sidebar({ items, open, onNav, portal, section }: { items: NavItem[]; open: boolean; onNav: () => void; portal: boolean; section?: string }) {
   const { can, user, logout } = useAuth();
   const loc = useLocation();
   const nav = useNavigate();
@@ -104,9 +114,9 @@ function Sidebar({ items, open, onNav, portal }: { items: NavItem[]; open: boole
   const [exp, setExp] = useState<Record<string, boolean>>({});
   useEffect(() => {
     const m: Record<string, boolean> = {};
-    for (const i of items) if (i.children?.some((c) => loc.pathname.startsWith(c.to.split('?')[0]))) m[i.label] = true;
+    for (const i of items) if (section ? i.children : i.children?.some((c) => loc.pathname.startsWith(c.to.split('?')[0]))) m[i.label] = true;
     setExp((x) => ({ ...x, ...m }));
-  }, [loc.pathname]);
+  }, [loc.pathname, section]);
   const brand = useQ<{ name: string; logoUrl: string | null }>(['branding'], '/public/branding');
   return (
     <aside className={`side ${open ? 'open' : ''}`} aria-label="Main navigation">
@@ -114,11 +124,19 @@ function Sidebar({ items, open, onNav, portal }: { items: NavItem[]; open: boole
         <span className="logo">{brand.data?.logoUrl ? <img src={brand.data.logoUrl} alt="" /> : 'C'}</span>
         <span>
           Careall
-          <small>{portal ? (user?.organisation?.shortName ?? 'Client portal') : 'Staff workspace'}</small>
+          <small>{portal ? (user?.organisation?.shortName ?? 'Client portal') : (section ?? 'Staff workspace')}</small>
         </span>
       </div>
       {/* Only the links scroll; the logo above and the switch card below stay in place. */}
       <nav className="side-nav">
+        {section && (
+          <Link to="/staff" className="nv" onClick={onNav}>
+            <span className="ch bg-p">
+              <Icon n="left" size="sm" />
+            </span>
+            Back to main menu
+          </Link>
+        )}
       {items
         .filter((i) => !i.perm || can(i.perm))
         .map((i) =>
@@ -257,7 +275,8 @@ export function Shell({ portal }: { portal: boolean }) {
   const [open, setOpen] = useState(false);
   const { can } = useAuth();
   const loc = useLocation();
-  const items = portal ? PORTAL_NAV : STAFF_NAV;
+  const inAccounting = !portal && loc.pathname.startsWith('/staff/accounting');
+  const items = portal ? PORTAL_NAV : inAccounting ? ACCOUNTING_NAV : STAFF_NAV;
   const tabs = (portal ? PORTAL_TABS : STAFF_TABS).filter((t) => !('perm' in t) || !t.perm || can(t.perm as string));
   useEffect(() => {
     setOpen(false);
@@ -265,7 +284,7 @@ export function Shell({ portal }: { portal: boolean }) {
   }, [loc.pathname]);
   return (
     <div className="app">
-      <Sidebar items={items} open={open} onNav={() => setOpen(false)} portal={portal} />
+      <Sidebar items={items} open={open} onNav={() => setOpen(false)} portal={portal} section={inAccounting ? 'Accounting' : undefined} />
       <div className={`scrim ${open ? 'open' : ''}`} onClick={() => setOpen(false)} />
       <div className="main">
         <header className="top">
