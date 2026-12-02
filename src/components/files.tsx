@@ -45,7 +45,13 @@ export function FilePreview({ id, alt }: { id: string; alt: string }) {
       live = false;
     };
   }, [id]);
-  if (err) return <Icon n="alert" />;
+  if (err)
+    return (
+      <div className="mut" style={{ display: 'grid', justifyItems: 'center', gap: 6, fontSize: 13, padding: 12, textAlign: 'center' }}>
+        <Icon n="alert" />
+        This file could not be loaded.
+      </div>
+    );
   if (!f) return <div className="spin" />;
   if (f.type.startsWith('image/')) return <img src={f.url} alt={alt} />;
   if (f.type === 'application/pdf') return <iframe src={`${f.url}#toolbar=0&view=FitH`} title={alt} style={{ width: '100%', height: '100%', border: 0 }} />;
@@ -61,11 +67,26 @@ export function SecureVideo({ id }: { id: string }) {
 }
 
 /** Upload box. Calls onUploaded with the new file id. */
-export function FileDrop({ kind, accept, label, hint, onUploaded, previewId, image }: { kind: string; accept: string; label: string; hint?: string; onUploaded: (id: string, name: string) => void | Promise<void>; previewId?: string | null; image?: boolean }) {
+export function FileDrop({ kind, accept, label, hint, onUploaded, previewId, image, paste }: { kind: string; accept: string; label: string; hint?: string; onUploaded: (id: string, name: string) => void | Promise<void>; previewId?: string | null; image?: boolean; paste?: boolean }) {
   const ref = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState<string | null>(null);
   const toast = useToast();
+  // With `paste`, a file or screenshot pasted anywhere (Ctrl+V) while this box is shown is uploaded here,
+  // unless the paste goes into a text field.
+  useEffect(() => {
+    if (!paste) return;
+    const onPaste = (e: ClipboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable) && !e.clipboardData?.files.length) return;
+      const f = e.clipboardData?.files[0];
+      if (!f) return;
+      e.preventDefault();
+      pick(f.name && f.name !== 'image.png' ? f : new File([f], `pasted-${Date.now()}.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, { type: f.type }));
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  });
   async function pick(f: File | undefined) {
     if (!f) return;
     setBusy(true);
@@ -92,7 +113,7 @@ export function FileDrop({ kind, accept, label, hint, onUploaded, previewId, ima
       <div className="ph0">{image && previewId ? <SecureImg id={previewId} alt={label} fallback={<Icon n="image" />} /> : <Icon n={busy ? 'refresh' : previewId ? 'check' : 'upload'} />}</div>
       <div style={{ minWidth: 0 }}>
         <b>{label}</b>
-        <div className="mut" style={{ fontSize: 12.5 }}>{busy ? 'Uploading and encrypting…' : name ?? (previewId ? 'Uploaded. Click to replace.' : hint ?? 'Click or drop a file')}</div>
+        <div className="mut" style={{ fontSize: 12.5 }}>{busy ? 'Uploading and encrypting…' : name ?? (previewId ? `Uploaded. Click${paste ? ', paste' : ''} to replace.` : hint ?? (paste ? 'Click, drop, or paste (Ctrl+V) a file' : 'Click or drop a file'))}</div>
       </div>
       <input ref={ref} type="file" accept={accept} style={{ display: 'none' }} onChange={(e) => pick(e.target.files?.[0])} />
     </label>

@@ -140,9 +140,7 @@ function Rates() {
       </p>
       {edit && (
         <div className="toolbar" style={{ marginBottom: 12 }}>
-          <select className="inp" value={v.quoteCurrency} onChange={(e) => setV({ ...v, quoteCurrency: e.target.value })}>
-            {['ETB', 'AED', 'KWD', 'SAR', 'QAR'].map((c) => <option key={c}>{c}</option>)}
-          </select>
+          <Select className="inp" value={v.quoteCurrency} onChange={(c) => setV({ ...v, quoteCurrency: c })} aria-label="Currency" options={['ETB', 'AED', 'KWD', 'SAR', 'QAR'].map((c) => ({ value: c, label: c }))} />
           <input className="inp" inputMode="decimal" placeholder="Rate" value={v.rate} onChange={(e) => setV({ ...v, rate: e.target.value })} />
           <input className="inp" type="date" value={v.effectiveOn} onChange={(e) => setV({ ...v, effectiveOn: e.target.value })} />
           <Btn kind="p" small busy={m.isPending} disabled={!v.rate} onClick={() => m.mutate(undefined)}>Add rate</Btn>

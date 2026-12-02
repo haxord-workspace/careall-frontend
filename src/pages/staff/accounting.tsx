@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { HistoryCard, ItemHistoryModal, LockNotice, useControls } from '../../components/controls';
-import { FileDrop } from '../../components/files';
+import { FileButton, FileDrop, FilePreview } from '../../components/files';
 import { ShareButton } from '../../components/share';
 import { Icon } from '../../components/icons';
 import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ, useToast } from '../../components/ui';
@@ -96,6 +96,18 @@ export function DayBook() {
   });
   const all = q.data?.entries ?? [];
   const allOpen = all.length > 0 && all.every((e) => open.has(e.id));
+  // Money in / out: what each voucher puts into or takes out of a cash or bank ledger.
+  const cb = useQ<Ledger[]>(['cash-bank'], '/accounting/cash-bank');
+  const cashCodes = new Set((cb.data ?? []).map((l) => l.code));
+  const flow = (e: (typeof all)[number]) => {
+    let inc = 0;
+    let out = 0;
+    for (const l of e.lines) if (cashCodes.has(l.code)) (inc += Number(l.debit)), (out += Number(l.credit));
+    return { inc, out };
+  };
+  const flows = new Map(all.map((e) => [e.id, flow(e)]));
+  const totIn = [...flows.values()].reduce((a, f) => a + f.inc, 0);
+  const totOut = [...flows.values()].reduce((a, f) => a + f.out, 0);
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <PageHead title="Day book" sub="Every posted voucher for the period. Click a voucher to see its lines.">
@@ -104,12 +116,7 @@ export function DayBook() {
       </PageHead>
       <div className="toolbar" data-a>
         <DateRange from={from} to={to} onChange={(f, t) => (setFrom(f), setTo(t))} />
-        <select className="inp" value={type} onChange={(e) => setType(e.target.value)} aria-label="Voucher type">
-          <option value="">All voucher types</option>
-          {Object.entries(VTYPES).map(([k, v]) => (
-            <option key={k} value={k}>{v.name}</option>
-          ))}
-        </select>
+        <Select className="inp" value={type} onChange={setType} aria-label="Voucher type" placeholder="All voucher types" options={Object.entries(VTYPES).map(([k, v]) => ({ value: k, label: v.name }))} />
       </div>
       <Loading q={q}>
         {() => (
@@ -118,6 +125,8 @@ export function DayBook() {
               <Kpi icon="doc" tone="p" value={q.data!.totals.vouchers} label="Vouchers" />
               <Kpi icon="right" tone="g" value={money(q.data!.totals.debit)} label="Total debit" />
               <Kpi icon="left" tone="c" value={money(q.data!.totals.credit)} label="Total credit" />
+              <Kpi plain icon="download" tone="g" value={money(totIn)} label="Money in (cash and bank)" />
+              <Kpi plain icon="upload" tone="r" value={money(totOut)} label="Money out (cash and bank)" />
             </div>
             <Card
               flat
@@ -134,7 +143,7 @@ export function DayBook() {
                 <div className="tw">
                   <table className="dbk">
                     <thead>
-                      <tr><th style={{ width: 24 }} /><th>Date</th><th>Voucher no.</th><th>Type</th><th>Particulars</th><th className="num">Amount</th></tr>
+                      <tr><th style={{ width: 24 }} /><th>Date</th><th>Voucher no.</th><th>Type</th><th>Particulars</th><th className="num">In</th><th className="num">Out</th><th className="num">Amount</th></tr>
                     </thead>
                     <tbody>
                       {all.map((e) => {
@@ -156,6 +165,8 @@ export function DayBook() {
                               <td style={{ width: '100%', maxWidth: 0, minWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={e.narration}>
                                 {e.party ? <b>{e.party}</b> : null}{e.party && e.narration ? ' · ' : ''}<span className="mut">{e.narration}</span>
                               </td>
+                              <td className="num dbk-in">{flows.get(e.id)!.inc > 0 ? amt(flows.get(e.id)!.inc) : <span className="mut">–</span>}</td>
+                              <td className="num dbk-out">{flows.get(e.id)!.out > 0 ? amt(flows.get(e.id)!.out) : <span className="mut">–</span>}</td>
                               <td className="num" style={{ fontWeight: 700 }}>{amt(e.total)}</td>
                             </tr>
                             {isOpen && (
@@ -164,7 +175,7 @@ export function DayBook() {
                                   <tr key={`${e.id}${i}`} className="ln">
                                     <td />
                                     <td colSpan={2} className="mut">{l.code}</td>
-                                    <td colSpan={2} style={{ paddingLeft: Number(l.credit) > 0 ? 30 : 10 }}>
+                                    <td colSpan={4} style={{ paddingLeft: Number(l.credit) > 0 ? 30 : 10 }}>
                                       {Number(l.credit) > 0 ? 'To ' : ''}{l.ledger}
                                       {l.candidate ? <span className="mut"> · {l.candidate}</span> : null}
                                       {l.memo ? <span className="mut"> · {l.memo}</span> : null}
@@ -174,7 +185,7 @@ export function DayBook() {
                                 ))}
                                 <tr className="ln">
                                   <td />
-                                  <td colSpan={5} style={{ textAlign: 'right' }}>
+                                  <td colSpan={7} style={{ textAlign: 'right' }}>
                                     <Btn small icon="eye" onClick={() => nav(`/staff/accounting/vouchers/${e.id}`)}>Open voucher</Btn>
                                   </td>
                                 </tr>
@@ -183,7 +194,7 @@ export function DayBook() {
                           </Fragment>
                         );
                       })}
-                      <tr className="tot"><td colSpan={5}>Total (debit = credit)</td><td className="num">{amt(q.data!.totals.debit)}</td></tr>
+                      <tr className="tot"><td colSpan={5}>Total (debit = credit)</td><td className="num dbk-in">{amt(totIn)}</td><td className="num dbk-out">{amt(totOut)}</td><td className="num">{amt(q.data!.totals.debit)}</td></tr>
                     </tbody>
                   </table>
                 </div>
@@ -222,11 +233,7 @@ export function Vouchers() {
       </PageHead>
       <div className="toolbar" data-a>
         <Tabs value={group} onChange={(v) => setSp(v ? { group: v } : {})} items={[['', 'All'], ['receipt', 'Receipts'], ['payment', 'Payments'], ['contra', 'Contra'], ['journal', 'Journal']]} />
-        <select className="inp" value={status} onChange={(e) => setSp({ ...(group ? { group } : {}), ...(e.target.value ? { status: e.target.value } : {}) })} aria-label="Status">
-          <option value="">Posted and draft</option>
-          <option value="posted">Posted</option>
-          <option value="draft">Draft</option>
-        </select>
+        <Select className="inp" value={status} onChange={(s) => setSp({ ...(group ? { group } : {}), ...(s ? { status: s } : {}) })} aria-label="Status" placeholder="Posted and draft" options={[{ value: 'posted', label: 'Posted' }, { value: 'draft', label: 'Draft' }]} />
         <SearchBox value={q} onChange={setQ} placeholder="Number, narration, party" />
       </div>
       <Card flat>
@@ -359,10 +366,7 @@ export function VoucherNew() {
           <h4 style={{ margin: '16px 0 8px' }}>{type.endsWith('receipt') ? 'Received from (credit)' : 'Paid for (debit)'}</h4>
           {rows.map((r, i) => (
             <div key={i} className="toolbar" style={{ marginBottom: 8 }}>
-              <select className="inp" style={{ flex: 2 }} value={r.accountId} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, accountId: e.target.value } : x)))}>
-                <option value="">Ledger</option>
-                {opts(other).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
+              <Select className="inp" style={{ flex: 2 }} value={r.accountId} onChange={(v) => setRows(rows.map((x, j) => (j === i ? { ...x, accountId: v } : x)))} aria-label="Ledger" placeholder="Ledger" options={opts(other)} />
               <input className="inp" inputMode="decimal" placeholder="Amount" value={r.amount} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
               <input className="inp" placeholder="Memo" value={r.memo} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, memo: e.target.value } : x)))} />
               {rows.length > 1 && <Btn small kind="ghost" icon="trash" aria-label="Remove line" onClick={() => setRows(rows.filter((_, j) => j !== i))} />}
@@ -389,10 +393,7 @@ export function VoucherNew() {
                 {lines.map((l, i) => (
                   <tr key={i}>
                     <td style={{ minWidth: 220 }}>
-                      <select className="inp" style={{ width: '100%' }} value={l.accountId} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, accountId: e.target.value } : x)))}>
-                        <option value="">Ledger</option>
-                        {opts(type === 'journal' ? other : all).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                      </select>
+                      <Select className="inp" style={{ width: '100%' }} value={l.accountId} onChange={(v) => setLines(lines.map((x, j) => (j === i ? { ...x, accountId: v } : x)))} aria-label="Ledger" placeholder="Ledger" options={opts(type === 'journal' ? other : all)} />
                     </td>
                     <td><input className="inp" style={{ width: 120, textAlign: 'right' }} inputMode="decimal" value={l.debit} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, debit: e.target.value, credit: e.target.value ? '' : x.credit } : x)))} /></td>
                     <td><input className="inp" style={{ width: 120, textAlign: 'right' }} inputMode="decimal" value={l.credit} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, credit: e.target.value, debit: e.target.value ? '' : x.debit } : x)))} /></td>
@@ -530,10 +531,7 @@ export function Ledgers() {
       </PageHead>
       <div className="toolbar" data-a>
         <SearchBox value={search} onChange={setSearch} placeholder="Search ledger name, code, under, contact…" />
-        <select className="inp" value={type} onChange={(e) => setType(e.target.value)} aria-label="Ledger type">
-          <option value="">All types</option>
-          {types.map((t) => <option key={t} value={t}>{label(t)}</option>)}
-        </select>
+        <Select className="inp" value={type} onChange={setType} aria-label="Ledger type" placeholder="All types" options={types.map((t) => ({ value: t, label: label(t) }))} />
         {q.data && <span className="mut" style={{ fontSize: 13 }}>{shown.length} of {q.data.length}</span>}
       </div>
       <Card flat>
@@ -993,6 +991,8 @@ export function Bills() {
   const bills = useQ<any[]>(['bills'], '/accounting/bills');
   const vendors = useQ<any[]>(['vendors'], '/accounting/vendors');
   const [modal, setModal] = useState<'' | 'bill' | 'vendor'>('');
+  const [editVendor, setEditVendor] = useState<any | null>(null);
+  const [doc, setDoc] = useState<any | null>(null);
   const [pay, setPay] = useState<any>(null);
   const [voidB, setVoidB] = useState<any>(null);
   const [hist, setHist] = useState<any>(null);
@@ -1017,7 +1017,7 @@ export function Bills() {
               bills.data!.length === 0 ? <Empty icon="doc" title="No bills" /> : (
                 <div className="tw">
                   <table>
-                    <thead><tr><th>Bill</th><th>Vendor</th><th>Expense</th><th>Candidate</th><th>Due</th><th>Status</th><th className="r">Amount</th><th /></tr></thead>
+                    <thead><tr><th>Bill</th><th>Vendor</th><th>Expense</th><th>Candidate</th><th>Due</th><th>Status</th><th className="r">Amount</th><th>Document</th><th /></tr></thead>
                     <tbody>
                       {bills.data!.map((b) => (
                         <tr key={b.id}>
@@ -1028,6 +1028,7 @@ export function Bills() {
                           <td>{date(b.dueDate)}</td>
                           <td><Pill s={b.overdue ? 'overdue' : b.status} /></td>
                           <td className="r">{amt(b.amount)}</td>
+                          <td>{b.attachmentFileId ? <Btn small kind="ghost" icon="eye" onClick={() => setDoc(b)}>View</Btn> : <span className="mut">–</span>}</td>
                           <td>
                             {b.status === 'open' && can('accounting', 'create') && <Btn small kind="g" onClick={() => setPay(b)}>Pay</Btn>}
                             {b.status === 'open' && can('accounting', 'delete') && <Btn small kind="ghost" onClick={() => setVoidB(b)}>Void</Btn>}
@@ -1047,8 +1048,15 @@ export function Bills() {
               vendors.data!.length === 0 ? <Empty icon="briefcase" title="No vendors" /> : (
                 <div className="tw">
                   <table>
-                    <thead><tr><th>Vendor</th><th>Service</th><th>Phone</th><th>Email</th><th>Status</th></tr></thead>
-                    <tbody>{vendors.data!.map((v) => <tr key={v.id}><td><b>{v.name}</b></td><td>{v.service ?? '–'}</td><td>{v.phone ?? '–'}</td><td>{v.email ?? '–'}</td><td><Pill s={v.status} /></td></tr>)}</tbody>
+                    <thead><tr><th>Vendor</th><th>Service</th><th>Phone</th><th>Email</th><th>Status</th><th /></tr></thead>
+                    <tbody>
+                      {vendors.data!.map((v) => (
+                        <tr key={v.id}>
+                          <td><b>{v.name}</b></td><td>{v.service ?? '–'}</td><td>{v.phone ?? '–'}</td><td>{v.email ?? '–'}</td><td><Pill s={v.status} /></td>
+                          <td>{can('accounting', 'edit') && <Btn small kind="ghost" icon="edit" onClick={() => setEditVendor(v)}>Edit</Btn>}</td>
+                        </tr>
+                      ))}
+                    </tbody>
                   </table>
                 </div>
               )
@@ -1057,6 +1065,12 @@ export function Bills() {
         )}
       </Card>
       {modal === 'vendor' && <VendorModal onClose={() => setModal('')} onDone={() => (setModal(''), vendors.refetch())} />}
+      {editVendor && <VendorModal vendor={editVendor} onClose={() => setEditVendor(null)} onDone={() => (setEditVendor(null), vendors.refetch(), bills.refetch())} />}
+      {doc && (
+        <Modal wide title={`${doc.billNo} · ${doc.vendor}`} onClose={() => setDoc(null)} footer={<FileButton id={doc.attachmentFileId}>Open full size</FileButton>}>
+          <div className="docview"><FilePreview id={doc.attachmentFileId} alt={`Bill copy ${doc.billNo}`} /></div>
+        </Modal>
+      )}
       {modal === 'bill' && <BillModal vendors={vendors.data ?? []} onClose={() => setModal('')} onDone={() => (setModal(''), bills.refetch())} />}
       {pay && <PayBill b={pay} onClose={() => setPay(null)} onDone={() => (setPay(null), bills.refetch())} />}
       {voidB && <ReasonModal title={`Void ${voidB.billNo}`} action="Void bill" busy={voidM.isPending} onClose={() => setVoidB(null)} onSubmit={(r) => voidM.mutate(r)} />}
@@ -1065,13 +1079,20 @@ export function Bills() {
   );
 }
 
-function VendorModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
-  const [v, setV] = useState({ name: '', service: '', phone: '', email: '' });
-  const m = useM(() => post('/accounting/vendors', { name: v.name, service: v.service || null, phone: v.phone || null, email: v.email || null }), { ok: 'Vendor added', onDone });
+/** New vendor, or edit one (name, service, contact and status). */
+function VendorModal({ vendor, onClose, onDone }: { vendor?: any; onClose: () => void; onDone: () => void }) {
+  const [v, setV] = useState({ name: vendor?.name ?? '', service: vendor?.service ?? '', phone: vendor?.phone ?? '', email: vendor?.email ?? '', status: vendor?.status ?? 'active' });
+  const body = { name: v.name.trim(), service: v.service.trim() || null, phone: v.phone.trim() || null, email: v.email.trim() || null };
+  const m = useM(() => (vendor ? patch(`/accounting/vendors/${vendor.id}`, { ...body, status: v.status }) : post('/accounting/vendors', body)), { ok: vendor ? 'Vendor updated' : 'Vendor added', onDone });
   return (
-    <Modal title="New vendor" onClose={onClose} footer={<Btn kind="p" busy={m.isPending} onClick={() => m.mutate(undefined)}>Save</Btn>}>
+    <Modal title={vendor ? `Edit ${vendor.name}` : 'New vendor'} onClose={onClose} footer={<Btn kind="p" busy={m.isPending} disabled={!v.name.trim()} onClick={() => m.mutate(undefined)}>Save</Btn>}>
       <div className="fg">
         {(['name', 'service', 'phone', 'email'] as const).map((k) => <Field key={k} label={label(k)}><input value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} /></Field>)}
+        {vendor && (
+          <Field label="Status">
+            <Select value={v.status} onChange={(x) => setV({ ...v, status: x })} options={[{ value: 'active', label: 'Active' }, { value: 'on_hold', label: 'On hold' }, { value: 'suspended', label: 'Suspended' }]} />
+          </Field>
+        )}
       </div>
     </Modal>
   );
@@ -1095,7 +1116,13 @@ function BillModal({ vendors, onClose, onDone }: { vendors: any[]; onClose: () =
         {v.candidateId && <Field label="Cost type (to bill the client)"><Select value={v.costCategory} onChange={(x) => setV({ ...v, costCategory: x })} options={(ref.data?.costCategories ?? []).map((c) => ({ value: c.code, label: c.name }))} placeholder="Do not bill" /></Field>}
         <Field label="Notes" span><input value={v.notes} onChange={(e) => setV({ ...v, notes: e.target.value })} /></Field>
       </div>
-      <FileDrop kind="receipt" accept="image/*,application/pdf" label="Bill copy" previewId={v.attachmentFileId || null} onUploaded={(id) => setV((x) => ({ ...x, attachmentFileId: id }))} />
+      <FileDrop paste kind="receipt" accept="image/*,application/pdf" label="Bill copy" previewId={v.attachmentFileId || null} onUploaded={(id) => setV((x) => ({ ...x, attachmentFileId: id }))} />
+      {v.attachmentFileId && (
+        <div className="docview" style={{ marginTop: 10 }}>
+          <FilePreview id={v.attachmentFileId} alt="Bill copy" />
+          <button type="button" className="btn sm ghost docview-x" onClick={() => setV({ ...v, attachmentFileId: '' })}>Remove</button>
+        </div>
+      )}
     </Modal>
   );
 }

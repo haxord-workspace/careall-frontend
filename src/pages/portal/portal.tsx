@@ -77,17 +77,8 @@ export function PortalCandidates() {
       <PageHead title="Browse candidates" sub={list.data ? `${list.data.total} candidates available to you right now` : 'Candidates published for your country'} />
       <div className="toolbar" data-a>
         <SearchBox value={f.q} onChange={(v) => setF({ ...f, q: v })} placeholder="Name, ref or skill" />
-        <select className="inp" value={f.religion} onChange={(e) => setF({ ...f, religion: e.target.value })} aria-label="Religion">
-          <option value="">Any religion</option>
-          <option value="muslim">Muslim</option>
-          <option value="christian">Christian</option>
-          <option value="other">Other</option>
-        </select>
-        <select className="inp" value={f.experienced} onChange={(e) => setF({ ...f, experienced: e.target.value })} aria-label="Experience">
-          <option value="">Any experience</option>
-          <option value="yes">Experienced abroad</option>
-          <option value="no">First time</option>
-        </select>
+        <Select className="inp" value={f.religion} onChange={(v) => setF({ ...f, religion: v })} aria-label="Religion" placeholder="Any religion" options={[{ value: 'muslim', label: 'Muslim' }, { value: 'christian', label: 'Christian' }, { value: 'other', label: 'Other' }]} />
+        <Select className="inp" value={f.experienced} onChange={(v) => setF({ ...f, experienced: v })} aria-label="Experience" placeholder="Any experience" options={[{ value: 'yes', label: 'Experienced abroad' }, { value: 'no', label: 'First time' }]} />
         <input className="inp" style={{ minWidth: 90, width: 90 }} type="number" placeholder="Min age" value={f.minAge} onChange={(e) => setF({ ...f, minAge: e.target.value })} />
         <input className="inp" style={{ minWidth: 90, width: 90 }} type="number" placeholder="Max age" value={f.maxAge} onChange={(e) => setF({ ...f, maxAge: e.target.value })} />
       </div>

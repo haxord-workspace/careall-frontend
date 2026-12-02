@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { post } from '../lib/api';
 import { dateTime } from '../lib/format';
 import { Icon } from './icons';
-import { Btn, Card, Field, Modal, useM, useQ } from './ui';
+import { Btn, Card, Field, Modal, Select, useM, useQ } from './ui';
 
 export type LockType = 'voucher' | 'invoice' | 'bill' | 'cost';
 export interface LockState {
@@ -76,13 +76,7 @@ function UnlockModal({ type, id, onClose }: { type: LockType; id: string; onClos
       <p className="mut" style={{ marginTop: 0 }}>Staff can edit or delete it until the time runs out. It then locks again by itself.</p>
       <div className="fg">
         <Field label="For how long">
-          <select value={hours} onChange={(e) => setHours(e.target.value)}>
-            <option value="1">1 hour</option>
-            <option value="4">4 hours</option>
-            <option value="24">1 day</option>
-            <option value="72">3 days</option>
-            <option value="168">7 days</option>
-          </select>
+          <Select value={hours} onChange={setHours} options={[{ value: '1', label: '1 hour' }, { value: '4', label: '4 hours' }, { value: '24', label: '1 day' }, { value: '72', label: '3 days' }, { value: '168', label: '7 days' }]} />
         </Field>
         <Field label="Reason (optional)">
           <input value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} placeholder="e.g. wrong amount" />

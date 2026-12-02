@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import gsap from 'gsap';
 import { cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
 import { ApiError, get } from '../lib/api';
 import { label as lbl, tone } from '../lib/format';
@@ -279,7 +280,7 @@ export function PasswordInput(p: Omit<React.InputHTMLAttributes<HTMLInputElement
 export function Field({ label, error, children, hint, span }: { label: string; error?: string; children: ReactNode; hint?: string; span?: boolean }) {
   const auto = useId();
   // Link the label to a single input/select/textarea child so screen readers and clicks work.
-  const single = isValidElement(children) && (['input', 'select', 'textarea'].includes(String(children.type)) || children.type === PasswordInput) ? (children as ReactElement<{ id?: string; 'aria-invalid'?: boolean }>) : null;
+  const single = isValidElement(children) && (['input', 'select', 'textarea'].includes(String(children.type)) || children.type === PasswordInput || children.type === Select) ?(children as ReactElement<{ id?: string; 'aria-invalid'?: boolean }>) : null;
   const id = single?.props.id ?? auto;
   return (
     <div className={`f ${error ? 'err' : ''}`} style={span ? { gridColumn: '1 / -1' } : undefined}>
@@ -302,16 +303,143 @@ export function useForm<T extends Record<string, any>>(initial: T) {
   return { v, setV, set, errors, setErrors, fail: (e: unknown) => setErrors(fieldErrors(e)) };
 }
 
-export function Select({ value, onChange, options, placeholder, ...p }: { value: string; onChange: (v: string) => void; options: Array<{ value: string; label: string }>; placeholder?: string } & Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'onChange'>) {
+type SelectOption = { value: string; label: string; hint?: string };
+
+/**
+ * Dropdown with a search box: click (or focus and type) to filter, arrow keys to move, Enter to pick, Esc to close.
+ * The list floats above everything (fixed position), so dialogs and tables never cut it off.
+ */
+export function Select({
+  value, onChange, options, placeholder, className, style, disabled, id, 'aria-label': ariaLabel, 'aria-invalid': ariaInvalid, title,
+}: {
+  value: string; onChange: (v: string) => void; options: SelectOption[]; placeholder?: string;
+  className?: string; style?: React.CSSProperties; disabled?: boolean; id?: string; 'aria-label'?: string; 'aria-invalid'?: boolean; title?: string;
+}) {
+  const all: SelectOption[] = placeholder !== undefined ? [{ value: '', label: placeholder }, ...options] : options;
+  const current = all.find((o) => o.value === value);
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const [hi, setHi] = useState(0);
+  const [box, setBox] = useState<{ left: number; top: number; width: number; up: boolean } | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const listId = useId();
+  const needle = q.trim().toLowerCase();
+  const shown = needle ? all.filter((o) => o.label.toLowerCase().includes(needle) || o.hint?.toLowerCase().includes(needle)) : all;
+
+  const place = useCallback(() => {
+    const r = input.current?.getBoundingClientRect();
+    if (!r) return;
+    const below = window.innerHeight - r.bottom;
+    const up = below < 240 && r.top > below;
+    const width = Math.min(Math.max(r.width, 280), window.innerWidth - 16);
+    setBox({ left: Math.max(8, Math.min(r.left, window.innerWidth - width - 8)), top: up ? r.top - 6 : r.bottom + 6, width, up });
+  }, []);
+  const show = () => {
+    if (disabled || open) return;
+    setQ('');
+    setHi(Math.max(0, all.findIndex((o) => o.value === value)));
+    place();
+    setOpen(true);
+  };
+  const close = () => (setOpen(false), setQ(''));
+  const pick = (o: SelectOption) => {
+    close();
+    if (o.value !== value) onChange(o.value);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const onMove = (e: Event) => {
+      if (list.current && e.target instanceof Node && list.current.contains(e.target)) return;
+      place();
+    };
+    window.addEventListener('scroll', onMove, true);
+    window.addEventListener('resize', onMove);
+    return () => (window.removeEventListener('scroll', onMove, true), window.removeEventListener('resize', onMove));
+  }, [open, place]);
+  useEffect(() => {
+    if (open) list.current?.querySelector<HTMLElement>(`[data-i="${hi}"]`)?.scrollIntoView({ block: 'nearest' });
+  }, [hi, open]);
+
+  // Closed: Up/Down move to the next field (lib/keynav); Enter, Space, Alt+Down or typing opens the list.
+  // Open: Up/Down move through the options, Enter picks, Esc closes.
+  const onKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!open) {
+      if (e.key === 'Enter' || e.key === ' ' || (e.key === 'ArrowDown' && e.altKey) || e.key === 'F4') {
+        e.preventDefault();
+        show();
+      }
+      return;
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      setHi((h) => Math.min(shown.length - 1, Math.max(0, h + (e.key === 'ArrowDown' ? 1 : -1))));
+    } else if (e.key === 'Home' || e.key === 'End') {
+      e.preventDefault();
+      setHi(e.key === 'Home' ? 0 : shown.length - 1);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (shown[hi]) pick(shown[hi]);
+    } else if (e.key === 'Escape' && open) {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    } else if (e.key === 'Tab') close();
+  };
+
   return (
-    <select {...p} value={value} onChange={(e) => onChange(e.target.value)}>
-      {placeholder !== undefined && <option value="">{placeholder}</option>}
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
-    </select>
+    <div className={`sel ${className?.includes('inp') ? 'sel-inline' : ''} ${open ? 'open' : ''}`} style={style}>
+      <input
+        ref={input}
+        id={id}
+        className={className}
+        role="combobox"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        aria-autocomplete="list"
+        aria-label={ariaLabel}
+        aria-invalid={ariaInvalid}
+        title={title ?? current?.label}
+        disabled={disabled}
+        autoComplete="off"
+        spellCheck={false}
+        placeholder={open ? 'Type to search…' : current && current.value !== '' ? undefined : (placeholder ?? 'Select…')}
+        value={open ? q : (current?.value === '' && placeholder !== undefined ? '' : current?.label ?? '')}
+        onMouseDown={() => (open ? undefined : show())}
+        onBlur={close}
+        onChange={(e) => (setQ(e.target.value), setHi(0), open || show())}
+        onKeyDown={onKey}
+      />
+      <Icon n="chev" size="sm" className="sel-cv" />
+      {open && box && createPortal(
+        <div
+          ref={list}
+          id={listId}
+          role="listbox"
+          className="sel-list"
+          style={{ left: box.left, width: box.width, ...(box.up ? { bottom: window.innerHeight - box.top } : { top: box.top }) }}
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          {shown.map((o, i) => (
+            <div
+              key={o.value || '__none'}
+              data-i={i}
+              role="option"
+              aria-selected={o.value === value}
+              className={`sel-it ${i === hi ? 'hi' : ''} ${o.value === value ? 'on' : ''} ${o.value === '' ? 'mut' : ''}`}
+              onMouseEnter={() => setHi(i)}
+              onClick={() => pick(o)}
+            >
+              <span>{o.label}</span>
+              {o.hint && <small>{o.hint}</small>}
+            </div>
+          ))}
+          {shown.length === 0 && <div className="sel-empty">No match for “{q.trim()}”</div>}
+        </div>,
+        document.body,
+      )}
+    </div>
   );
 }
 

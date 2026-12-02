@@ -5,6 +5,26 @@
 [build.environment]
   NODE_VERSION = "22"
 
+# The service worker and app page must never be cached by the browser, so a new deploy is found at once.
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+    Service-Worker-Allowed = "/"
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache"
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Content-Type = "application/manifest+json"
+# Built files have a content hash in their name, so they can be cached for a year.
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
 # Send API calls to the backend on Render. The browser only sees this site, so the
 # SameSite=strict login cookie keeps working and no CORS is needed.
 [[redirects]]

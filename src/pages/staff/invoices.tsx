@@ -34,7 +34,7 @@ export function Invoices() {
   const { can } = useAuth();
   const nav = useNavigate();
   const ref = useEnter(tab);
-  const create = useM((v: { placementId: string; placementFee: string }) => post<{ id: string }>('/invoices', v), { ok: 'Draft invoice created', onDone: (r) => nav(`/staff/accounting/invoices/${r.id}`) });
+  const create = useM((v: NewPlacementInvoice) => post<{ id: string }>('/invoices', v), { ok: 'Draft invoice created', onDone: (r) => nav(`/staff/accounting/invoices/${r.id}`) });
   const [newOpen, setNewOpen] = useState<'' | 'choose' | 'placement' | 'general'>('');
   const [preset, setPreset] = useState('');
   return (
@@ -75,11 +75,7 @@ export function Invoices() {
         {tab !== 'unbilled' && (
           <>
             <SearchBox value={q} onChange={setQ} placeholder="Invoice, candidate or client" />
-            <select className="inp" value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Invoice kind">
-              <option value="">All invoices</option>
-              <option value="placement">Candidate invoices</option>
-              <option value="general">Other invoices</option>
-            </select>
+            <Select className="inp" value={kind} onChange={setKind} aria-label="Invoice kind" placeholder="All invoices" options={[{ value: 'placement', label: 'Candidate invoices' }, { value: 'general', label: 'Other invoices' }]} />
           </>
         )}
       </div>
@@ -146,14 +142,51 @@ export function Invoices() {
   );
 }
 
-function NewInvoiceModal({ initialId, onClose, onPick, busy }: { initialId: string; onClose: () => void; onPick: (v: { placementId: string; placementFee: string }) => void; busy: boolean }) {
+type NewPlacementInvoice = { placementId: string; placementFee: string; receivableAccountId: string | null; incomeAccountId: string | null };
+
+const ledgerOpt = (l: Ledger) => ({ value: l.id, label: `${l.code} · ${l.name}`, hint: l.groupName });
+
+/** Ledgers an invoice can use: bill-to (active asset ledgers that are not cash or bank) and income ledgers. */
+function useInvoiceLedgers() {
+  const q = useQ<Ledger[]>(['ledgers'], '/accounting/ledgers');
+  const active = (q.data ?? []).filter((l) => l.isActive);
+  const billTo = active.filter((l) => l.type === 'asset' && !l.cashBank);
+  return {
+    loading: q.isLoading,
+    billTo: billTo.map(ledgerOpt),
+    income: active.filter((l) => l.type === 'income'),
+    /** The ledger linked to a client (Ledgers › client), if there is one. */
+    forClient: (orgId: string) => billTo.find((l) => l.organisationId === orgId)?.id ?? '',
+  };
+}
+
+/** Bill-to and (for candidate invoices) fee income ledger pickers. Empty means the default ledger. */
+function InvoiceLedgerFields({ billTo, onBillTo, income, onIncome }: { billTo: string; onBillTo: (v: string) => void; income?: string; onIncome?: (v: string) => void }) {
+  const L = useInvoiceLedgers();
+  return (
+    <>
+      <Field label="Bill to ledger" hint="The ledger this invoice is charged to and cleared from when paid">
+        <Select value={billTo} onChange={onBillTo} placeholder="Accounts receivable (default)" options={L.billTo} />
+      </Field>
+      {onIncome && (
+        <Field label="Fee income ledger" hint="Where the placement fee is booked">
+          <Select value={income ?? ''} onChange={onIncome} placeholder="Placement fee income (default)" options={L.income.map(ledgerOpt)} />
+        </Field>
+      )}
+    </>
+  );
+}
+
+function NewInvoiceModal({ initialId, onClose, onPick, busy }: { initialId: string; onClose: () => void; onPick: (v: NewPlacementInvoice) => void; busy: boolean }) {
   const q = useQ<Array<{ placementId: string; organisation: string; candidateRef: string; candidateName: string; unbilledCosts: string }>>(['unbilled'], '/invoices/unbilled');
   const [id, setId] = useState(initialId);
   const [fee, setFee] = useState('');
+  const [billTo, setBillTo] = useState('');
+  const [income, setIncome] = useState('');
   const rows = q.data ?? [];
   const feeOk = /^\d+(\.\d{1,2})?$/.test(fee.trim());
   return (
-    <Modal title="New invoice" onClose={onClose} footer={<Btn kind="p" busy={busy} disabled={!id || !feeOk} onClick={() => onPick({ placementId: id, placementFee: fee.trim() })}>Create draft invoice</Btn>}>
+    <Modal title="New invoice" onClose={onClose} footer={<Btn kind="p" busy={busy} disabled={!id || !feeOk} onClick={() => onPick({ placementId: id, placementFee: fee.trim(), receivableAccountId: billTo || null, incomeAccountId: income || null })}>Create draft invoice</Btn>}>
       <p className="mut">Choose the candidate to bill and enter the placement fee for this candidate. Unbilled costs are added automatically; you can edit the draft before sending.</p>
       <Field label="Placement fee (USD)" hint="Set per candidate">
         <input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} placeholder="1000.00" />
@@ -167,6 +200,7 @@ function NewInvoiceModal({ initialId, onClose, onPick, busy }: { initialId: stri
           <Select value={id} onChange={setId} placeholder="Choose candidate" options={rows.map((r) => ({ value: r.placementId, label: `${r.candidateName} · ${r.candidateRef} · ${r.organisation} · costs ${money(r.unbilledCosts)}` }))} />
         </Field>
       )}
+      <InvoiceLedgerFields billTo={billTo} onBillTo={setBillTo} income={income} onIncome={setIncome} />
     </Modal>
   );
 }
@@ -192,6 +226,10 @@ export interface InvoiceData {
   organisationId: string | null;
   customerName: string | null;
   customerDetails: string | null;
+  receivableAccountId?: string | null;
+  incomeAccountId?: string | null;
+  receivableAccount?: string | null;
+  incomeAccount?: string | null;
   lines: Array<{ id: string; lineNo: number; kind: string; description: string; amount: string; costId: string | null; accountId?: string | null; accountName?: string | null }>;
   organisation: { id?: string | null; name: string; shortName: string; contactName: string | null; contactEmail: string | null; contactPhone: string | null };
   partner: string | null;
@@ -311,6 +349,12 @@ export function InvoiceDetail() {
             </div>
             {editable && <LockNotice type="invoice" id={i.id} c={ctl.data} />}
             <InvoiceView i={i} />
+            <Card title="Ledgers" className="noprint">
+              <div className="kv">
+                <span className="mut">Billed to</span><b>{i.receivableAccount ?? 'Accounts receivable (default)'}</b>
+                {i.kind === 'placement' && (<><span className="mut">Fee income</span><b>{i.incomeAccount ?? 'Placement fee income (default)'}</b></>)}
+              </div>
+            </Card>
             {i.vouchers.length > 0 && (
               <Card title="Vouchers" className="noprint">
                 <div className="toolbar">
@@ -361,13 +405,16 @@ function EditDraft({ i, onClose, onDone }: { i: InvoiceData; onClose: () => void
   const [issueDate, setIssue] = useState(i.issueDate);
   const [notes, setNotes] = useState(i.notes ?? '');
   const [costIds, setCostIds] = useState<string[]>(billed);
-  const m = useM<void, { entryNo: string | null }>(() => patch(`/invoices/${i.id}`, { placementFee: fee, issueDate, notes: notes || null, costIds }), { ok: (r) => (r.entryNo ? `Invoice updated. New sales voucher ${r.entryNo} posted.` : 'Draft updated'), onDone });
+  const [billTo, setBillTo] = useState(i.receivableAccountId ?? '');
+  const [income, setIncome] = useState(i.incomeAccountId ?? '');
+  const m = useM<void, { entryNo: string | null }>(() => patch(`/invoices/${i.id}`, { placementFee: fee, issueDate, notes: notes || null, costIds, receivableAccountId: billTo || null, incomeAccountId: income || null }), { ok: (r) => (r.entryNo ? `Invoice updated. New sales voucher ${r.entryNo} posted.` : 'Draft updated'), onDone });
   const all = [...i.lines.filter((l) => l.costId).map((l) => ({ id: l.costId!, category: l.description, amountUsd: l.amount, incurredOn: '', reimbursable: true })), ...(preview.data?.costs ?? [])];
   return (
     <Modal title={`Edit ${i.invoiceNo}`} onClose={onClose} footer={<Btn kind="p" busy={m.isPending} onClick={() => m.mutate(undefined)}>Save</Btn>}>
       <div className="fg">
         <Field label="Placement fee (USD)"><input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} /></Field>
         <Field label="Issue date"><input type="date" value={issueDate} onChange={(e) => setIssue(e.target.value)} /></Field>
+        <InvoiceLedgerFields billTo={billTo} onBillTo={setBillTo} income={income} onIncome={setIncome} />
       </div>
       <b>Costs on this invoice</b>
       {all.length === 0 && <p className="mut">No costs to bill.</p>}
@@ -398,8 +445,15 @@ const okMoney = (s: string) => /^\d+(\.\d{1,2})?$/.test(s.trim());
 /** Create or edit an invoice that is not tied to a candidate (office services and the like). */
 function GeneralInvoiceModal({ i, onClose, onDone }: { i?: InvoiceData; onClose: () => void; onDone: (id: string) => void }) {
   const orgs = useQ<Array<{ id: string; name: string }>>(['organisations'], '/organisations');
-  const ledgers = useQ<Ledger[]>(['ledgers'], '/accounting/ledgers');
-  const income = (ledgers.data ?? []).filter((l) => l.type === 'income' && l.isActive);
+  const L = useInvoiceLedgers();
+  const income = L.income;
+  const [billTo, setBillTo] = useState(i?.receivableAccountId ?? '');
+  // Picking a client fills in its own ledger (when one is linked) until someone chooses a ledger by hand.
+  const [billToTouched, setBillToTouched] = useState(Boolean(i));
+  const chooseClient = (orgId: string) => {
+    setV((x) => ({ ...x, organisationId: orgId }));
+    if (!billToTouched) setBillTo(L.forClient(orgId));
+  };
   const [to, setTo] = useState<'client' | 'other'>(i ? (i.organisationId ? 'client' : 'other') : 'client');
   const [v, setV] = useState({
     organisationId: i?.organisationId ?? '',
@@ -423,6 +477,7 @@ function GeneralInvoiceModal({ i, onClose, onDone }: { i?: InvoiceData; onClose:
     applyTax: v.applyTax,
     notes: v.notes.trim() || null,
     lines: lines.map((l) => ({ description: l.description.trim(), accountId: l.accountId, amount: l.amount.trim() })),
+    receivableAccountId: billTo || null,
   };
   const m = useM<void, { id?: string; entryNo?: string | null }>(() => (i ? patch(`/invoices/${i.id}`, body) : post('/invoices/general', body)), {
     ok: (r) => (i ? (r.entryNo ? `Invoice updated. New sales voucher ${r.entryNo} posted.` : 'Invoice updated') : 'Draft invoice created'),
@@ -442,7 +497,7 @@ function GeneralInvoiceModal({ i, onClose, onDone }: { i?: InvoiceData; onClose:
       <div className="fg" style={{ marginTop: 14 }}>
         {to === 'client' ? (
           <Field label="Client *">
-            <Select value={v.organisationId} onChange={(x) => setV({ ...v, organisationId: x })} options={(orgs.data ?? []).map((o) => ({ value: o.id, label: o.name }))} placeholder="Choose client" />
+            <Select value={v.organisationId} onChange={chooseClient} options={(orgs.data ?? []).map((o) => ({ value: o.id, label: o.name }))} placeholder="Choose client" />
           </Field>
         ) : (
           <>
@@ -452,16 +507,14 @@ function GeneralInvoiceModal({ i, onClose, onDone }: { i?: InvoiceData; onClose:
         )}
         <Field label="Issue date"><input type="date" value={v.issueDate} onChange={(e) => setV({ ...v, issueDate: e.target.value })} /></Field>
         <Field label="Due date (optional)" hint="Empty uses the payment terms"><input type="date" value={v.dueDate} onChange={(e) => setV({ ...v, dueDate: e.target.value })} /></Field>
+        <InvoiceLedgerFields billTo={billTo} onBillTo={(x) => (setBillTo(x), setBillToTouched(true))} />
       </div>
       <h4 style={{ margin: '16px 0 8px' }}>Items</h4>
-      {income.length === 0 && !ledgers.isLoading && <p className="mut">Create an income ledger first (Accounting › Ledgers).</p>}
+      {income.length === 0 && !L.loading && <p className="mut">Create an income ledger first (Accounting › Ledgers).</p>}
       {lines.map((l, n) => (
         <div key={n} className="toolbar" style={{ marginBottom: 8 }}>
           <input className="inp" style={{ flex: 3, minWidth: 180 }} placeholder="Description" value={l.description} maxLength={300} onChange={(e) => setLine(n, { description: e.target.value })} aria-label={`Item ${n + 1} description`} />
-          <select className="inp" style={{ flex: 2, minWidth: 160 }} value={l.accountId} onChange={(e) => setLine(n, { accountId: e.target.value })} aria-label={`Item ${n + 1} income ledger`}>
-            <option value="">Income ledger</option>
-            {income.map((a) => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}
-          </select>
+          <Select className="inp" style={{ flex: 2, minWidth: 160 }} value={l.accountId} onChange={(v) => setLine(n, { accountId: v })} aria-label={`Item ${n + 1} income ledger`} placeholder="Income ledger" options={income.map((a) => ({ value: a.id, label: `${a.code} · ${a.name}` }))} />
           <input className="inp" style={{ width: 120, textAlign: 'right' }} inputMode="decimal" placeholder="Amount" value={l.amount} onChange={(e) => setLine(n, { amount: e.target.value })} aria-label={`Item ${n + 1} amount`} />
           {lines.length > 1 && <Btn small kind="ghost" icon="trash" aria-label="Remove item" onClick={() => setLines(lines.filter((_, j) => j !== n))} />}
         </div>

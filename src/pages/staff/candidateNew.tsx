@@ -184,13 +184,7 @@ export function SkillsFields({ d, set }: { d: CandidateDraft; set: (p: Partial<C
         {d.languages.map((l, i) => (
           <div key={i} className="toolbar" style={{ marginTop: 8 }}>
             <input className="inp" value={l.language} onChange={(e) => set({ languages: d.languages.map((x, j) => (j === i ? { ...x, language: e.target.value } : x)) })} />
-            <select className="inp" value={l.level} onChange={(e) => set({ languages: d.languages.map((x, j) => (j === i ? { ...x, level: e.target.value } : x)) })}>
-              {LEVELS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
+            <Select className="inp" value={l.level} onChange={(v) => set({ languages: d.languages.map((x, j) => (j === i ? { ...x, level: v } : x)) })} aria-label="Level" options={LEVELS} />
             <Btn small kind="ghost" icon="trash" aria-label="Remove language" onClick={() => set({ languages: d.languages.filter((_, j) => j !== i) })} />
           </div>
         ))}
@@ -203,14 +197,7 @@ export function SkillsFields({ d, set }: { d: CandidateDraft; set: (p: Partial<C
         {d.experience.length === 0 && <p className="mut">No experience recorded (first time abroad).</p>}
         {d.experience.map((x, i) => (
           <div key={i} className="toolbar" style={{ marginTop: 8 }}>
-            <select className="inp" value={x.countryId} onChange={(e) => set({ experience: d.experience.map((y, j) => (j === i ? { ...y, countryId: e.target.value } : y)) })}>
-              <option value="">Country</option>
-              {(countries.data ?? []).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+            <Select className="inp" value={x.countryId} onChange={(v) => set({ experience: d.experience.map((y, j) => (j === i ? { ...y, countryId: v } : y)) })} aria-label="Country" placeholder="Country" options={(countries.data ?? []).map((c) => ({ value: c.id, label: c.name }))} />
             <input className="inp" value={x.position} onChange={(e) => set({ experience: d.experience.map((y, j) => (j === i ? { ...y, position: e.target.value } : y)) })} />
             <input className="inp" type="number" min={0} max={40} step={0.5} style={{ minWidth: 90, width: 90 }} value={x.years} onChange={(e) => set({ experience: d.experience.map((y, j) => (j === i ? { ...y, years: Number(e.target.value) } : y)) })} />
             <span className="mut">years</span>

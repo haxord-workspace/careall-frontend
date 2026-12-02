@@ -3,9 +3,10 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { post } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { ago } from '../lib/format';
+import { applyUpdate, installApp, isIos, isStandalone, usePwa } from '../lib/pwa';
 import { Avatar } from './files';
 import { Icon } from './icons';
-import { useQ } from './ui';
+import { Btn, Modal, useQ } from './ui';
 
 interface NavItem {
   label: string;
@@ -232,10 +233,43 @@ function Notifications() {
   );
 }
 
+/** "Install app": the browser's install dialog (Chrome, Edge, Android), or Add to Home Screen steps on iPhone and iPad. */
+function useInstall() {
+  const pwa = usePwa();
+  const [iosHelp, setIosHelp] = useState(false);
+  const standalone = isStandalone();
+  const available = !standalone && (pwa.canInstall || isIos());
+  const start = () => (pwa.canInstall ? installApp() : setIosHelp(true));
+  const help = iosHelp && (
+    <Modal title="Install Careall" onClose={() => setIosHelp(false)} footer={<Btn kind="p" onClick={() => setIosHelp(false)}>Done</Btn>}>
+      <ol style={{ paddingLeft: 18, display: 'grid', gap: 8 }}>
+        <li>Open Careall in <b>Safari</b>.</li>
+        <li>Tap the <b>Share</b> button (the square with an arrow).</li>
+        <li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li>
+      </ol>
+      <p className="mut" style={{ marginTop: 10 }}>Careall then opens from your home screen like an app.</p>
+    </Modal>
+  );
+  return { available, quick: pwa.canInstall && !standalone, start, help };
+}
+
+/** Shown when a new version was deployed: one click switches to it. */
+export function UpdateBar() {
+  const { updateReady } = usePwa();
+  if (!updateReady) return null;
+  return (
+    <div className="updbar" role="status">
+      <span>A new version of Careall is ready.</span>
+      <button type="button" onClick={applyUpdate}>Reload</button>
+    </div>
+  );
+}
+
 function UserMenu() {
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const nav = useNavigate();
+  const inst = useInstall();
   if (!user) return null;
   return (
     <div style={{ position: 'relative' }}>
@@ -251,6 +285,11 @@ function UserMenu() {
           <div className="it" onClick={() => nav('/account/password')}>
             <Icon n="lock" /> Change password
           </div>
+          {inst.available && (
+            <div className="it" onClick={() => (setOpen(false), inst.start())}>
+              <Icon n="download" /> Install app
+            </div>
+          )}
           <div
             className="it"
             onClick={() => logout(user.type === 'client' ? '/login?portal=client' : '/login')}
@@ -259,7 +298,42 @@ function UserMenu() {
           </div>
         </div>
       )}
+      {inst.help}
     </div>
+  );
+}
+
+/** Top-bar install button (browsers with an install dialog only; iPhone users use the account menu). */
+function InstallButton() {
+  const inst = useInstall();
+  if (!inst.quick) return null;
+  return (
+    <button type="button" className="iconb" aria-label="Install app" title="Install Careall as an app" onClick={inst.start}>
+      <Icon n="download" />
+    </button>
+  );
+}
+
+/**
+ * Back: the previous page in this app when there is one, else one level up
+ * (/staff/accounting/vouchers/123 → /staff/accounting/vouchers). Hidden on the home page.
+ */
+function BackButton({ home }: { home: string }) {
+  const nav = useNavigate();
+  const loc = useLocation();
+  if (loc.pathname === home) return null;
+  const back = () => {
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+    if (idx > 0) return nav(-1);
+    const parts = loc.pathname.split('/').filter(Boolean);
+    parts.pop();
+    const up = `/${parts.join('/')}`;
+    nav(up.length > home.length ? up : home);
+  };
+  return (
+    <button className="iconb back-b" aria-label="Back" title="Back (Alt + ←)" onClick={back}>
+      <Icon n="left" />
+    </button>
   );
 }
 
@@ -291,8 +365,10 @@ export function Shell({ portal }: { portal: boolean }) {
           <button className="iconb menu-b" aria-label="Open menu" onClick={() => setOpen(true)}>
             <Icon n="menu" />
           </button>
+          <BackButton home={portal ? '/portal' : '/staff'} />
           <span className="ttl">{titleFor(items, loc.pathname)}</span>
           <div style={{ flex: 1 }} />
+          <InstallButton />
           <Notifications />
           <UserMenu />
         </header>
