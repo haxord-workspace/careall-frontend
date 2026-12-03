@@ -439,7 +439,11 @@ tr.grp td { background: #eef2ff; font-weight: 800; color: #3730a3; font-size: 12
   @page { size: A4; margin: 0; }
   .cv-fit { height: auto !important; overflow: visible; }
   .cv-scale { transform: none !important; }
-  .cv4 { box-shadow: none; border: 0; min-height: 297mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  /* No forced sheet height: a page exactly 297 mm tall spills onto a blank sheet
+     after the smallest offset or rounding. CvPage shrinks long content to fit. */
+  .cv4 { box-shadow: none; border: 0; min-height: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .wrap { gap: 0; }
+  .cv-pp img { max-height: 940px; }
   .inv { margin: 12mm; }
   .side, .top, .tabbar, .toasts, .noprint, .scrim, .updbar { display: none !important; }
   /* Anything injected outside the app (e.g. the host's badge) stays off paper. */

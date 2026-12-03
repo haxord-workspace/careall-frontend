@@ -686,9 +686,12 @@ export function CvPage({ t, c, allSkills = [] }: { t: CvTemplate; c: CvCandidate
       if (!el || el.closest('.noprint, .thumb')) return;
       title = document.title;
       document.title = c.fullName.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'CV';
+      // Measure the content, not the on-screen sheet (which has a 1123 px minimum).
       el.style.removeProperty('zoom');
+      el.style.minHeight = '0';
       const h = el.offsetHeight;
-      const A4 = 1118; // 297 mm at 96 dpi, less a few px for print rounding
+      el.style.minHeight = '';
+      const A4 = 1090; // 297 mm is 1122 px at 96 dpi; keep a margin for print rounding
       if (h > A4) el.style.setProperty('zoom', String(A4 / h));
     };
     const after = () => {
