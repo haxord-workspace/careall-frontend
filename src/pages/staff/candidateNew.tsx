@@ -17,6 +17,8 @@ export interface CandidateDraft {
   gender: 'female' | 'male';
   dateOfBirth: string;
   placeOfBirth: string;
+  motherName: string;
+  remarks: string;
   religion: string;
   maritalStatus: string;
   childrenCount: number;
@@ -42,6 +44,8 @@ export const EMPTY: CandidateDraft = {
   gender: 'female',
   dateOfBirth: '',
   placeOfBirth: '',
+  motherName: '',
+  remarks: '',
   religion: '',
   maritalStatus: 'single',
   childrenCount: 0,
@@ -78,6 +82,8 @@ export function toBody(d: CandidateDraft) {
     gender: d.gender,
     dateOfBirth: d.dateOfBirth,
     placeOfBirth: s(d.placeOfBirth),
+    motherName: s(d.motherName),
+    remarks: s(d.remarks),
     religion: s(d.religion),
     maritalStatus: s(d.maritalStatus),
     childrenCount: Number(d.childrenCount) || 0,
@@ -114,6 +120,9 @@ export function PersonalFields({ d, set, errors }: { d: CandidateDraft; set: (p:
       <Field label="Place of birth">
         <input value={d.placeOfBirth} onChange={(e) => set({ placeOfBirth: e.target.value })} />
       </Field>
+      <Field label="Mother's name">
+        <input value={d.motherName} onChange={(e) => set({ motherName: e.target.value })} />
+      </Field>
       <Field label="Religion">
         <Select value={d.religion} onChange={(v) => set({ religion: v })} options={opt(['muslim', 'christian', 'other'])} placeholder="Choose" />
       </Field>
@@ -146,6 +155,9 @@ export function PersonalFields({ d, set, errors }: { d: CandidateDraft; set: (p:
       </Field>
       <Field label="Agent's person" error={errors.agentPersonId}>
         <Select value={d.agentPersonId} disabled={!d.agentId} onChange={(v) => set({ agentPersonId: v })} options={(people.data?.people ?? []).filter((p) => p.isActive).map((p) => ({ value: p.id, label: p.fullName }))} placeholder="Not recorded" />
+      </Field>
+      <Field label="Remarks on the CV" span hint="One or two lines, e.g. Willing to do cleaning, baby-sitting, ironing and cooking.">
+        <textarea rows={2} maxLength={500} value={d.remarks} onChange={(e) => set({ remarks: e.target.value })} />
       </Field>
     </div>
   );

@@ -471,6 +471,12 @@ export function PortalTemplate() {
                 <Card title="3. Content">
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                     {field('position', 'Position applied for', 'Domestic worker')}
+                    <div className="fg">
+                      {field('salary', 'Monthly salary', 'e.g. 1200 AED')}
+                      {field('contractPeriod', 'Contract period', 'e.g. 2 years')}
+                    </div>
+                    <label className="check"><input type="checkbox" checked={t.options.arabic} onChange={(e) => setO({ arabic: e.target.checked })} /> Arabic labels next to English</label>
+                    <label className="check"><input type="checkbox" checked={t.options.passportCopy} onChange={(e) => setO({ passportCopy: e.target.checked })} /> Add the passport copy as page 2 (after you select the candidate)</label>
                     <label className="check"><input type="checkbox" checked={t.options.showSkillGrid} onChange={(e) => setO({ showSkillGrid: e.target.checked })} /> Skills as a Yes / No table</label>
                     <label className="check"><input type="checkbox" checked={t.options.showFullPhoto} onChange={(e) => setO({ showFullPhoto: e.target.checked })} /> Show the full-length photo</label>
                     <Field label="Footer note"><input value={t.footerText} onChange={(e) => set({ footerText: e.target.value })} placeholder="Licence no., declaration or slogan" /></Field>

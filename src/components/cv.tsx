@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { initials, label } from '../lib/format';
 import { SecureImg } from './files';
 
@@ -21,8 +21,15 @@ export interface CvOptions {
   font: 'inter' | 'serif' | 'rounded';
   showFullPhoto: boolean;
   showSkillGrid: boolean;
+  /** "1200 AED", "120 KD". Empty leaves the line off. */
+  salary: string;
+  contractPeriod: string;
+  /** Arabic labels next to the English ones, as on the Gulf agency forms. */
+  arabic: boolean;
+  /** Adds the passport scan as page 2 when it can be shown. */
+  passportCopy: boolean;
 }
-export const DEFAULT_OPTIONS: CvOptions = { position: 'Domestic worker', phone: '', email: '', website: '', font: 'inter', showFullPhoto: true, showSkillGrid: true };
+export const DEFAULT_OPTIONS: CvOptions = { position: 'Domestic worker', phone: '', email: '', website: '', font: 'inter', showFullPhoto: true, showSkillGrid: true, salary: '', contractPeriod: '2 years', arabic: false, passportCopy: true };
 
 export interface CvTemplate {
   layout: CvLayout;
@@ -52,11 +59,69 @@ export interface CvCandidate {
   languages: Array<{ language: string; level: string }>;
   experience: Array<{ country: string; position: string; years: number }>;
   media: Record<string, string>;
-  passport?: { number: string | null; issueDate?: string; expiryDate: string; placeOfIssue?: string } | null;
+  passport?: { number: string | null; issueDate?: string; expiryDate: string; placeOfIssue?: string; scanFileId?: string | null } | null;
   /** Shown instead of the passport rows when there is no passport to show. */
   passportNote?: string;
   dateOfBirth?: string;
   placeOfBirth?: string | null;
+  motherName?: string | null;
+  phone?: string | null;
+  remarks?: string | null;
+  /** YYYY-MM-DD; the day the profile was registered. */
+  applicationDate?: string;
+}
+
+/** Arabic labels for the bilingual form. Keys are the English labels used below. */
+const AR: Record<string, string> = {
+  'Full name': 'الاسم الكامل',
+  Nationality: 'الجنسية',
+  Religion: 'الديانة',
+  'Date of birth': 'تاريخ الميلاد',
+  'Place of birth': 'مكان الميلاد',
+  "Mother's name": 'اسم الأم',
+  Age: 'العمر',
+  'Marital status': 'الحالة الاجتماعية',
+  Children: 'عدد الأطفال',
+  Height: 'الطول',
+  Weight: 'الوزن',
+  Education: 'المستوى التعليمي',
+  Phone: 'رقم الهاتف',
+  Passport: 'جواز السفر',
+  'Passport no.': 'رقم الجواز',
+  'Date of issue': 'تاريخ الإصدار',
+  'Date of expiry': 'تاريخ الانتهاء',
+  'Place of issue': 'مكان الإصدار',
+  'Application date': 'تاريخ تقديم الطلب',
+  'Ref. no.': 'الرقم المرجعي',
+  'Position applied for': 'الوظيفة',
+  'Monthly salary': 'الراتب الشهري',
+  'Contract period': 'مدة العقد',
+  'Personal details': 'البيانات الشخصية',
+  'Passport details': 'بيانات جواز السفر',
+  Application: 'بيانات الطلب',
+  Languages: 'اللغات',
+  Language: 'اللغة',
+  Skills: 'المهارات',
+  'Skills and duties': 'المهارات',
+  'Experience abroad': 'الخبرات السابقة',
+  'Previous employment abroad': 'الخبرات السابقة',
+  Remarks: 'ملاحظات',
+  Profile: 'نبذة',
+  'Key facts': 'البيانات',
+  'Passport copy': 'صورة جواز السفر',
+};
+const ArabicCtx = createContext(false);
+/** A label, with its Arabic beside it when the template asks for Arabic. */
+function Lbl({ k }: { k: string }) {
+  const ar = useContext(ArabicCtx);
+  return ar && AR[k] ? (
+    <span className="cv-bi">
+      <span>{k}</span>
+      <span className="cv-ar" lang="ar" dir="rtl">{AR[k]}</span>
+    </span>
+  ) : (
+    <>{k}</>
+  );
 }
 
 const FONTS: Record<CvOptions['font'], string> = {
@@ -70,8 +135,9 @@ const lvl = (l: string) => LEVELS.indexOf(l);
 const dmy = (d?: string | null) => (d ? new Date(`${d.slice(0, 10)}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
 const yearsAbroad = (c: CvCandidate) => c.experience.reduce((a, b) => a + Number(b.years), 0);
 
-/** A short, factual profile sentence built from the candidate's own data. */
+/** The remarks staff wrote, or a short, factual profile sentence built from the candidate's own data. */
 function summary(c: CvCandidate, position: string): string {
+  if (c.remarks?.trim()) return c.remarks.trim();
   const y = yearsAbroad(c);
   const where = [...new Set(c.experience.map((x) => x.country))].join(', ');
   const skills = c.skills.slice(0, 4).join(', ').toLowerCase();
@@ -83,14 +149,29 @@ function facts(c: CvCandidate): Array<[string, ReactNode]> {
     ['Full name', c.fullName],
     ['Nationality', c.nationality ?? 'Ethiopia'],
     ['Religion', label(c.religion)],
-    ['Date of birth', c.dateOfBirth ? `${dmy(c.dateOfBirth)} (${c.age} yrs)` : `${c.age} years`],
+    ['Date of birth', c.dateOfBirth ? dmy(c.dateOfBirth) : '–'],
+    ['Age', `${c.age} years`],
     ['Place of birth', c.placeOfBirth ?? '–'],
+    ["Mother's name", c.motherName || '–'],
     ['Marital status', label(c.maritalStatus)],
     ['Children', String(c.childrenCount)],
     ['Height', c.heightCm ? `${c.heightCm} cm` : '–'],
     ['Weight', c.weightKg ? `${c.weightKg} kg` : '–'],
     ['Education', label(c.education)],
+    ...(c.phone ? ([['Phone', c.phone]] as Array<[string, ReactNode]>) : []),
   ];
+}
+
+/** The application block at the top of the agency forms. */
+function jobRows(c: CvCandidate, o: CvOptions): Array<[string, ReactNode]> {
+  const rows: Array<[string, ReactNode]> = [
+    ['Application date', dmy(c.applicationDate) || dmy(new Date().toISOString())],
+    ['Ref. no.', c.refNo],
+    ['Position applied for', o.position],
+  ];
+  if (o.salary.trim()) rows.push(['Monthly salary', o.salary]);
+  if (o.contractPeriod.trim()) rows.push(['Contract period', o.contractPeriod]);
+  return rows;
 }
 
 function passportRows(c: CvCandidate): Array<[string, ReactNode]> {
@@ -130,14 +211,18 @@ function KvTable({ title, rows }: { title?: string; rows: Array<[string, ReactNo
       {title && (
         <thead>
           <tr>
-            <th colSpan={2}>{title}</th>
+            <th colSpan={2}>
+              <Lbl k={title} />
+            </th>
           </tr>
         </thead>
       )}
       <tbody>
         {rows.map(([k, v]) => (
           <tr key={k}>
-            <td className="k">{k}</td>
+            <td className="k">
+              <Lbl k={k} />
+            </td>
             <td>{v}</td>
           </tr>
         ))}
@@ -150,7 +235,9 @@ function LanguageTable({ c, title = 'Languages' }: { c: CvCandidate; title?: str
     <table className="cv-t cv-grid">
       <thead>
         <tr>
-          <th className="l">{title}</th>
+          <th className="l">
+            <Lbl k={title} />
+          </th>
           {LEVEL_NAMES.map((n) => (
             <th key={n}>{n}</th>
           ))}
@@ -257,7 +344,16 @@ function LangBars({ c }: { c: CvCandidate }) {
   );
 }
 function H({ children }: { children: ReactNode }) {
-  return <h3 className="cv-h">{children}</h3>;
+  return <h3 className="cv-h">{typeof children === 'string' ? <Lbl k={children} /> : children}</h3>;
+}
+function Remarks({ c }: { c: CvCandidate }) {
+  if (!c.remarks?.trim()) return null;
+  return (
+    <>
+      <H>Remarks</H>
+      <p className="cv-sum">{c.remarks.trim()}</p>
+    </>
+  );
 }
 function Footer({ t, o }: { t: CvTemplate; o: CvOptions }) {
   return (
@@ -295,11 +391,9 @@ function FormLayout({ t, c, o, all }: Props) {
           <span>Ref. no. {c.refNo}</span>
         </div>
       </header>
-      <div className="cvf-pos">
-        Position applied for: <b>{o.position}</b>
-      </div>
       <div className="cvf-body">
         <div className="cvf-main">
+          <KvTable title="Application" rows={jobRows(c, o)} />
           <KvTable title="Personal details" rows={facts(c)} />
           <KvTable title="Passport details" rows={passportRows(c)} />
           <LanguageTable c={c} />
@@ -317,8 +411,11 @@ function FormLayout({ t, c, o, all }: Props) {
           <Chips items={c.skills} />
         </>
       )}
-      <div className="cv-sec-t">Previous employment abroad</div>
+      <div className="cv-sec-t">
+        <Lbl k="Previous employment abroad" />
+      </div>
       <ExperienceTable c={c} />
+      <Remarks c={c} />
       <Footer t={t} o={o} />
     </>
   );
@@ -346,10 +443,12 @@ function ClassicLayout({ t, c, o, all }: Props) {
         <div>
           <H>Personal details</H>
           <KvTable rows={facts(c).slice(1)} />
-          <H>Passport</H>
+          <H>Passport details</H>
           <KvTable rows={passportRows(c)} />
         </div>
         <div>
+          <H>Application</H>
+          <KvTable rows={[jobRows(c, o)[0], ...jobRows(c, o).slice(3)]} />
           <H>Languages</H>
           <LanguageTable c={c} title="Language" />
           <H>Experience abroad</H>
@@ -374,15 +473,17 @@ function SidebarLayout({ t, c, o, all }: Props) {
         <div className="cvs-pos">{o.position}</div>
         <div className="cvs-ref">Ref. {c.refNo}</div>
         <div className="cvs-block">
-          <h4>Key facts</h4>
-          {facts(c)
-            .slice(1)
-            .map(([k, v]) => (
-              <div key={k} className="cvs-kv">
-                <span>{k}</span>
-                <b>{v}</b>
-              </div>
-            ))}
+          <h4>
+            <Lbl k="Key facts" />
+          </h4>
+          {[...jobRows(c, o).slice(3), ...facts(c).slice(1)].map(([k, v]) => (
+            <div key={k} className="cvs-kv">
+              <span>
+                <Lbl k={k} />
+              </span>
+              <b>{v}</b>
+            </div>
+          ))}
         </div>
         <div className="cvs-block">
           <h4>Languages</h4>
@@ -400,8 +501,11 @@ function SidebarLayout({ t, c, o, all }: Props) {
         {o.showSkillGrid ? <SkillGrid c={c} all={all} /> : <Chips items={c.skills} />}
         <H>Experience abroad</H>
         <ExperienceTable c={c} />
-        <H>Passport</H>
+        <H>Passport details</H>
         <KvTable rows={passportRows(c)} />
+        <div className="cvm">
+          <Lbl k="Application date" />: {jobRows(c, o)[0][1]}
+        </div>
         {o.showFullPhoto && c.media.full_photo && <Photo c={c} kind="full_photo" className="cv-full sm" />}
         <Footer t={t} o={o} />
       </main>
@@ -444,9 +548,11 @@ function ModernLayout({ t, c, o, all }: Props) {
           <KvTable rows={facts(c).slice(1)} />
         </section>
         <section className="cvm-card">
+          <H>Application</H>
+          <KvTable rows={[jobRows(c, o)[0], ...jobRows(c, o).slice(3)]} />
           <H>Languages</H>
           <LangBars c={c} />
-          <H>Passport</H>
+          <H>Passport details</H>
           <KvTable rows={passportRows(c)} />
         </section>
         <section className="cvm-card wide">
@@ -481,21 +587,21 @@ function PhotoLayout({ t, c, o, all }: Props) {
         {o.showFullPhoto && c.media.full_photo && <Photo c={c} kind="full_photo" className="cvp-full" />}
       </header>
       <div className="cvp-cards">
-        {facts(c)
-          .slice(1)
-          .map(([k, v]) => (
-            <div key={k}>
-              <span>{k}</span>
-              <b>{v}</b>
-            </div>
-          ))}
+        {[jobRows(c, o)[0], ...jobRows(c, o).slice(3), ...facts(c).slice(1)].map(([k, v]) => (
+          <div key={k}>
+            <span>
+              <Lbl k={k} />
+            </span>
+            <b>{v}</b>
+          </div>
+        ))}
       </div>
       <p className="cv-sum">{summary(c, o.position)}</p>
       <div className="cv-2col">
         <div>
           <H>Languages</H>
           <LanguageTable c={c} title="Language" />
-          <H>Passport</H>
+          <H>Passport details</H>
           <KvTable rows={passportRows(c)} />
         </div>
         <div>
@@ -532,7 +638,9 @@ function MinimalLayout({ t, c, o, all }: Props) {
           <KvTable rows={facts(c).slice(1)} />
         </div>
         <div>
-          <H>Passport</H>
+          <H>Application</H>
+          <KvTable rows={[jobRows(c, o)[0], ...jobRows(c, o).slice(3)]} />
+          <H>Passport details</H>
           <KvTable rows={passportRows(c)} />
           <H>Languages</H>
           <LanguageTable c={c} title="Language" />
@@ -566,10 +674,24 @@ export function CvPage({ t, c, allSkills = [] }: { t: CvTemplate; c: CvCandidate
   const layout = (RENDER[t.layout] ? t.layout : 'form') as CvLayout;
   const Render = RENDER[layout];
   const style = { '--c': t.primaryColor, '--cf': FONTS[o.font] ?? FONTS.inter } as CSSProperties;
+  const scan = o.passportCopy ? c.passport?.scanFileId : null;
   return (
-    <div className={`cv4 cv4-${layout}`} style={style}>
-      <Render t={t} c={c} o={o} all={allSkills} />
-    </div>
+    <ArabicCtx.Provider value={o.arabic}>
+      <div className={`cv4 cv4-${layout}${o.arabic ? ' cv4-ar' : ''}`} style={style}>
+        <Render t={t} c={c} o={o} all={allSkills} />
+      </div>
+      {scan && (
+        // Page 2: the passport copy, as the agency CVs attach it.
+        <div className="cv4 cv4-pp" style={style}>
+          <h3 className="cv-h">
+            <Lbl k="Passport copy" /> · {c.fullName} · {c.refNo}
+          </h3>
+          <div className="cv-pp">
+            <SecureImg id={scan} alt={`Passport of ${c.fullName}`} fallback={<span className="cvm">The passport copy could not be loaded.</span>} />
+          </div>
+        </div>
+      )}
+    </ArabicCtx.Provider>
   );
 }
 

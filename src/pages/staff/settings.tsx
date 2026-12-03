@@ -39,6 +39,9 @@ export function SettingsPage() {
                   <div className="fg">
                     <Field label="Name"><input value={s.company.name} onChange={(e) => set('company', { ...s.company, name: e.target.value })} /></Field>
                     <Field label="Address" span><textarea value={s.company.address} onChange={(e) => set('company', { ...s.company, address: e.target.value })} /></Field>
+                    <Field label="Phone / WhatsApp" hint="Shown on the Careall CV"><input value={s.company.phone ?? ''} placeholder="+251 …" onChange={(e) => set('company', { ...s.company, phone: e.target.value })} /></Field>
+                    <Field label="Email"><input type="email" value={s.company.email ?? ''} onChange={(e) => set('company', { ...s.company, email: e.target.value })} /></Field>
+                    <Field label="Website"><input value={s.company.website ?? ''} placeholder="www.…" onChange={(e) => set('company', { ...s.company, website: e.target.value })} /></Field>
                   </div>
                   <div style={{ marginTop: 12 }}>
                     <FileDrop kind="logo" accept="image/png,image/jpeg,image/svg+xml,image/webp" label="Company logo" hint="PNG or SVG. Served from the CDN." previewId={s.company.logo_file_id} onUploaded={(id) => set('company', { ...s.company, logo_file_id: id })} />

@@ -203,6 +203,8 @@ interface Detail {
   dateOfBirth: string;
   age: number;
   placeOfBirth: string | null;
+  motherName: string | null;
+  remarks: string | null;
   nationalityId: string | null;
   religion: string | null;
   maritalStatus: string | null;
@@ -236,6 +238,8 @@ function toDraft(c: Detail): CandidateDraft {
     gender: c.gender as 'female',
     dateOfBirth: c.dateOfBirth,
     placeOfBirth: c.placeOfBirth ?? '',
+    motherName: c.motherName ?? '',
+    remarks: c.remarks ?? '',
     religion: c.religion ?? '',
     maritalStatus: c.maritalStatus ?? '',
     childrenCount: c.childrenCount,
@@ -337,6 +341,8 @@ export function CandidateDetail() {
                   <b>{date(c.dateOfBirth)}</b>
                   <span>Place of birth</span>
                   <b>{c.placeOfBirth ?? '–'}</b>
+                  <span>Mother's name</span>
+                  <b>{c.motherName ?? '–'}</b>
                   <span>Marital status</span>
                   <b>
                     {label(c.maritalStatus)}, {c.childrenCount} children
@@ -353,6 +359,8 @@ export function CandidateDetail() {
                   <b>{c.emergencyContactName ? `${c.emergencyContactName} · ${c.emergencyContactPhone ?? ''}` : '–'}</b>
                   <span>Agent person</span>
                   <b>{c.agentPerson?.name ?? '–'}</b>
+                  <span>Remarks on the CV</span>
+                  <b style={{ fontWeight: 500 }}>{c.remarks ?? '–'}</b>
                 </div>
               </Card>
               <Card title="Passport" actions={<FileButton id={c.passport?.scanFileId}>Scan</FileButton>}>

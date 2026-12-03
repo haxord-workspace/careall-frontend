@@ -295,6 +295,14 @@ tr.grp td { background: #eef2ff; font-weight: 800; color: #3730a3; font-size: 12
 .cv-h { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--c); border-bottom: 2px solid var(--c); padding-bottom: 3px; margin: 6px 0 6px; }
 .cv-sec-t { background: var(--c); color: #fff; font-weight: 800; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; padding: 5px 8px; margin-bottom: -12px; }
 .cv-sum { margin: 0; color: #334155; }
+/* Bilingual labels: English left, Arabic right */
+.cv-bi { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; width: 100%; }
+.cv-ar { font-family: 'Segoe UI', Tahoma, 'Noto Naskh Arabic', sans-serif; font-weight: 600; opacity: .85; white-space: nowrap; }
+.cv-h .cv-bi, th .cv-bi { display: inline-flex; width: 100%; }
+/* Page 2: passport copy */
+.cv4 + .cv4 { margin-top: 16px; }
+.cv-pp { flex: 1; display: grid; place-items: start center; }
+.cv-pp img { max-width: 100%; max-height: 1000px; object-fit: contain; border: 1px solid #e2e8f0; }
 .cv-pos { color: var(--c); font-weight: 700; }
 .cv-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
 .cv-t { width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 8px; }
@@ -439,6 +447,7 @@ tr.grp td { background: #eef2ff; font-weight: 800; color: #3730a3; font-size: 12
   body { background: #fff; }
   .cv, .inv { border: 0; }
   .cv-staff { display: block; }
+  .cv4 + .cv4 { margin-top: 0; break-before: page; }
 }
 
 /* Searchable dropdown (components/ui.tsx Select) */

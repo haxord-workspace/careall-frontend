@@ -7,6 +7,9 @@ import { date } from '../../lib/format';
 interface Branding {
   name: string;
   address: string;
+  phone?: string;
+  email?: string;
+  website?: string;
   logoUrl: string | null;
 }
 
@@ -24,7 +27,8 @@ function careallTemplate(b: Branding | undefined, s: { layout: CvLayout; color: 
     // Without an uploaded company logo, the app icon stands in as the Careall mark.
     logoUrl: b?.logoUrl ?? '/icon-512.png',
     noLogo: !s.logo,
-    options: s.options,
+    // Letterhead contacts come from Settings → Company and tax.
+    options: { ...s.options, phone: b?.phone ?? '', email: b?.email ?? '', website: b?.website ?? '' },
   };
 }
 
@@ -32,10 +36,11 @@ const useBranding = () => useQ<Branding>(['branding'], '/public/branding');
 const useSkillNames = () => (useQ<Array<{ name: string }>>(['skills'], '/skills').data ?? []).map((s) => s.name);
 
 /** What the staff candidate endpoint returns, as far as the CV needs it. */
-interface StaffCandidate extends Omit<CvCandidate, 'skills' | 'nationality'> {
+interface StaffCandidate extends Omit<CvCandidate, 'skills' | 'nationality' | 'applicationDate'> {
   id: string;
   nationalityId: string | null;
   skills: Array<{ name: string }>;
+  createdAt: string;
 }
 
 export function CandidateCv() {
@@ -54,7 +59,13 @@ export function CandidateCv() {
     <Loading q={q}>
       {() => {
         const d = q.data!;
-        const c: CvCandidate = { ...d, skills: d.skills.map((s) => s.name), nationality: countries.data?.find((x) => x.id === d.nationalityId)?.name ?? 'Ethiopia', passportNote: 'Not on file yet' };
+        const c: CvCandidate = {
+          ...d,
+          skills: d.skills.map((s) => s.name),
+          nationality: countries.data?.find((x) => x.id === d.nationalityId)?.name ?? 'Ethiopia',
+          applicationDate: d.createdAt.slice(0, 10),
+          passportNote: 'Not on file yet',
+        };
         return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
             <div className="crumb noprint">
@@ -102,6 +113,21 @@ export function CandidateCv() {
                     <Field label="Position applied for">
                       <input value={options.position} onChange={(e) => setO({ position: e.target.value })} />
                     </Field>
+                    <div className="fg">
+                      <Field label="Monthly salary">
+                        <input value={options.salary} placeholder="e.g. 1200 AED" onChange={(e) => setO({ salary: e.target.value })} />
+                      </Field>
+                      <Field label="Contract period">
+                        <input value={options.contractPeriod} placeholder="e.g. 2 years" onChange={(e) => setO({ contractPeriod: e.target.value })} />
+                      </Field>
+                    </div>
+                    <label className="toolbar" style={{ gap: 8, cursor: 'pointer' }}>
+                      <input type="checkbox" checked={options.arabic} onChange={(e) => setO({ arabic: e.target.checked })} /> Arabic labels
+                    </label>
+                    <label className="toolbar" style={{ gap: 8, cursor: 'pointer' }}>
+                      <input type="checkbox" checked={options.passportCopy} onChange={(e) => setO({ passportCopy: e.target.checked })} /> Add the passport copy as page 2
+                    </label>
+                    {options.passportCopy && !d.passport?.scanFileId && <p className="mut" style={{ fontSize: 12.5 }}>No passport scan is uploaded for this candidate yet.</p>}
                     <label className="toolbar" style={{ gap: 8, cursor: 'pointer' }}>
                       <input type="checkbox" checked={options.showFullPhoto} onChange={(e) => setO({ showFullPhoto: e.target.checked })} /> Show the full-length photo
                     </label>
