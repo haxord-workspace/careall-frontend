@@ -173,15 +173,6 @@ function Sidebar({ items, open, onNav, portal, section }: { items: NavItem[]; op
           ),
         )}
       </nav>
-      <div className="swc">
-        <p>{portal ? 'Careall staff member? Use the staff sign-in.' : 'Testing the client view? Sign in as a client user.'}</p>
-        <button
-          className="swb"
-          onClick={() => logout(portal ? '/login' : '/login?portal=client')}
-        >
-          {portal ? 'Switch to staff sign-in' : 'Switch to client sign-in'}
-        </button>
-      </div>
     </aside>
   );
 }
