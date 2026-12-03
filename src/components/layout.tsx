@@ -107,7 +107,7 @@ const PORTAL_TABS = [
   { label: 'Invoices', icon: 'doc', to: '/portal/invoices' },
 ];
 
-function Sidebar({ items, open, onNav, portal, section }: { items: NavItem[]; open: boolean; onNav: () => void; portal: boolean; section?: string }) {
+function Sidebar({ items, open, onNav, portal, section, rail }: { items: NavItem[]; open: boolean; onNav: () => void; portal: boolean; section?: string; rail: boolean }) {
   const { can, user, logout } = useAuth();
   const loc = useLocation();
   const nav = useNavigate();
@@ -119,6 +119,9 @@ function Sidebar({ items, open, onNav, portal, section }: { items: NavItem[]; op
     for (const i of items) if (section ? i.children : i.children?.some((c) => loc.pathname.startsWith(c.to.split('?')[0]))) m[i.label] = true;
     setExp((x) => ({ ...x, ...m }));
   }, [loc.pathname, section]);
+  // Icon rail (desktop, collapsed): a section's sub-links open in a flyout beside it.
+  const [fly, setFly] = useState<{ label: string; top: number } | null>(null);
+  useEffect(() => setFly(null), [loc.pathname, rail]);
   const brand = useQ<{ name: string; logoUrl: string | null }>(['branding'], '/public/branding');
   return (
     <aside className={`side ${open ? 'open' : ''}`} aria-label="Main navigation">
@@ -132,27 +135,42 @@ function Sidebar({ items, open, onNav, portal, section }: { items: NavItem[]; op
       {/* Only the links scroll; the logo above and the switch card below stay in place. */}
       <nav className="side-nav">
         {section && (
-          <Link to="/staff" className="nv" onClick={onNav}>
+          <Link to="/staff" className="nv" onClick={onNav} title="Back to main menu">
             <span className="ch bg-p">
               <Icon n="left" size="sm" />
             </span>
-            Back to main menu
+            <span className="nvl">Back to main menu</span>
           </Link>
         )}
       {items
         .filter((i) => !i.perm || can(i.perm))
         .map((i) =>
           i.children ? (
-            <div key={i.label}>
-              <button className="nv" aria-expanded={Boolean(exp[i.label])} onClick={() => setExp((x) => ({ ...x, [i.label]: !x[i.label] }))}>
+            <div
+              key={i.label}
+              onMouseEnter={rail ? (e) => setFly({ label: i.label, top: e.currentTarget.getBoundingClientRect().top }) : undefined}
+              onMouseLeave={rail ? () => setFly(null) : undefined}
+            >
+              <button
+                type="button"
+                className={`nv ${rail && i.children.some((c) => loc.pathname.startsWith(c.to.split('?')[0])) ? 'on' : ''}`}
+                title={rail ? i.label : undefined}
+                aria-expanded={rail ? fly?.label === i.label : Boolean(exp[i.label])}
+                onClick={(e) =>
+                  rail
+                    ? setFly((f) => (f?.label === i.label ? null : { label: i.label, top: e.currentTarget.getBoundingClientRect().top }))
+                    : setExp((x) => ({ ...x, [i.label]: !x[i.label] }))
+                }
+              >
                 <span className={`ch ${i.tone}`}>
                   <Icon n={i.icon} size="sm" />
                 </span>
-                {i.label}
+                <span className="nvl">{i.label}</span>
                 <Icon n="chev" size="sm" className="cvx" />
               </button>
-              {exp[i.label] && (
-                <div className="sub">
+              {(rail ? fly?.label === i.label : exp[i.label]) && (
+                <div className={rail ? 'sub fly' : 'sub'} style={rail ? { top: fly!.top } : undefined}>
+                  {rail && <b className="fly-h">{i.label}</b>}
                   {i.children
                     .filter((c) => !c.perm || can(c.perm, c.action ?? 'view'))
                     .map((c) => (
@@ -164,11 +182,11 @@ function Sidebar({ items, open, onNav, portal, section }: { items: NavItem[]; op
               )}
             </div>
           ) : (
-            <NavLink key={i.to} to={i.to!} end className={({ isActive }) => `nv ${isActive ? 'on' : ''}`} onClick={onNav}>
+            <NavLink key={i.to} to={i.to!} end className={({ isActive }) => `nv ${isActive ? 'on' : ''}`} onClick={onNav} title={rail ? i.label : undefined}>
               <span className={`ch ${i.tone}`}>
                 <Icon n={i.icon} size="sm" />
               </span>
-              {i.label}
+              <span className="nvl">{i.label}</span>
             </NavLink>
           ),
         )}
@@ -367,7 +385,7 @@ export function Shell({ portal }: { portal: boolean }) {
   }, [loc.pathname]);
   return (
     <div className={`app${hidden ? ' side-off' : ''}`}>
-      <Sidebar items={items} open={open} onNav={() => setOpen(false)} portal={portal} section={inAccounting ? 'Accounting' : undefined} />
+      <Sidebar items={items} open={open} onNav={() => setOpen(false)} portal={portal} section={inAccounting ? 'Accounting' : undefined} rail={hidden} />
       <div className={`scrim ${open ? 'open' : ''}`} onClick={() => setOpen(false)} />
       <div className="main">
         <header className="top">
@@ -377,9 +395,9 @@ export function Shell({ portal }: { portal: boolean }) {
           <button
             type="button"
             className="iconb side-t"
-            aria-label={hidden ? 'Show sidebar' : 'Hide sidebar'}
+            aria-label={hidden ? 'Expand sidebar' : 'Collapse sidebar to icons'}
             aria-expanded={!hidden}
-            title={`${hidden ? 'Show' : 'Hide'} sidebar (Ctrl + B)`}
+            title={`${hidden ? 'Expand' : 'Collapse'} sidebar (Ctrl + B)`}
             onClick={toggleSide}
           >
             <Icon n="menu" />
