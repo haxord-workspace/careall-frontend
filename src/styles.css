@@ -377,6 +377,9 @@ tr.grp td { background: #eef2ff; font-weight: 800; color: #3730a3; font-size: 12
 .cv4-minimal .cv-t td { border: 0; border-bottom: 1px solid #eef2f7; padding-left: 0; } .cv4-minimal .cv-t td.k { background: transparent; }
 .cv4-minimal .cv-h { border-bottom-width: 1px; }
 .cvn-top { display: flex; gap: 18px; align-items: center; } .cvn-top .cv-photo { width: 120px; height: 150px; }
+.cvn-top .cv-sum { flex: 1; } .cvn-top .cv-full { margin-top: 0; }
+/* Modern layout: full-length photo beside the personal details table */
+.cv-withfull { display: flex; gap: 10px; align-items: flex-start; } .cv-withfull > :first-child { flex: 1; min-width: 0; } .cv-withfull .cv-full { margin-top: 0; width: 96px; height: 200px; }
 .cvn-foot { margin-top: auto; display: flex; flex-direction: column; gap: 2px; border-top: 1px solid #e2e8f0; padding-top: 8px; font-size: 10.5px; }
 /* template gallery */
 .tpl-gal { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }

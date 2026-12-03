@@ -545,7 +545,10 @@ function ModernLayout({ t, c, o, all }: Props) {
         </section>
         <section className="cvm-card">
           <H>Personal details</H>
-          <KvTable rows={facts(c).slice(1)} />
+          <div className="cv-withfull">
+            <KvTable rows={facts(c).slice(1)} />
+            {o.showFullPhoto && c.media.full_photo && <Photo c={c} kind="full_photo" className="cv-full sm" />}
+          </div>
         </section>
         <section className="cvm-card">
           <H>Application</H>
@@ -631,6 +634,7 @@ function MinimalLayout({ t, c, o, all }: Props) {
       <div className="cvn-top">
         <Photo c={c} />
         <p className="cv-sum">{summary(c, o.position)}</p>
+        {o.showFullPhoto && c.media.full_photo && <Photo c={c} kind="full_photo" className="cv-full sm" />}
       </div>
       <div className="cv-2col">
         <div>
