@@ -94,7 +94,9 @@ export function useEnter(dep: unknown = null) {
     const els = ref.current.querySelectorAll('[data-a]');
     if (!els.length) return;
     const ctx = gsap.context(() => {
-      gsap.from(els, { y: 14, opacity: 0, duration: 0.42, ease: 'power2.out', stagger: 0.045, clearProps: 'all' });
+      // Clear only what the animation set. 'all' would also wipe the element's own inline style
+      // (for example a header's display: flex), so layouts fell apart once the animation ended.
+      gsap.from(els, { y: 14, opacity: 0, duration: 0.42, ease: 'power2.out', stagger: 0.045, clearProps: 'transform,opacity,visibility' });
     }, ref);
     return () => ctx.revert();
   }, [dep]);
