@@ -1,4 +1,4 @@
-import { createContext, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { initials, label } from '../lib/format';
 import { SecureImg } from './files';
 
@@ -675,9 +675,37 @@ export function CvPage({ t, c, allSkills = [] }: { t: CvTemplate; c: CvCandidate
   const Render = RENDER[layout];
   const style = { '--c': t.primaryColor, '--cf': FONTS[o.font] ?? FONTS.inter } as CSSProperties;
   const scan = o.passportCopy ? c.passport?.scanFileId : null;
+  const page = useRef<HTMLDivElement>(null);
+  // Printing ("Download CV" or Ctrl+P): the PDF is named after the candidate,
+  // and page 1 is shrunk to fit one A4 sheet so nothing spills onto a blank page.
+  useEffect(() => {
+    let title = '';
+    const before = () => {
+      const el = page.current;
+      // Layout thumbnails (sample candidate) sit in .noprint: they must not rename the PDF.
+      if (!el || el.closest('.noprint, .thumb')) return;
+      title = document.title;
+      document.title = c.fullName.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'CV';
+      el.style.removeProperty('zoom');
+      const h = el.offsetHeight;
+      const A4 = 1118; // 297 mm at 96 dpi, less a few px for print rounding
+      if (h > A4) el.style.setProperty('zoom', String(A4 / h));
+    };
+    const after = () => {
+      if (title) document.title = title;
+      title = '';
+      page.current?.style.removeProperty('zoom');
+    };
+    window.addEventListener('beforeprint', before);
+    window.addEventListener('afterprint', after);
+    return () => {
+      window.removeEventListener('beforeprint', before);
+      window.removeEventListener('afterprint', after);
+    };
+  }, [c.fullName]);
   return (
     <ArabicCtx.Provider value={o.arabic}>
-      <div className={`cv4 cv4-${layout}${o.arabic ? ' cv4-ar' : ''}`} style={style}>
+      <div ref={page} className={`cv4 cv4-${layout}${o.arabic ? ' cv4-ar' : ''}`} style={style}>
         <Render t={t} c={c} o={o} all={allSkills} />
       </div>
       {scan && (

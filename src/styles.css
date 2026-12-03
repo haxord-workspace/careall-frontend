@@ -441,7 +441,9 @@ tr.grp td { background: #eef2ff; font-weight: 800; color: #3730a3; font-size: 12
   .cv-scale { transform: none !important; }
   .cv4 { box-shadow: none; border: 0; min-height: 297mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .inv { margin: 12mm; }
-  .side, .top, .tabbar, .toasts, .noprint, .scrim { display: none !important; }
+  .side, .top, .tabbar, .toasts, .noprint, .scrim, .updbar { display: none !important; }
+  /* Anything injected outside the app (e.g. the host's badge) stays off paper. */
+  body > :not(#root) { display: none !important; }
   .print-only { display: block; }
   .print-only.stmt-head { display: grid; margin: 10mm 10mm 0; }
   .kpis { margin: 0 10mm; }
