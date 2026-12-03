@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { CV_LAYOUTS, CvView, DEFAULT_OPTIONS, SAMPLE_CV, type CvOptions, type CvTemplate } from '../../components/cv';
+import { CvDownload, type CvDownloadChoice } from '../../components/cvDownload';
 import { fileUrl } from '../../lib/api';
 import { DocPanel } from '../../components/docpanel';
 import { FileButton, FileDrop, SecureImg, SecureVideo } from '../../components/files';
@@ -118,6 +119,7 @@ export function PortalCandidate() {
   const { can, user } = useAuth();
   const nav = useNavigate();
   const [confirm, setConfirm] = useState(false);
+  const [dl, setDl] = useState<CvDownloadChoice | null>(null);
   const sel = useM(() => post<{ placementId: string }>(`/portal/candidates/${id}/select`, {}), { ok: 'Selected. Upload the visa and agreement next.', invalidate: [['portal-candidates'], ['portal-overview']], onDone: (r) => nav(`/portal/selections/${r.placementId}`) });
   const ref = useEnter(q.data?.id);
   return (
@@ -125,6 +127,10 @@ export function PortalCandidate() {
       {() => {
         const c = q.data;
         const t: CvTemplate = tpl.data?.isOwn ? (tpl.data as CvTemplate) : { layout: 'form', primaryColor: tpl.data?.primaryColor ?? '#1E3A8A', displayName: user?.organisation?.name ?? 'Careall', contactLine: null, footerText: null, logoUrl: null };
+        // What goes into the download: the template's choice until changed in the dialog.
+        const base = { ...DEFAULT_OPTIONS, ...(t.options ?? {}) };
+        const choice = dl ?? { passportCopy: base.passportCopy, showFullPhoto: base.showFullPhoto };
+        const tt: CvTemplate = { ...t, options: { ...base, ...choice } };
         return (
           <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
             <div className="crumb noprint" data-a><Link to="/portal/candidates">Browse candidates</Link> / {c.refNo}</div>
@@ -134,10 +140,10 @@ export function PortalCandidate() {
               ) : (
                 can('portal', 'create') && <Btn kind="p" icon="check" onClick={() => setConfirm(true)}>Select this candidate</Btn>
               )}
-              <Btn icon="print" onClick={() => window.print()}>Download CV</Btn>
+              <CvDownload c={c} value={choice} onChange={setDl} />
               <Link className="btn s" to="/portal/cv-template">Edit my CV template</Link>
             </div>
-            <CvView t={t} c={c} allSkills={(skills.data ?? []).map((s) => s.name)} />
+            <CvView t={tt} c={c} allSkills={(skills.data ?? []).map((s) => s.name)} />
             {c.media.intro_video && (
               <Card title="Introduction video" className="noprint">
                 <div style={{ maxWidth: 560 }}><SecureVideo id={c.media.intro_video} /></div>

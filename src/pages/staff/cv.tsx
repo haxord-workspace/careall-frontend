@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { CV_LAYOUTS, CvView, DEFAULT_OPTIONS, SAMPLE_CV, type CvCandidate, type CvLayout, type CvOptions, type CvTemplate } from '../../components/cv';
+import { CvDownload } from '../../components/cvDownload';
 import { Btn, Card, Empty, Field, Loading, Modal, PageHead, useQ } from '../../components/ui';
 import { date } from '../../lib/format';
 
@@ -74,7 +75,7 @@ export function CandidateCv() {
             <div className="noprint">
               <PageHead title={`CV · ${d.fullName}`} sub="A plain Careall CV. No client letterhead or logo is used.">
                 <Link className="btn s" to="/staff/cv-templates">CV templates</Link>
-                <Btn kind="p" icon="print" onClick={() => window.print()}>Print or save as PDF</Btn>
+                <CvDownload kind="p" c={c} value={{ passportCopy: options.passportCopy, showFullPhoto: options.showFullPhoto }} onChange={setO} />
               </PageHead>
             </div>
             <div className="g21 cv-staff">
