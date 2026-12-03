@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { CV_LAYOUTS, CvView, DEFAULT_OPTIONS, SAMPLE_CV, type CvOptions, type CvTemplate } from '../../components/cv';
+import { CV_COLOURS, CV_LAYOUTS, CvView, DEFAULT_OPTIONS, SAMPLE_CV, type CvOptions, type CvTemplate } from '../../components/cv';
 import { CvDownload, type CvDownloadChoice } from '../../components/cvDownload';
 import { fileUrl } from '../../lib/api';
 import { DocPanel } from '../../components/docpanel';
@@ -492,8 +492,8 @@ export function PortalTemplate() {
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                     <Field label="Colour">
                       <div className="toolbar">
-                        {['#1E3A8A', '#4338CA', '#0891B2', '#047857', '#B45309', '#9F1239', '#7C3AED', '#0F172A'].map((c) => (
-                          <button key={c} type="button" aria-label={`Colour ${c}`} onClick={() => set({ primaryColor: c })} style={{ width: 32, height: 32, borderRadius: 10, background: c, border: t.primaryColor === c ? '3px solid #0F172A' : '2px solid #fff', boxShadow: '0 0 0 1px #E4E9F5', cursor: 'pointer' }} />
+                        {CV_COLOURS.map(({ hex: c, name }) => (
+                          <button key={c} type="button" aria-label={name} title={name} aria-pressed={t.primaryColor === c} onClick={() => set({ primaryColor: c })} style={{ width: 32, height: 32, borderRadius: 10, background: c, border: t.primaryColor === c ? '3px solid #0F172A' : '2px solid #fff', boxShadow: '0 0 0 1px #E4E9F5', cursor: 'pointer' }} />
                         ))}
                         <input type="color" value={t.primaryColor} onChange={(e) => set({ primaryColor: e.target.value.toUpperCase() })} aria-label="Custom colour" />
                       </div>

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { CV_LAYOUTS, CvView, DEFAULT_OPTIONS, SAMPLE_CV, type CvCandidate, type CvLayout, type CvOptions, type CvTemplate } from '../../components/cv';
+import { CV_COLOURS, CV_LAYOUTS, CvView, DEFAULT_OPTIONS, SAMPLE_CV, type CvCandidate, type CvLayout, type CvOptions, type CvTemplate } from '../../components/cv';
 import { CvDownload } from '../../components/cvDownload';
 import { Btn, Card, Empty, Field, Loading, Modal, PageHead, useQ } from '../../components/ui';
 import { date } from '../../lib/format';
@@ -15,7 +15,7 @@ interface Branding {
 }
 
 /** Careall's own colours for the plain CV. */
-const COLOURS = ['#1E3A8A', '#2563EB', '#4338CA', '#0F766E', '#BE123C', '#334155'];
+const COLOURS = CV_COLOURS.map((x) => x.hex as string);
 
 /** A CV in Careall's name only: never a client's letterhead or logo. */
 function careallTemplate(b: Branding | undefined, s: { layout: CvLayout; color: string; logo: boolean; options: CvOptions }): CvTemplate {
@@ -106,9 +106,10 @@ export function CandidateCv() {
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                     <Field label="Colour">
                       <div className="toolbar">
-                        {COLOURS.map((x) => (
-                          <button key={x} type="button" aria-label={`Colour ${x}`} aria-pressed={color === x} onClick={() => setColor(x)} style={{ width: 32, height: 32, borderRadius: 999, background: x, border: color === x ? '3px solid #fff' : 0, boxShadow: color === x ? `0 0 0 2px ${x}` : 'none', cursor: 'pointer' }} />
+                        {CV_COLOURS.map(({ hex: x, name }) => (
+                          <button key={x} type="button" aria-label={name} title={name} aria-pressed={color === x} onClick={() => setColor(x)} style={{ width: 32, height: 32, borderRadius: 999, background: x, border: color === x ? '3px solid #fff' : 0, boxShadow: color === x ? `0 0 0 2px ${x}` : 'none', cursor: 'pointer' }} />
                         ))}
+                        <input type="color" value={color} onChange={(e) => setColor(e.target.value.toUpperCase())} aria-label="Custom colour" title="Custom colour" />
                       </div>
                     </Field>
                     <Field label="Position applied for">

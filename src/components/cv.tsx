@@ -17,6 +17,32 @@ export const CV_LAYOUTS = [
 ] as const;
 export type CvLayout = (typeof CV_LAYOUTS)[number]['id'];
 
+/** Template colours. All are dark enough for white text on headers and table heads. */
+export const CV_COLOURS = [
+  { hex: '#1E3A8A', name: 'Navy' },
+  { hex: '#1D4ED8', name: 'Royal blue' },
+  { hex: '#0369A1', name: 'Ocean' },
+  { hex: '#0E7490', name: 'Cyan' },
+  { hex: '#0F766E', name: 'Teal' },
+  { hex: '#047857', name: 'Emerald' },
+  { hex: '#166534', name: 'Forest' },
+  { hex: '#4D7C0F', name: 'Olive' },
+  { hex: '#A16207', name: 'Gold' },
+  { hex: '#B45309', name: 'Amber' },
+  { hex: '#C2410C', name: 'Burnt orange' },
+  { hex: '#9A3412', name: 'Copper' },
+  { hex: '#B91C1C', name: 'Red' },
+  { hex: '#7F1D1D', name: 'Maroon' },
+  { hex: '#BE123C', name: 'Rose' },
+  { hex: '#9D174D', name: 'Berry' },
+  { hex: '#86198F', name: 'Plum' },
+  { hex: '#7E22CE', name: 'Purple' },
+  { hex: '#4338CA', name: 'Indigo' },
+  { hex: '#334155', name: 'Slate' },
+  { hex: '#57534E', name: 'Stone' },
+  { hex: '#0F172A', name: 'Charcoal' },
+] as const;
+
 export interface CvOptions {
   position: string;
   phone: string;
