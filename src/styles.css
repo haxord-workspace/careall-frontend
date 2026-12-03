@@ -290,7 +290,9 @@ tr.grp td { background: #eef2ff; font-weight: 800; color: #3730a3; font-size: 12
 .cv-photo { width: 150px; height: 190px; border-radius: 6px; font-size: 34px; }
 .cv-full { width: 150px; height: 300px; border-radius: 6px; font-size: 12px; margin-top: 10px; }
 .cv-full.sm { width: 120px; height: 220px; }
-.cv-photo img, .cv-full img, .cvp-full img { width: 100%; height: 100%; object-fit: cover; }
+.cv-photo img { width: 100%; height: 100%; object-fit: cover; }
+/* Full-length photos must show head to feet: never crop them. */
+.cv-full img, .cvp-full img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
 .cv-contacts { color: #64748b; font-size: 10.5px; }
 .cv-h { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--c); border-bottom: 2px solid var(--c); padding-bottom: 3px; margin: 6px 0 6px; }
 .cv-sec-t { background: var(--c); color: #fff; font-weight: 800; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; padding: 5px 8px; margin-bottom: -12px; }
