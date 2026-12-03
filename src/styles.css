@@ -406,6 +406,12 @@ tr.grp td { background: #eef2ff; font-weight: 800; color: #3730a3; font-size: 12
 /* mobile: native-style bottom tab bar */
 .tabbar { display: none; }
 .menu-b { display: none; }
+/* Desktop: hide or show the sidebar (Shell, Ctrl + B). Phones keep the drawer. */
+@media (min-width: 981px) {
+  .side { transition: margin-left .25s ease, visibility 0s; }
+  .app.side-off .side { margin-left: -264px; visibility: hidden; transition: margin-left .25s ease, visibility 0s .25s; }
+}
+@media (max-width: 980px) { .side-t { display: none; } }
 .scrim { display: none; }
 @media (max-width: 980px) {
   :root { --tabbar: 68px; }

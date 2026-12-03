@@ -348,6 +348,23 @@ function titleFor(items: NavItem[], path: string): string {
 
 export function Shell({ portal }: { portal: boolean }) {
   const [open, setOpen] = useState(false);
+  // Desktop: the sidebar can be hidden for more room. Only this UI flag is kept.
+  const [hidden, setHidden] = useState(() => localStorage.getItem('careall.sidebar') === 'hidden');
+  const toggleSide = () =>
+    setHidden((h) => {
+      localStorage.setItem('careall.sidebar', h ? 'shown' : 'hidden');
+      return !h;
+    });
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        toggleSide();
+      }
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, []);
   const { can } = useAuth();
   const loc = useLocation();
   const inAccounting = !portal && loc.pathname.startsWith('/staff/accounting');
@@ -358,12 +375,22 @@ export function Shell({ portal }: { portal: boolean }) {
     window.scrollTo({ top: 0 });
   }, [loc.pathname]);
   return (
-    <div className="app">
+    <div className={`app${hidden ? ' side-off' : ''}`}>
       <Sidebar items={items} open={open} onNav={() => setOpen(false)} portal={portal} section={inAccounting ? 'Accounting' : undefined} />
       <div className={`scrim ${open ? 'open' : ''}`} onClick={() => setOpen(false)} />
       <div className="main">
         <header className="top">
           <button className="iconb menu-b" aria-label="Open menu" onClick={() => setOpen(true)}>
+            <Icon n="menu" />
+          </button>
+          <button
+            type="button"
+            className="iconb side-t"
+            aria-label={hidden ? 'Show sidebar' : 'Hide sidebar'}
+            aria-expanded={!hidden}
+            title={`${hidden ? 'Show' : 'Hide'} sidebar (Ctrl + B)`}
+            onClick={toggleSide}
+          >
             <Icon n="menu" />
           </button>
           <BackButton home={portal ? '/portal' : '/staff'} />
