@@ -53,6 +53,8 @@ export interface CvCandidate {
   experience: Array<{ country: string; position: string; years: number }>;
   media: Record<string, string>;
   passport?: { number: string | null; issueDate?: string; expiryDate: string; placeOfIssue?: string } | null;
+  /** Shown instead of the passport rows when there is no passport to show. */
+  passportNote?: string;
   dateOfBirth?: string;
   placeOfBirth?: string | null;
 }
@@ -92,7 +94,7 @@ function facts(c: CvCandidate): Array<[string, ReactNode]> {
 }
 
 function passportRows(c: CvCandidate): Array<[string, ReactNode]> {
-  if (!c.passport?.number) return [['Passport', <i key="p" className="cvm">Shown after selection</i>]];
+  if (!c.passport?.number) return [['Passport', <i key="p" className="cvm">{c.passportNote ?? 'Shown after selection'}</i>]];
   return [
     ['Passport no.', c.passport.number],
     ['Date of issue', dmy(c.passport.issueDate)],
@@ -618,4 +620,8 @@ export const SAMPLE_CV: CvCandidate = {
   ],
   experience: [{ country: 'United Arab Emirates', position: 'Housemaid', years: 2 }],
   media: {},
+  // Dummy values so template previews show the passport block filled in.
+  passport: { number: 'EP0000000', issueDate: '2024-01-15', expiryDate: '2029-01-14', placeOfIssue: 'Addis Ababa' },
+  dateOfBirth: '1999-03-01',
+  placeOfBirth: 'Addis Ababa',
 };

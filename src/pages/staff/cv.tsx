@@ -54,7 +54,7 @@ export function CandidateCv() {
     <Loading q={q}>
       {() => {
         const d = q.data!;
-        const c: CvCandidate = { ...d, skills: d.skills.map((s) => s.name), nationality: countries.data?.find((x) => x.id === d.nationalityId)?.name ?? 'Ethiopia' };
+        const c: CvCandidate = { ...d, skills: d.skills.map((s) => s.name), nationality: countries.data?.find((x) => x.id === d.nationalityId)?.name ?? 'Ethiopia', passportNote: 'Not on file yet' };
         return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
             <div className="crumb noprint">
