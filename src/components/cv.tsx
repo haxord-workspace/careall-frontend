@@ -10,6 +10,10 @@ export const CV_LAYOUTS = [
   { id: 'modern', name: 'Modern', hint: 'Bold colour header and section cards' },
   { id: 'photo', name: 'Photo profile', hint: 'Large photo banner, fact cards' },
   { id: 'minimal', name: 'Minimal', hint: 'Plain, typographic, prints lightly' },
+  { id: 'elegant', name: 'Elegant', hint: 'Serif name, centred letterhead, round portrait' },
+  { id: 'timeline', name: 'Timeline', hint: 'Fact column and an experience timeline' },
+  { id: 'banner', name: 'Bold banner', hint: 'Diagonal colour band, big name, stat tiles' },
+  { id: 'cards', name: 'Soft cards', hint: 'Tinted page with rounded white cards' },
 ] as const;
 export type CvLayout = (typeof CV_LAYOUTS)[number]['id'];
 
@@ -663,6 +667,248 @@ function MinimalLayout({ t, c, o, all }: Props) {
   );
 }
 
+const Skills = ({ c, o, all }: { c: CvCandidate; o: CvOptions; all: string[] }) => (o.showSkillGrid ? <SkillGrid c={c} all={all} /> : <Chips items={c.skills} />);
+const FullPhoto = ({ c, o, className = 'cv-full sm' }: { c: CvCandidate; o: CvOptions; className?: string }) =>
+  o.showFullPhoto && c.media.full_photo ? <Photo c={c} kind="full_photo" className={className} /> : null;
+const appRows = (c: CvCandidate, o: CvOptions) => [jobRows(c, o)[0], ...jobRows(c, o).slice(3)];
+
+/** Elegant: serif name, centred letterhead, round portrait, fine rules. */
+function ElegantLayout({ t, c, o, all }: Props) {
+  return (
+    <>
+      <header className="cve-head">
+        <Logo t={t} size={46} />
+        <div className="cve-org">{t.displayName}</div>
+        <Contacts t={t} o={o} />
+      </header>
+      <div className="cve-hero">
+        <Photo c={c} />
+        <div className="cve-who">
+          <span className="cve-kicker">{o.position}</span>
+          <h2>{c.fullName}</h2>
+          <div className="cve-meta">
+            Ref. {c.refNo} · {c.age} years · {c.nationality ?? 'Ethiopia'}
+          </div>
+          <p className="cv-sum">{summary(c, o.position)}</p>
+        </div>
+        <FullPhoto c={c} o={o} />
+      </div>
+      <div className="cv-2col">
+        <div>
+          <H>Personal details</H>
+          <KvTable rows={facts(c).slice(1)} />
+        </div>
+        <div>
+          <H>Application</H>
+          <KvTable rows={appRows(c, o)} />
+          <H>Passport details</H>
+          <KvTable rows={passportRows(c)} />
+          <H>Languages</H>
+          <LangBars c={c} />
+        </div>
+      </div>
+      <H>Experience abroad</H>
+      <ExperienceTable c={c} />
+      <H>Skills</H>
+      <Skills c={c} o={o} all={all} />
+      <Footer t={t} o={o} />
+    </>
+  );
+}
+
+/** Timeline: tinted fact column on the left, experience as a timeline on the right. */
+function TimelineLayout({ t, c, o, all }: Props) {
+  return (
+    <>
+      <header className="cvt-head">
+        <div className="cvt-who">
+          <div className="cvt-org">
+            <Logo t={t} size={34} />
+            <span>{t.displayName}</span>
+          </div>
+          <h2>{c.fullName}</h2>
+          <div className="cv-pos">
+            {o.position} · Ref. {c.refNo}
+          </div>
+          <Contacts t={t} o={o} />
+        </div>
+        <Photo c={c} />
+      </header>
+      <div className="cvt-body">
+        <div className="cvt-side">
+          <h4>
+            <Lbl k="Personal details" />
+          </h4>
+          {facts(c)
+            .slice(1)
+            .map(([k, v]) => (
+              <div key={k} className="cvt-kv">
+                <span>
+                  <Lbl k={k} />
+                </span>
+                <b>{v}</b>
+              </div>
+            ))}
+          <h4>
+            <Lbl k="Languages" />
+          </h4>
+          <LangBars c={c} />
+          <FullPhoto c={c} o={o} />
+        </div>
+        <div className="cvt-main">
+          <H>Profile</H>
+          <p className="cv-sum">{summary(c, o.position)}</p>
+          <H>Experience abroad</H>
+          <ol className="cvt-line">
+            {c.experience.length ? (
+              c.experience.map((x, i) => (
+                <li key={i}>
+                  <b>{x.position}</b>
+                  <span>
+                    {x.country} · {x.years} {Number(x.years) === 1 ? 'year' : 'years'}
+                  </span>
+                </li>
+              ))
+            ) : (
+              <li>
+                <b>First time abroad</b>
+                <span>No previous employment abroad</span>
+              </li>
+            )}
+          </ol>
+          <H>Application</H>
+          <KvTable rows={appRows(c, o)} />
+          <H>Passport details</H>
+          <KvTable rows={passportRows(c)} />
+          <H>Skills</H>
+          <Skills c={c} o={o} all={all} />
+        </div>
+      </div>
+      <Footer t={t} o={o} />
+    </>
+  );
+}
+
+/** Bold banner: diagonal colour band, big name, round photo on the edge, stat tiles. */
+function BannerLayout({ t, c, o, all }: Props) {
+  const stats: Array<[string, ReactNode]> = [
+    ['Age', c.age],
+    ['Height', c.heightCm ? `${c.heightCm} cm` : '–'],
+    ['Weight', c.weightKg ? `${c.weightKg} kg` : '–'],
+    ['Children', c.childrenCount],
+  ];
+  return (
+    <>
+      <header className="cvb-band">
+        <div className="cvb-org">
+          <Logo t={t} size={40} />
+          <div>
+            <b>{t.displayName}</b>
+            <Contacts t={t} o={o} />
+          </div>
+        </div>
+        <div className="cvb-name">
+          <span>{o.position}</span>
+          <h2>{c.fullName}</h2>
+          <em>Ref. {c.refNo}</em>
+        </div>
+        <Photo c={c} />
+      </header>
+      <div className="cvb-stats">
+        {stats.map(([k, v]) => (
+          <div key={k}>
+            <b>{v}</b>
+            <span>
+              <Lbl k={k} />
+            </span>
+          </div>
+        ))}
+      </div>
+      <div className="cvb-body">
+        <p className="cv-sum">{summary(c, o.position)}</p>
+        <div className="cv-2col">
+          <div>
+            <H>Personal details</H>
+            <KvTable rows={facts(c).slice(1)} />
+          </div>
+          <div>
+            <H>Application</H>
+            <KvTable rows={appRows(c, o)} />
+            <H>Passport details</H>
+            <KvTable rows={passportRows(c)} />
+            <div className="cv-withfull">
+              <div>
+                <H>Languages</H>
+                <LangBars c={c} />
+              </div>
+              <FullPhoto c={c} o={o} />
+            </div>
+          </div>
+        </div>
+        <H>Experience abroad</H>
+        <ExperienceTable c={c} />
+        <H>Skills</H>
+        <Skills c={c} o={o} all={all} />
+      </div>
+      <Footer t={t} o={o} />
+    </>
+  );
+}
+
+/** Soft cards: tinted page, rounded white cards, pill tags. */
+function CardsLayout({ t, c, o, all }: Props) {
+  const tags = [`${c.age} yrs`, c.nationality ?? 'Ethiopia', c.religion ? label(c.religion) : '', c.maritalStatus ? label(c.maritalStatus) : ''].filter(Boolean);
+  return (
+    <>
+      <header className="cvk-head">
+        <Logo t={t} size={44} />
+        <div>
+          <b>{t.displayName}</b>
+          <Contacts t={t} o={o} />
+        </div>
+        <span className="cvk-ref">Ref. {c.refNo}</span>
+      </header>
+      <section className="cvk-card cvk-hero">
+        <Photo c={c} />
+        <div className="cvk-who">
+          <h2>{c.fullName}</h2>
+          <div className="cv-pos">{o.position}</div>
+          <div className="cvk-pills">
+            {tags.map((x) => (
+              <span key={x}>{x}</span>
+            ))}
+          </div>
+          <p className="cv-sum">{summary(c, o.position)}</p>
+        </div>
+        <FullPhoto c={c} o={o} />
+      </section>
+      <div className="cvk-grid">
+        <section className="cvk-card">
+          <H>Personal details</H>
+          <KvTable rows={facts(c).slice(1)} />
+        </section>
+        <section className="cvk-card">
+          <H>Application</H>
+          <KvTable rows={appRows(c, o)} />
+          <H>Passport details</H>
+          <KvTable rows={passportRows(c)} />
+          <H>Languages</H>
+          <LangBars c={c} />
+        </section>
+        <section className="cvk-card wide">
+          <H>Experience abroad</H>
+          <ExperienceTable c={c} />
+        </section>
+        <section className="cvk-card wide">
+          <H>Skills</H>
+          <Skills c={c} o={o} all={all} />
+        </section>
+      </div>
+      <Footer t={t} o={o} />
+    </>
+  );
+}
+
 const RENDER: Record<CvLayout, (p: Props) => ReactNode> = {
   form: FormLayout,
   classic: ClassicLayout,
@@ -670,6 +916,10 @@ const RENDER: Record<CvLayout, (p: Props) => ReactNode> = {
   modern: ModernLayout,
   photo: PhotoLayout,
   minimal: MinimalLayout,
+  elegant: ElegantLayout,
+  timeline: TimelineLayout,
+  banner: BannerLayout,
+  cards: CardsLayout,
 };
 
 /** The A4 page itself (794 × 1123 px at 96 dpi). Prints as one A4 sheet. */
