@@ -13,6 +13,7 @@ import { InvoiceDetail, Invoices } from './pages/staff/invoices';
 import { Bills, CashBank, DayBook, LedgerStatement, Ledgers, Reconciliation, Unders, VoucherDetail, VoucherNew, Vouchers } from './pages/staff/accounting';
 import { BalanceSheet, CandidateWise, ClientWise, ProfitLoss, TrialBalance } from './pages/staff/reports';
 import { EditLocks, Lists, Periods, SettingsPage, UsersRoles } from './pages/staff/settings';
+import { CandidateCv, CvTemplates } from './pages/staff/cv';
 import { PortalCandidate, PortalCandidates, PortalHome, PortalInvoice, PortalInvoices, PortalPrivate, PortalSelection, PortalSelections, PortalTeam, PortalTemplate } from './pages/portal/portal';
 
 function Guard({ type, children }: { type: 'staff' | 'client'; children: ReactNode }) {
@@ -56,6 +57,8 @@ export function App() {
         <Route path="candidates" element={<CandidatesList />} />
         <Route path="candidates/new" element={<CandidateNew />} />
         <Route path="candidates/:id" element={<CandidateDetail />} />
+        <Route path="candidates/:id/cv" element={<CandidateCv />} />
+        <Route path="cv-templates" element={<CvTemplates />} />
         <Route path="private-requests" element={<PrivateRequests />} />
         <Route path="agents" element={<Agents />} />
         <Route path="agents/:id" element={<AgentDetail />} />

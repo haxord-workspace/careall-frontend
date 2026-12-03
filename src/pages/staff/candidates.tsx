@@ -297,6 +297,9 @@ export function CandidateDetail() {
                 </div>
               </div>
               <div className="acts">
+                <Link className="btn s" to={`/staff/candidates/${c.id}/cv`}>
+                  <Icon n="doc" size="sm" /> CV
+                </Link>
                 {can('candidates', 'edit') && c.profileStatus !== 'rejected' && (
                   <Btn icon="edit" onClick={() => setModal('edit')}>
                     Edit

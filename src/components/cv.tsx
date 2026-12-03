@@ -31,6 +31,8 @@ export interface CvTemplate {
   contactLine: string | null;
   footerText: string | null;
   logoUrl: string | null;
+  /** Leave the logo off completely (no initials either). */
+  noLogo?: boolean;
   options?: Partial<CvOptions> | null;
 }
 
@@ -102,6 +104,7 @@ function passportRows(c: CvCandidate): Array<[string, ReactNode]> {
 // ---------- building blocks ----------
 
 function Logo({ t, size = 56 }: { t: CvTemplate; size?: number }) {
+  if (t.noLogo) return null;
   return (
     <span className="cv-logo" style={{ width: size, height: size }}>
       {t.logoUrl ? <img src={t.logoUrl} alt="" /> : initials(t.displayName)}
