@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Avatar, FileButton, FileDrop, SecureImg, SecureVideo } from '../../components/files';
 import { Icon } from '../../components/icons';
-import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ, useToast } from '../../components/ui';
+import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ, useToast, Paged, Pager } from '../../components/ui';
 import { post } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { ago, date, dateTime, label } from '../../lib/format';
+import { PrivateRequestDetail, REQUEST_DOCS, type PrivateRequest } from '../../components/privateRequest';
 import { EMPTY, PersonalFields, PublishBox, SkillsFields, saveCandidate, type CandidateDraft, type Country } from './candidateNew';
 
 interface Row {
@@ -25,6 +26,7 @@ interface Row {
   lmisStatus: string | null;
   group: string;
   createdAt: string;
+  docs: string[];
 }
 
 const GROUPS = ['Draft', 'Published', 'In process', 'Departed', 'Rejected'];
@@ -33,13 +35,17 @@ export function CandidatesList() {
   const [tab, setTab] = useState<'all' | 'regular' | 'private' | 'draft'>('all');
   const [q, setQ] = useState('');
   const [group, setGroup] = useState('');
+  const [doc, setDoc] = useState('');
+  const [docState, setDocState] = useState<'has' | 'missing'>('has');
   const [offset, setOffset] = useState(0);
+  const [size, setSize] = useState(50);
   const [sel, setSel] = useState<string[]>([]);
+  const refData = useQ<{ documentTypes: Array<{ code: string; name: string }> }>(['reference'], '/reference');
   const [bulk, setBulk] = useState(false);
   const dq = useDebounced(q);
   const { can } = useAuth();
   const nav = useNavigate();
-  const list = useQ<{ total: number; counts: Record<string, number>; items: Row[] }>(['candidates'], '/candidates', { tab, q: dq, group, offset, limit: 50 });
+  const list = useQ<{ total: number; counts: Record<string, number>; items: Row[] }>(['candidates'], '/candidates', { tab, q: dq, group, ...(doc ? { doc, docState } : {}), offset, limit: size });
   const ref = useEnter(list.data);
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -75,6 +81,23 @@ export function CandidatesList() {
             {g}
           </button>
         ))}
+        <span className="mut" style={{ fontSize: 12, marginLeft: 6 }}>Documents</span>
+        <Select
+          aria-label="Filter by document"
+          value={doc}
+          onChange={(x) => (setDoc(x), setOffset(0))}
+          placeholder="Any document"
+          style={{ minWidth: 200 }}
+          options={(refData.data?.documentTypes ?? []).map((d) => ({ value: d.code, label: d.name }))}
+        />
+        {doc && (
+          <Select
+            aria-label="Has or missing the document"
+            value={docState}
+            onChange={(x) => (setDocState(x as 'has' | 'missing'), setOffset(0))}
+            options={[{ value: 'has', label: 'Uploaded' }, { value: 'missing', label: 'Not uploaded' }]}
+          />
+        )}
         {sel.length > 0 && can('candidates', 'approve') && (
           <Btn kind="g" small icon="globe" onClick={() => setBulk(true)}>
             Publish {sel.length} selected
@@ -137,19 +160,7 @@ export function CandidatesList() {
           }
         </Loading>
       </Card>
-      {list.data && list.data.total > 50 && (
-        <div className="toolbar" style={{ justifyContent: 'center' }}>
-          <Btn small disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 50))}>
-            Previous
-          </Btn>
-          <span className="mut">
-            {offset + 1}–{Math.min(offset + 50, list.data.total)} of {list.data.total}
-          </span>
-          <Btn small disabled={offset + 50 >= list.data.total} onClick={() => setOffset(offset + 50)}>
-            Next
-          </Btn>
-        </div>
-      )}
+      {list.data && <Pager page={Math.floor(offset / size)} size={size} total={list.data.total} onPage={(p) => setOffset(p * size)} onSize={(n) => (setSize(n), setOffset(0))} />}
       {bulk && <BulkPublish ids={sel} onClose={() => setBulk(false)} onDone={() => (setSel([]), setBulk(false), list.refetch())} />}
     </div>
   );
@@ -203,6 +214,8 @@ interface Detail {
   dateOfBirth: string;
   age: number;
   placeOfBirth: string | null;
+  motherName: string | null;
+  remarks: string | null;
   nationalityId: string | null;
   religion: string | null;
   maritalStatus: string | null;
@@ -236,6 +249,8 @@ function toDraft(c: Detail): CandidateDraft {
     gender: c.gender as 'female',
     dateOfBirth: c.dateOfBirth,
     placeOfBirth: c.placeOfBirth ?? '',
+    motherName: c.motherName ?? '',
+    remarks: c.remarks ?? '',
     religion: c.religion ?? '',
     maritalStatus: c.maritalStatus ?? '',
     childrenCount: c.childrenCount,
@@ -297,6 +312,9 @@ export function CandidateDetail() {
                 </div>
               </div>
               <div className="acts">
+                <Link className="btn s" to={`/staff/candidates/${c.id}/cv`}>
+                  <Icon n="doc" size="sm" /> CV
+                </Link>
                 {can('candidates', 'edit') && c.profileStatus !== 'rejected' && (
                   <Btn icon="edit" onClick={() => setModal('edit')}>
                     Edit
@@ -334,6 +352,8 @@ export function CandidateDetail() {
                   <b>{date(c.dateOfBirth)}</b>
                   <span>Place of birth</span>
                   <b>{c.placeOfBirth ?? '–'}</b>
+                  <span>Mother's name</span>
+                  <b>{c.motherName ?? '–'}</b>
                   <span>Marital status</span>
                   <b>
                     {label(c.maritalStatus)}, {c.childrenCount} children
@@ -350,6 +370,8 @@ export function CandidateDetail() {
                   <b>{c.emergencyContactName ? `${c.emergencyContactName} · ${c.emergencyContactPhone ?? ''}` : '–'}</b>
                   <span>Agent person</span>
                   <b>{c.agentPerson?.name ?? '–'}</b>
+                  <span>Remarks on the CV</span>
+                  <b style={{ fontWeight: 500 }}>{c.remarks ?? '–'}</b>
                 </div>
               </Card>
               <Card title="Passport" actions={<FileButton id={c.passport?.scanFileId}>Scan</FileButton>}>
@@ -381,7 +403,7 @@ export function CandidateDetail() {
                 <FileDrop kind="photo" accept="image/*" image label="Full-length photo" previewId={c.media.full_photo} onUploaded={(f) => attach('full_photo', f)} />
                 <FileDrop kind="video" accept="video/*" label="Introduction video" previewId={c.media.intro_video} onUploaded={(f) => attach('intro_video', f)} />
                 <FileDrop kind="passport" accept="image/*,application/pdf" label="Passport scan" previewId={c.media.passport_scan} onUploaded={(f) => attach('passport_scan', f)} />
-                <FileDrop kind="document" accept="image/*,application/pdf" label="COC certificate" previewId={c.media.coc} onUploaded={(f) => attach('coc', f)} />
+                <FileDrop kind="document" accept="image/*,application/pdf" label="Police clearance certificate (PCC)" previewId={c.media.coc} onUploaded={(f) => attach('coc', f)} />
               </div>
               {c.media.intro_video && (
                 <div style={{ marginTop: 16, maxWidth: 520 }}>
@@ -411,21 +433,11 @@ export function CandidateDetail() {
                   ))
                 )}
               </Card>
-              <Card title="Activity">
-                <div className="tl">
-                  {c.events.map((e) => (
-                    <div key={e.id} className="t dn">
-                      <span className="d">
-                        <Icon n="check" size="sm" />
-                      </span>
-                      <span>{e.message}</span>
-                      <span className="tm">{ago(e.at)}</span>
-                    </div>
-                  ))}
-                </div>
+              <Card title={`Activity${c.events.length ? ` (${c.events.length})` : ''}`}>
+                <ActivityList events={c.events} />
               </Card>
             </div>
-            {can('accounting') && <Link to={`/staff/reports/candidate-wise?candidate=${c.id}`} className="btn s" style={{ alignSelf: 'flex-start' }}><Icon n="book" size="sm" /> Candidate account</Link>}
+            {can('accounting') && <Link to={`/staff/accounting/reports/candidate-wise?candidate=${c.id}`} className="btn s" style={{ alignSelf: 'flex-start' }}><Icon n="book" size="sm" /> Candidate account</Link>}
             {modal === 'edit' && <EditCandidate c={c} onClose={() => setModal('')} onDone={() => (setModal(''), reload())} />}
             {modal === 'publish' && (
               <Modal title="Publish to clients" onClose={() => setModal('')}>
@@ -516,84 +528,152 @@ function AddDocument({ candidateId, onClose, onDone }: { candidateId: string; on
 }
 
 export function PrivateRequests() {
-  const q = useQ<Array<{ id: string; organisation: string; candidateName: string; passportNumber: string | null; relativeName: string; relativePhone: string | null; notes: string | null; status: string; createdAt: string; candidateId: string | null }>>(['private-requests'], '/private-requests');
-  const [open, setOpen] = useState<string | null>(null);
+  const q = useQ<PrivateRequest[]>(['private-requests'], '/private-requests');
+  const { can } = useAuth();
+  const [decline, setDecline] = useState<string | null>(null);
+  const [view, setView] = useState<string | null>(null);
+  // Accepting opens the registration screen straight away; the profile is linked to the request when created.
+  const accept = useM((id: string) => post(`/private-requests/${id}/decide`, { accept: true, candidateId: null }).then(() => id), {
+    ok: 'Request accepted. Register the candidate now.',
+    invalidate: [['private-requests'], ['badges']],
+    onDone: (id) => nav(`/staff/candidates/new?request=${id}`),
+  });
+  const declineM = useM((id: string) => post(`/private-requests/${id}/decide`, { accept: false, candidateId: null }), { ok: 'Request declined', invalidate: [['badges']], onDone: () => (setDecline(null), setView(null), q.refetch()) });
+  const shown = view ? q.data?.find((r) => r.id === view) : undefined;
+  const pending = (r: PrivateRequest) => r.status === 'new' || (r.status === 'accepted' && !r.placementId);
+  const nav = useNavigate();
   const ref = useEnter(q.data);
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <PageHead title="Private requests" sub="Clients ask for a candidate who already has a relative abroad. Register her as a private candidate, then accept the request." />
+      <PageHead title="Private requests" sub="Accept a request to register the candidate. The new profile is added to the request with the client's documents, and is then processed like any other selected candidate." />
       <Card flat>
         <Loading q={q}>
           {() =>
             q.data!.length === 0 ? (
               <Empty icon="heart" title="No private requests" />
             ) : (
-              <div className="tw">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Requested</th>
-                      <th>Client</th>
-                      <th>Candidate</th>
-                      <th>Relative abroad</th>
-                      <th>Status</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {q.data!.map((r) => (
-                      <tr key={r.id}>
-                        <td>{dateTime(r.createdAt)}</td>
-                        <td>{r.organisation}</td>
-                        <td>
-                          <b>{r.candidateName}</b>
-                          <div className="mut" style={{ fontSize: 12 }}>{r.passportNumber ?? 'No passport given'}</div>
-                        </td>
-                        <td>
-                          {r.relativeName}
-                          <div className="mut" style={{ fontSize: 12 }}>{r.relativePhone}</div>
-                        </td>
-                        <td>
-                          <Pill s={r.status} />
-                        </td>
-                        <td>{r.status === 'new' && <Btn small kind="s" onClick={() => setOpen(r.id)}>Decide</Btn>}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <Paged items={q.data!} size={25}>
+                {(rows) => (
+                  <div className="tw">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Requested</th>
+                          <th>Client</th>
+                          <th>Candidate</th>
+                          <th>Sponsor</th>
+                          <th>Documents</th>
+                          <th>Status</th>
+                          <th />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.map((r) => (
+                          <tr key={r.id} className="cl" onClick={() => setView(r.id)}>
+                            <td>{dateTime(r.createdAt)}</td>
+                            <td>{r.organisation}</td>
+                            <td>
+                              <b>{r.candidateName}</b>
+                              <div className="mut" style={{ fontSize: 12 }}>{r.passportNumber ?? 'No passport given'}</div>
+                            </td>
+                            <td>
+                              {r.sponsorName}
+                              <div className="mut" style={{ fontSize: 12 }}>{r.sponsorPhone}</div>
+                            </td>
+                            <td>
+                              {REQUEST_DOCS.filter((d) => r[d.key]).map((d) => d.label).join(', ') || <span className="mut">None</span>}
+                            </td>
+                            <td>
+                              <Pill s={r.status} />
+                            </td>
+                            <td onClick={(e) => e.stopPropagation()}>
+                              <div className="acts" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
+                                <Btn small kind="ghost" icon="eye" onClick={() => setView(r.id)}>Details</Btn>
+                                {r.status === 'new' && can('candidates', 'approve') && (
+                                  <>
+                                    <Btn small kind="g" icon="check" busy={accept.isPending && accept.variables === r.id} onClick={() => accept.mutate(r.id)}>Accept</Btn>
+                                    <Btn small kind="ghost" onClick={() => setDecline(r.id)}>Decline</Btn>
+                                  </>
+                                )}
+                                {r.status === 'accepted' && !r.placementId && (
+                                  <Btn small kind="p" icon="plus" onClick={() => nav(`/staff/candidates/new?request=${r.id}`)}>Register candidate</Btn>
+                                )}
+                              </div>
+                              {r.placementId && r.candidateId && (
+                                <Btn small kind="g" icon="eye" onClick={() => nav(`/staff/candidates/${r.candidateId}`)}>Open candidate</Btn>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Paged>
             )
           }
         </Loading>
       </Card>
-      {open && <Decide id={open} onClose={() => setOpen(null)} onDone={() => (setOpen(null), q.refetch())} />}
+      {shown && (
+        <PrivateRequestDetail
+          r={shown}
+          onClose={() => setView(null)}
+          footer={
+            shown.status === 'new' && can('candidates', 'approve') ? (
+              <>
+                <Btn kind="ghost" onClick={() => setDecline(shown.id)}>Decline</Btn>
+                <Btn kind="g" icon="check" busy={accept.isPending} onClick={() => accept.mutate(shown.id)}>Accept and register</Btn>
+              </>
+            ) : pending(shown) ? (
+              <Btn kind="p" icon="plus" onClick={() => nav(`/staff/candidates/new?request=${shown.id}`)}>Register candidate</Btn>
+            ) : shown.candidateId ? (
+              <Btn kind="g" icon="eye" onClick={() => nav(`/staff/candidates/${shown.candidateId}`)}>Open candidate</Btn>
+            ) : undefined
+          }
+        />
+      )}
+      {decline && (
+        <Modal
+          title="Decline this request?"
+          onClose={() => setDecline(null)}
+          footer={
+            <>
+              <Btn onClick={() => setDecline(null)}>Cancel</Btn>
+              <Btn kind="d" busy={declineM.isPending} onClick={() => declineM.mutate(decline)}>Decline</Btn>
+            </>
+          }
+        >
+          <p className="mut">The client sees the request as declined. This cannot be undone.</p>
+        </Modal>
+      )}
     </div>
   );
 }
 
-function Decide({ id, onClose, onDone }: { id: string; onClose: () => void; onDone: () => void }) {
-  const cands = useQ<{ items: Row[] }>(['candidates', 'private'], '/candidates', { tab: 'private', limit: 200 });
-  const [cid, setCid] = useState('');
-  const m = useM((accept: boolean) => post(`/private-requests/${id}/decide`, { accept, candidateId: accept ? cid || null : null }), { ok: 'Saved', onDone });
+/** The latest five events, with a button to show the rest. */
+function ActivityList({ events }: { events: Array<{ id: string; message: string; at: string }> }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? events : events.slice(0, 5);
+  if (!events.length) return <Empty title="No activity yet" />;
   return (
-    <Modal
-      title="Decide private request"
-      onClose={onClose}
-      footer={
-        <>
-          <Btn kind="d" busy={m.isPending} onClick={() => m.mutate(false)}>
-            Decline
-          </Btn>
-          <Btn kind="g" busy={m.isPending} onClick={() => m.mutate(true)}>
-            Accept
-          </Btn>
-        </>
-      }
-    >
-      <Field label="Private candidate profile" hint="Accepting with a profile creates the placement for this client">
-        <Select value={cid} onChange={setCid} options={(cands.data?.items ?? []).filter((c) => !c.clientName).map((c) => ({ value: c.id, label: `${c.fullName} · ${c.refNo}` }))} placeholder="Accept without linking yet" />
-      </Field>
-    </Modal>
+    <>
+      <div className="tl">
+        {shown.map((e) => (
+          <div key={e.id} className="t dn">
+            <span className="d">
+              <Icon n="check" size="sm" />
+            </span>
+            <span>{e.message}</span>
+            <span className="tm">{ago(e.at)}</span>
+          </div>
+        ))}
+      </div>
+      {events.length > 5 && (
+        <Btn small kind="ghost" style={{ marginTop: 8 }} onClick={() => setAll(!all)}>
+          {all ? 'Show less' : `Show ${events.length - 5} more`}
+        </Btn>
+      )}
+    </>
   );
 }
 

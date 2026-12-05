@@ -1,8 +1,10 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router';
-import { FileDrop } from '../../components/files';
+import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useNavigate, useSearchParams } from 'react-router';
+import { FileButton, FileDrop } from '../../components/files';
+import { REQUEST_DOCS, type PrivateRequest } from '../../components/privateRequest';
 import { Icon } from '../../components/icons';
-import { Btn, Card, Field, PageHead, Select, fieldErrors, useEnter, useQ, useToast } from '../../components/ui';
+import { Btn, Card, Field, PageHead, Select, fieldErrors, useEnter, useM, useQ, useToast } from '../../components/ui';
 import { patch, post } from '../../lib/api';
 import { today } from '../../lib/format';
 
@@ -17,6 +19,8 @@ export interface CandidateDraft {
   gender: 'female' | 'male';
   dateOfBirth: string;
   placeOfBirth: string;
+  motherName: string;
+  remarks: string;
   religion: string;
   maritalStatus: string;
   childrenCount: number;
@@ -42,6 +46,8 @@ export const EMPTY: CandidateDraft = {
   gender: 'female',
   dateOfBirth: '',
   placeOfBirth: '',
+  motherName: '',
+  remarks: '',
   religion: '',
   maritalStatus: 'single',
   childrenCount: 0,
@@ -78,6 +84,8 @@ export function toBody(d: CandidateDraft) {
     gender: d.gender,
     dateOfBirth: d.dateOfBirth,
     placeOfBirth: s(d.placeOfBirth),
+    motherName: s(d.motherName),
+    remarks: s(d.remarks),
     religion: s(d.religion),
     maritalStatus: s(d.maritalStatus),
     childrenCount: Number(d.childrenCount) || 0,
@@ -114,6 +122,9 @@ export function PersonalFields({ d, set, errors }: { d: CandidateDraft; set: (p:
       <Field label="Place of birth">
         <input value={d.placeOfBirth} onChange={(e) => set({ placeOfBirth: e.target.value })} />
       </Field>
+      <Field label="Mother's name">
+        <input value={d.motherName} onChange={(e) => set({ motherName: e.target.value })} />
+      </Field>
       <Field label="Religion">
         <Select value={d.religion} onChange={(v) => set({ religion: v })} options={opt(['muslim', 'christian', 'other'])} placeholder="Choose" />
       </Field>
@@ -146,6 +157,9 @@ export function PersonalFields({ d, set, errors }: { d: CandidateDraft; set: (p:
       </Field>
       <Field label="Agent's person" error={errors.agentPersonId}>
         <Select value={d.agentPersonId} disabled={!d.agentId} onChange={(v) => set({ agentPersonId: v })} options={(people.data?.people ?? []).filter((p) => p.isActive).map((p) => ({ value: p.id, label: p.fullName }))} placeholder="Not recorded" />
+      </Field>
+      <Field label="Remarks on the CV" span hint="One or two lines, e.g. Willing to do cleaning, baby-sitting, ironing and cooking.">
+        <textarea rows={2} maxLength={500} value={d.remarks} onChange={(e) => set({ remarks: e.target.value })} />
       </Field>
     </div>
   );
@@ -184,13 +198,7 @@ export function SkillsFields({ d, set }: { d: CandidateDraft; set: (p: Partial<C
         {d.languages.map((l, i) => (
           <div key={i} className="toolbar" style={{ marginTop: 8 }}>
             <input className="inp" value={l.language} onChange={(e) => set({ languages: d.languages.map((x, j) => (j === i ? { ...x, language: e.target.value } : x)) })} />
-            <select className="inp" value={l.level} onChange={(e) => set({ languages: d.languages.map((x, j) => (j === i ? { ...x, level: e.target.value } : x)) })}>
-              {LEVELS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
+            <Select className="inp" value={l.level} onChange={(v) => set({ languages: d.languages.map((x, j) => (j === i ? { ...x, level: v } : x)) })} aria-label="Level" options={LEVELS} />
             <Btn small kind="ghost" icon="trash" aria-label="Remove language" onClick={() => set({ languages: d.languages.filter((_, j) => j !== i) })} />
           </div>
         ))}
@@ -203,14 +211,7 @@ export function SkillsFields({ d, set }: { d: CandidateDraft; set: (p: Partial<C
         {d.experience.length === 0 && <p className="mut">No experience recorded (first time abroad).</p>}
         {d.experience.map((x, i) => (
           <div key={i} className="toolbar" style={{ marginTop: 8 }}>
-            <select className="inp" value={x.countryId} onChange={(e) => set({ experience: d.experience.map((y, j) => (j === i ? { ...y, countryId: e.target.value } : y)) })}>
-              <option value="">Country</option>
-              {(countries.data ?? []).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+            <Select className="inp" value={x.countryId} onChange={(v) => set({ experience: d.experience.map((y, j) => (j === i ? { ...y, countryId: v } : y)) })} aria-label="Country" placeholder="Country" options={(countries.data ?? []).map((c) => ({ value: c.id, label: c.name }))} />
             <input className="inp" value={x.position} onChange={(e) => set({ experience: d.experience.map((y, j) => (j === i ? { ...y, position: e.target.value } : y)) })} />
             <input className="inp" type="number" min={0} max={40} step={0.5} style={{ minWidth: 90, width: 90 }} value={x.years} onChange={(e) => set({ experience: d.experience.map((y, j) => (j === i ? { ...y, years: Number(e.target.value) } : y)) })} />
             <span className="mut">years</span>
@@ -286,9 +287,25 @@ export function CandidateNew() {
   const [busy, setBusy] = useState(false);
   const toast = useToast();
   const nav = useNavigate();
+  const qc = useQueryClient();
   const ref = useEnter(step);
   const set = (p: Partial<CandidateDraft>) => setD((x) => ({ ...x, ...p }));
   const setP = (p: Partial<CandidateDraft['passport']>) => setD((x) => ({ ...x, passport: { ...x.passport, ...p } }));
+  // Opened from a client's private request: prefill what the client gave, then link the new profile to it.
+  const [params] = useSearchParams();
+  const requestId = params.get('request');
+  const reqs = useQ<PrivateRequest[]>(['private-requests'], requestId ? '/private-requests' : null);
+  const req = reqs.data?.find((r) => r.id === requestId) ?? null;
+  const [prefilled, setPrefilled] = useState(false);
+  useEffect(() => {
+    if (!req || prefilled) return;
+    setPrefilled(true);
+    setD((x) => ({ ...x, candidateType: 'private', fullName: x.fullName || req.candidateName || '', passport: { ...x.passport, number: x.passport.number || req.passportNumber || '' } }));
+  }, [req, prefilled]);
+  // Registration from an accepted private request: the new profile is linked to the request as soon as it is
+  // created, so the client's selection starts at once. No separate linking step.
+  const forRequest = Boolean(req && req.status === 'accepted' && !req.placementId);
+  const [linked, setLinked] = useState(false);
 
   async function runCheck() {
     setBusy(true);
@@ -307,7 +324,17 @@ export function CandidateNew() {
     try {
       const r = await post<{ id: string; refNo: string }>('/candidates', toBody(d));
       setCreated(r);
-      toast(`Profile ${r.refNo} created`);
+      if (forRequest) {
+        try {
+          await post(`/private-requests/${requestId}/decide`, { accept: true, candidateId: r.id });
+          setLinked(true);
+          qc.invalidateQueries({ queryKey: ['private-requests'] });
+          qc.invalidateQueries({ queryKey: ['badges'] });
+          toast(`Profile ${r.refNo} created for ${req!.organisation}'s request`);
+        } catch (e) {
+          toast(`Profile ${r.refNo} created, but it could not be added to the request: ${(e as Error).message}`, 'err');
+        }
+      } else toast(`Profile ${r.refNo} created`);
       setStep(4);
     } catch (e) {
       setErrors(fieldErrors(e));
@@ -333,6 +360,22 @@ export function CandidateNew() {
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <PageHead title="Add candidate" sub="Check eligibility first, then build the profile, upload the photos and publish." />
+      {req && (
+        <div className="cvf-pos" style={{ borderRadius: 10 }}>
+          {req.status === 'new' ? (
+            <>Accept <b>{req.organisation}</b>'s request for <b>{req.candidateName}</b> first, from Candidates → Private requests.</>
+          ) : req.placementId || linked ? (
+            <>This profile is {req.organisation}'s private candidate. Processing, documents and invoicing now work as for any selected candidate.</>
+          ) : (
+            <>Registering <b>{req.candidateName}</b> for <b>{req.organisation}</b>'s accepted request. Fill in everything as for any candidate. When you create the profile it is added to the request, with the client's documents, and processing starts.</>
+          )}
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+            {REQUEST_DOCS.filter((d) => req[d.key]).map((d) => (
+              <FileButton key={d.key} id={req[d.key]}>{d.label}</FileButton>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="steps" data-a>
         {STEPS.map((s, i) => (
           <div key={s} className={`step ${i === step ? 'on' : i < step ? 'dn' : ''}`}>
@@ -419,14 +462,14 @@ export function CandidateNew() {
             <FileDrop kind="photo" accept="image/jpeg,image/png,image/webp" image label="Full-length photo" previewId={media.full_photo} onUploaded={(id) => attach('full_photo', id)} />
             <FileDrop kind="video" accept="video/mp4,video/webm,video/quicktime" label="Introduction video" hint="MP4 or WebM" previewId={media.intro_video} onUploaded={(id) => attach('intro_video', id)} />
             <FileDrop kind="passport" accept="image/jpeg,image/png,application/pdf" label="Passport scan" hint="Never shown to clients before selection" previewId={media.passport_scan} onUploaded={(id) => attach('passport_scan', id)} />
-            <FileDrop kind="document" accept="image/jpeg,image/png,application/pdf" label="COC certificate" previewId={media.coc} onUploaded={(id) => attach('coc', id)} />
+            <FileDrop kind="document" accept="image/jpeg,image/png,application/pdf" label="Police clearance certificate (PCC)" previewId={media.coc} onUploaded={(id) => attach('coc', id)} />
           </div>
         </Card>
       )}
       {step === 5 && created && (
         <Card title="6. Publish to clients">
           {d.candidateType === 'private' ? (
-            <p className="mut">Private candidates are never published. Link this profile to the client's private request instead.</p>
+            <p className="mut">Private candidates are not published to other clients. They are processed for the client who requested them.</p>
           ) : (
             <PublishBox id={created.id} onDone={() => nav(`/staff/candidates/${created.id}`)} />
           )}
@@ -442,16 +485,22 @@ export function CandidateNew() {
           </Btn>
         )}
         {step === 3 && (
-          <Btn kind="g" icon="check" busy={busy} onClick={create}>
+          <Btn kind="g" icon="check" busy={busy} disabled={Boolean(requestId) && !forRequest} title={requestId && !forRequest ? 'Accept the request first' : undefined} onClick={create}>
             Create profile
           </Btn>
         )}
         {step === 4 && (
           <div className="acts">
             <Btn onClick={() => nav(`/staff/candidates/${created!.id}`)}>Save as draft</Btn>
-            <Btn kind="p" onClick={() => setStep(5)} disabled={d.candidateType === 'regular' && !media.photo}>
-              Continue to publish
-            </Btn>
+            {d.candidateType === 'private' ? (
+              <Btn kind="p" icon="check" onClick={() => nav(`/staff/candidates/${created!.id}`)}>
+                Finish
+              </Btn>
+            ) : (
+              <Btn kind="p" onClick={() => setStep(5)} disabled={!media.photo}>
+                Continue to publish
+              </Btn>
+            )}
           </div>
         )}
         {step === 5 && <Btn onClick={() => nav(`/staff/candidates/${created!.id}`)}>Publish later</Btn>}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { FileDrop } from '../../components/files';
-import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, Select, useEnter, useM, useQ } from '../../components/ui';
+import { FileDrop, LogoImg } from '../../components/files';
+import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, Select, useEnter, useM, useQ, useToast, Paged } from '../../components/ui';
 import { del, patch, post, put } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { date, dateTime, label, today } from '../../lib/format';
@@ -39,10 +39,13 @@ export function SettingsPage() {
                   <div className="fg">
                     <Field label="Name"><input value={s.company.name} onChange={(e) => set('company', { ...s.company, name: e.target.value })} /></Field>
                     <Field label="Address" span><textarea value={s.company.address} onChange={(e) => set('company', { ...s.company, address: e.target.value })} /></Field>
+                    <Field label="Phone / WhatsApp" hint="Shown on the Careall CV"><input value={s.company.phone ?? ''} placeholder="+251 …" onChange={(e) => set('company', { ...s.company, phone: e.target.value })} /></Field>
+                    <Field label="Email"><input type="email" value={s.company.email ?? ''} onChange={(e) => set('company', { ...s.company, email: e.target.value })} /></Field>
+                    <Field label="Website"><input value={s.company.website ?? ''} placeholder="www.…" onChange={(e) => set('company', { ...s.company, website: e.target.value })} /></Field>
                   </div>
                   <div style={{ marginTop: 12 }}>
                     <FileDrop kind="logo" accept="image/png,image/jpeg,image/svg+xml,image/webp" label="Company logo" hint="PNG or SVG. Served from the CDN." previewId={s.company.logo_file_id} onUploaded={(id) => set('company', { ...s.company, logo_file_id: id })} />
-                    {s.branding?.logoUrl && <img src={s.branding.logoUrl} alt="Current logo" style={{ height: 48, marginTop: 10, borderRadius: 10 }} />}
+                    {(s.branding?.logoUrl || s.company.logo_file_id) && <LogoImg src={s.branding?.logoUrl} fileId={s.company.logo_file_id} alt="Current logo" style={{ height: 48, marginTop: 10, borderRadius: 10 }} />}
                   </div>
                 </SettingCard>
                 <SettingCard k="tax" title="Tax" value={{ rate: Number(s.tax.rate), base: s.tax.base }}>
@@ -93,28 +96,78 @@ export function SettingsPage() {
 }
 
 function Rates() {
-  const q = useQ<Array<{ id: string; quoteCurrency: string; rate: string; effectiveOn: string }>>(['rates'], '/exchange-rates');
+  const q = useQ<Array<{ id: string; quoteCurrency: string; rate: string; effectiveOn: string; source: string }>>(['rates'], '/exchange-rates');
+  const s = useQ<any>(['settings'], '/settings');
   const [v, setV] = useState({ quoteCurrency: 'ETB', rate: '', effectiveOn: today() });
   const { can } = useAuth();
-  const m = useM(() => post('/exchange-rates', v), { ok: 'Rate saved', onDone: () => (setV({ ...v, rate: '' }), q.refetch()) });
+  const toast = useToast();
+  const auto: { enabled: boolean; currencies: string[] } = s.data?.fx_auto ?? { enabled: true, currencies: ['ETB'] };
+  const m = useM(() => post('/exchange-rates', v), { ok: 'Rate saved. It will not be overwritten by the automatic update.', onDone: () => (setV({ ...v, rate: '' }), q.refetch()) });
+  const refresh = useM(() => post<{ ok: boolean; source: string | null; saved: Array<{ currency: string; rate: string; kept?: string }>; missing: string[]; error?: string }>('/exchange-rates/refresh'), {
+    onDone: (r) => {
+      if (!r.ok) toast(`Could not get rates: ${r.error}`, 'err');
+      else toast(`Updated from ${r.source}: ${r.saved.map((x) => `${x.currency} ${Number(x.rate).toFixed(2)}${x.kept ? ' (manual kept)' : ''}`).join(', ')}`);
+      q.refetch();
+    },
+  });
+  const setAuto = useM((val: { enabled: boolean; currencies: string[] }) => put('/settings/fx_auto', { value: val }), { ok: 'Saved', invalidate: [['settings']] });
+  const edit = can('settings', 'edit');
+  const latest = (q.data ?? []).find((r) => r.quoteCurrency === 'ETB');
   return (
-    <Card title="Exchange rates (units per 1 USD)">
-      {can('settings', 'edit') && (
+    <Card
+      title="Exchange rates (units per 1 USD)"
+      actions={edit && <Btn small kind="c" icon="refresh" busy={refresh.isPending} onClick={() => refresh.mutate(undefined)}>Update now</Btn>}
+    >
+      <div className="toolbar" style={{ marginBottom: 12, justifyContent: 'space-between' }}>
+        <label className="check">
+          <input type="checkbox" disabled={!edit} checked={auto.enabled} onChange={(e) => setAuto.mutate({ ...auto, enabled: e.target.checked })} />
+          Update automatically every day (07:30 and 13:30 Addis time)
+        </label>
+        <span className="mut" style={{ fontSize: 12.5 }}>
+          {latest ? `USD/ETB ${Number(latest.rate).toFixed(2)} on ${date(latest.effectiveOn)} · ${!latest.source || latest.source === 'manual' ? 'entered by staff' : 'automatic'}` : 'No ETB rate yet'}
+        </span>
+      </div>
+      {auto.enabled && (
         <div className="toolbar" style={{ marginBottom: 12 }}>
-          <select className="inp" value={v.quoteCurrency} onChange={(e) => setV({ ...v, quoteCurrency: e.target.value })}>
-            {['ETB', 'AED', 'KWD', 'SAR', 'QAR'].map((c) => <option key={c}>{c}</option>)}
-          </select>
+          <span className="mut">Currencies:</span>
+          {['ETB', 'AED', 'KWD', 'SAR', 'QAR', 'OMR', 'BHD', 'JOD', 'EUR'].map((c) => (
+            <label key={c} className="check chip" style={{ background: auto.currencies.includes(c) ? '#EEF2FF' : '#fff' }}>
+              <input type="checkbox" disabled={!edit} checked={auto.currencies.includes(c)} onChange={(e) => setAuto.mutate({ ...auto, currencies: e.target.checked ? [...auto.currencies, c] : auto.currencies.filter((x) => x !== c) })} />
+              {c}
+            </label>
+          ))}
+        </div>
+      )}
+      <p className="mut" style={{ fontSize: 12.5, marginBottom: 10 }}>
+        Rates come from free public market feeds (open.er-api.com, with currency-api as backup). A rate you type in below always wins for that day, for example the bank's own rate.
+      </p>
+      {edit && (
+        <div className="toolbar" style={{ marginBottom: 12 }}>
+          <Select className="inp" value={v.quoteCurrency} onChange={(c) => setV({ ...v, quoteCurrency: c })} aria-label="Currency" options={['ETB', 'AED', 'KWD', 'SAR', 'QAR'].map((c) => ({ value: c, label: c }))} />
           <input className="inp" inputMode="decimal" placeholder="Rate" value={v.rate} onChange={(e) => setV({ ...v, rate: e.target.value })} />
           <input className="inp" type="date" value={v.effectiveOn} onChange={(e) => setV({ ...v, effectiveOn: e.target.value })} />
           <Btn kind="p" small busy={m.isPending} disabled={!v.rate} onClick={() => m.mutate(undefined)}>Add rate</Btn>
         </div>
       )}
-      <div className="tw">
-        <table>
-          <thead><tr><th>Currency</th><th className="r">Rate</th><th>Effective</th></tr></thead>
-          <tbody>{(q.data ?? []).slice(0, 12).map((r) => <tr key={r.id}><td>USD/{r.quoteCurrency}</td><td className="r">{r.rate}</td><td>{date(r.effectiveOn)}</td></tr>)}</tbody>
-        </table>
-      </div>
+      <Paged items={(q.data ?? [])} size={10}>
+        {(rows) => (
+          <div className="tw">
+            <table>
+              <thead><tr><th>Currency</th><th className="r">Rate</th><th>Effective</th><th>Source</th></tr></thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.id}>
+                    <td>USD/{r.quoteCurrency}</td>
+                    <td className="r">{Number(r.rate).toFixed(4)}</td>
+                    <td>{date(r.effectiveOn)}</td>
+                    <td>{!r.source || r.source === 'manual' ? <span className="pill vi">Manual</span> : <span className="pill in">Auto · {r.source.replace('auto:', '')}</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Paged>
     </Card>
   );
 }
@@ -169,20 +222,24 @@ export function Lists() {
               <Btn small kind="p" busy={addC.isPending} disabled={!c.name || c.iso2.length !== 2} onClick={() => addC.mutate(undefined)}>Add</Btn>
             </div>
           )}
-          <div className="tw">
-            <table>
-              <thead><tr><th>Country</th><th>Destination</th><th>Active</th></tr></thead>
-              <tbody>
-                {(countries.data ?? []).map((x) => (
-                  <tr key={x.id}>
-                    <td>{x.name} <span className="mut">{x.iso2}</span></td>
-                    <td><input type="checkbox" disabled={!edit} checked={x.isDestination} onChange={(e) => patchC.mutate({ id: x.id, body: { isDestination: e.target.checked } })} aria-label="Destination" /></td>
-                    <td><input type="checkbox" disabled={!edit} checked={x.isActive} onChange={(e) => patchC.mutate({ id: x.id, body: { isActive: e.target.checked } })} aria-label="Active" /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Paged items={(countries.data ?? [])} size={25}>
+            {(rows) => (
+              <div className="tw">
+                <table>
+                  <thead><tr><th>Country</th><th>Destination</th><th>Active</th></tr></thead>
+                  <tbody>
+                    {rows.map((x) => (
+                      <tr key={x.id}>
+                        <td>{x.name} <span className="mut">{x.iso2}</span></td>
+                        <td><input type="checkbox" disabled={!edit} checked={x.isDestination} onChange={(e) => patchC.mutate({ id: x.id, body: { isDestination: e.target.checked } })} aria-label="Destination" /></td>
+                        <td><input type="checkbox" disabled={!edit} checked={x.isActive} onChange={(e) => patchC.mutate({ id: x.id, body: { isActive: e.target.checked } })} aria-label="Active" /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Paged>
         </Card>
         <Card title="Skills">
           {edit && (
@@ -228,27 +285,31 @@ export function UsersRoles() {
       <Card flat title="Staff">
         <Loading q={users}>
           {() => (
-            <div className="tw">
-              <table>
-                <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Last sign-in</th><th>Status</th><th /></tr></thead>
-                <tbody>
-                  {users.data!.map((u) => (
-                    <tr key={u.id}>
-                      <td><b>{u.fullName}</b><div className="mut" style={{ fontSize: 12 }}>{u.email ?? ''}</div></td>
-                      <td>{u.username}</td><td>{u.roleName}</td><td>{u.lastLoginAt ? dateTime(u.lastLoginAt) : 'Never'}</td><td><Pill s={u.status} /></td>
-                      <td>
-                        {can('users', 'edit') && (
-                          <div className="acts">
-                            <Btn small kind="ghost" onClick={() => setEdit(u)}>Edit</Btn>
-                            {u.id !== me?.id && <Btn small kind="ghost" onClick={() => reset.mutate(u)}>Reset password</Btn>}
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Paged items={users.data!} size={25}>
+              {(rows) => (
+                <div className="tw">
+                  <table>
+                    <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Last sign-in</th><th>Status</th><th /></tr></thead>
+                    <tbody>
+                      {rows.map((u) => (
+                        <tr key={u.id}>
+                          <td><b>{u.fullName}</b><div className="mut" style={{ fontSize: 12 }}>{u.email ?? ''}</div></td>
+                          <td>{u.username}</td><td>{u.roleName}</td><td>{u.lastLoginAt ? dateTime(u.lastLoginAt) : 'Never'}</td><td><Pill s={u.status} /></td>
+                          <td>
+                            {can('users', 'edit') && (
+                              <div className="acts">
+                                <Btn small kind="ghost" onClick={() => setEdit(u)}>Edit</Btn>
+                                {u.id !== me?.id && <Btn small kind="ghost" onClick={() => reset.mutate(u)}>Reset password</Btn>}
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Paged>
           )}
         </Loading>
       </Card>
@@ -351,23 +412,90 @@ export function Periods() {
         <Loading q={q}>
           {() =>
             q.data!.length === 0 ? <Empty icon="clock" title="No periods defined" /> : (
+              <Paged items={q.data!} size={12}>
+                {(rows) => (
+                  <div className="tw">
+                    <table>
+                      <thead><tr><th>Period</th><th>From</th><th>To</th><th>Status</th><th /></tr></thead>
+                      <tbody>
+                        {rows.map((p) => (
+                          <tr key={p.id}>
+                            <td><b>{p.name}</b></td><td>{date(p.startsOn)}</td><td>{date(p.endsOn)}</td><td><Pill s={p.isClosed ? 'void' : 'active'}>{p.isClosed ? 'Closed' : 'Open'}</Pill></td>
+                            <td>{can('accounting', 'approve') && <Btn small kind={p.isClosed ? 's' : 'd'} onClick={() => toggle.mutate({ id: p.id, close: !p.isClosed })}>{p.isClosed ? 'Reopen' : 'Close'}</Btn>}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Paged>
+            )
+          }
+        </Loading>
+      </Card>
+    </div>
+  );
+}
+
+// ---------- editing locks ----------
+
+const LOCK_ITEMS: Array<{ k: 'voucher' | 'invoice' | 'bill' | 'cost'; name: string; hint: string }> = [
+  { k: 'voucher', name: 'Vouchers', hint: 'Receipts, payments, contra and journals' },
+  { k: 'invoice', name: 'Invoices', hint: 'Candidate and general invoices' },
+  { k: 'bill', name: 'Bills', hint: 'Vendor bills' },
+  { k: 'cost', name: 'Candidate costs', hint: 'Costs recorded on a placement' },
+];
+
+/** How many days staff may edit or delete an accounting item after creating it. The admin is never locked. */
+export function EditLocks() {
+  const q = useQ<Record<string, number | null>>(['lock-settings'], '/accounting/lock-settings');
+  const { user, can } = useAuth();
+  const [v, setV] = useState<Record<string, { on: boolean; days: string }> | null>(null);
+  useEffect(() => {
+    if (q.data) setV(Object.fromEntries(LOCK_ITEMS.map((i) => [i.k, { on: q.data![i.k] !== null && q.data![i.k] !== undefined, days: String(q.data![i.k] ?? 2) }])));
+  }, [q.data]);
+  const value = v ? Object.fromEntries(LOCK_ITEMS.map((i) => [i.k, v[i.k].on ? Number(v[i.k].days) : null])) : null;
+  const valid = v ? LOCK_ITEMS.every((i) => !v[i.k].on || (/^\d+$/.test(v[i.k].days) && Number(v[i.k].days) >= 0 && Number(v[i.k].days) <= 365)) : false;
+  const m = useM(() => put('/settings/edit_lock', { value }), { ok: 'Editing locks saved', invalidate: [['lock-settings'], ['controls']] });
+  const admin = user?.role.code === 'super_admin';
+  const ref = useEnter(Boolean(v));
+  return (
+    <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <PageHead title="Editing locks" sub="After these days staff cannot edit or delete the item. Only an admin can allow editing again, item by item." />
+      <Loading q={q}>
+        {() =>
+          !v ? null : (
+            <Card
+              title="Lock after"
+              actions={admin && can('settings', 'edit') && <Btn small kind="p" busy={m.isPending} disabled={!valid} onClick={() => m.mutate(undefined)}>Save</Btn>}
+            >
+              {!admin && <p className="mut" style={{ marginTop: 0 }}>Only the admin can change these.</p>}
               <div className="tw">
                 <table>
-                  <thead><tr><th>Period</th><th>From</th><th>To</th><th>Status</th><th /></tr></thead>
+                  <thead><tr><th>Item</th><th>Lock</th><th>Days after creation</th></tr></thead>
                   <tbody>
-                    {q.data!.map((p) => (
-                      <tr key={p.id}>
-                        <td><b>{p.name}</b></td><td>{date(p.startsOn)}</td><td>{date(p.endsOn)}</td><td><Pill s={p.isClosed ? 'void' : 'active'}>{p.isClosed ? 'Closed' : 'Open'}</Pill></td>
-                        <td>{can('accounting', 'approve') && <Btn small kind={p.isClosed ? 's' : 'd'} onClick={() => toggle.mutate({ id: p.id, close: !p.isClosed })}>{p.isClosed ? 'Reopen' : 'Close'}</Btn>}</td>
+                    {LOCK_ITEMS.map((i) => (
+                      <tr key={i.k}>
+                        <td><b>{i.name}</b><div className="mut" style={{ fontSize: 12 }}>{i.hint}</div></td>
+                        <td>
+                          <label className="check">
+                            <input type="checkbox" disabled={!admin} checked={v[i.k].on} onChange={(e) => setV({ ...v, [i.k]: { ...v[i.k], on: e.target.checked } })} /> {v[i.k].on ? 'On' : 'Never locks'}
+                          </label>
+                        </td>
+                        <td>
+                          <input className="inp" style={{ width: 110 }} inputMode="numeric" aria-label={`${i.name} lock days`} disabled={!admin || !v[i.k].on} value={v[i.k].days} onChange={(e) => setV({ ...v, [i.k]: { ...v[i.k], days: e.target.value } })} />
+                          <span className="mut"> days</span>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-            )
-          }
-        </Loading>
-      </Card>
+              <p className="mut" style={{ fontSize: 13, marginBottom: 0 }}>0 days locks an item for staff as soon as it is created. To let staff change a locked item, open it and choose “Allow editing”.</p>
+            </Card>
+          )
+        }
+      </Loading>
     </div>
   );
 }

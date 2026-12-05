@@ -118,7 +118,7 @@ export function Dashboard() {
                       { n: d.pending.privateRequests, t: 'Private requests to decide', to: '/staff/private-requests', show: can('candidates') },
                       { n: d.pending.awaitingVisa, t: 'Selections waiting for the visa', to: '/staff/processing', show: can('lmis') },
                       { n: d.pending.draftVouchers, t: 'Draft vouchers not posted', to: '/staff/accounting/vouchers?status=draft', show: can('accounting') },
-                      { n: d.money?.overdueCount ?? 0, t: `Overdue invoices ${d.money ? `(${money(d.money.overdue)})` : ''}`, to: '/staff/invoices?status=overdue', show: Boolean(d.money) },
+                      { n: d.money?.overdueCount ?? 0, t: `Overdue invoices ${d.money ? `(${money(d.money.overdue)})` : ''}`, to: '/staff/accounting/invoices?status=overdue', show: Boolean(d.money) },
                     ]
                       .filter((x) => x.show)
                       .map((x) => (

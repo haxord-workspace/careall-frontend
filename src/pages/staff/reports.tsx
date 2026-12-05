@@ -1,7 +1,7 @@
 import { Fragment, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Card, Donut, Empty, Kpi, Loading, PageHead, SearchBox, useEnter, useQ } from '../../components/ui';
+import { Card, Donut, Empty, Kpi, Loading, PageHead, SearchBox, useEnter, useQ, Paged, ShowMore } from '../../components/ui';
 import { amt, date, money, today, yearStart } from '../../lib/format';
 import { DateRange, ExportButtons } from './accounting';
 
@@ -166,28 +166,32 @@ export function CandidateWise() {
         {() => (
           <>
             <div className="kpis">
-              <Kpi icon="doc" tone="p" value={money(list.data!.totals.billed)} label="Billed" />
-              <Kpi icon="money" tone="r" value={money(list.data!.totals.costs)} label="Costs" />
-              <Kpi icon="check" tone="g" value={money(list.data!.totals.received)} label="Received" />
-              <Kpi icon="clock" tone="a" value={money(list.data!.totals.outstanding)} label="Outstanding" />
-              <Kpi icon="star" tone="v" value={money(list.data!.totals.profit)} label="Profit" />
+              <Kpi plain icon="doc" tone="p" value={money(list.data!.totals.billed)} label="Billed" />
+              <Kpi plain icon="money" tone="r" value={money(list.data!.totals.costs)} label="Costs" />
+              <Kpi plain icon="check" tone="g" value={money(list.data!.totals.received)} label="Received" />
+              <Kpi plain icon="clock" tone="a" value={money(list.data!.totals.outstanding)} label="Outstanding" />
+              <Kpi plain icon="star" tone="v" value={money(list.data!.totals.profit)} label="Profit" />
             </div>
             <div className="toolbar" data-a><SearchBox value={q} onChange={setQ} placeholder="Candidate" /></div>
             <Card flat>
               {rows.length === 0 ? <Empty icon="book" title="No candidate accounts yet" /> : (
-                <div className="tw">
-                  <table>
-                    <thead><tr><th>Candidate</th><th>Client</th><th className="r">Billed</th><th className="r">Tax</th><th className="r">Costs</th><th className="r">Received</th><th className="r">Outstanding</th><th className="r">Profit</th></tr></thead>
-                    <tbody>
-                      {rows.map((r) => (
-                        <tr key={r.candidateId} className="cl" onClick={() => setSp({ candidate: r.candidateId })}>
-                          <td><b>{r.fullName}</b> <span className="mut">{r.refNo}</span></td><td>{r.client ?? '–'}</td>
-                          <td className="r">{amt(r.billed)}</td><td className="r">{amt(r.tax)}</td><td className="r">{amt(r.costs)}</td><td className="r">{amt(r.received)}</td><td className="r">{amt(r.outstanding)}</td><td className="r"><b>{amt(r.profit)}</b></td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <Paged items={rows} size={25}>
+                  {(rows) => (
+                    <div className="tw">
+                      <table>
+                        <thead><tr><th>Candidate</th><th>Client</th><th className="r">Billed</th><th className="r">Tax</th><th className="r">Costs</th><th className="r">Received</th><th className="r">Outstanding</th><th className="r">Profit</th></tr></thead>
+                        <tbody>
+                          {rows.map((r) => (
+                            <tr key={r.candidateId} className="cl" onClick={() => setSp({ candidate: r.candidateId })}>
+                              <td><b>{r.fullName}</b> <span className="mut">{r.refNo}</span></td><td>{r.client ?? '–'}</td>
+                              <td className="r">{amt(r.billed)}</td><td className="r">{amt(r.tax)}</td><td className="r">{amt(r.costs)}</td><td className="r">{amt(r.received)}</td><td className="r">{amt(r.outstanding)}</td><td className="r"><b>{amt(r.profit)}</b></td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </Paged>
               )}
             </Card>
           </>
@@ -208,27 +212,31 @@ function CandidateAccount({ id, onBack }: { id: string; onBack: () => void }) {
             <Link className="btn s" to={`/staff/candidates/${id}`}>Profile</Link>
           </PageHead>
           <div className="kpis">
-            <Kpi icon="doc" tone="p" value={money(q.data!.summary.billed)} label="Billed" />
-            <Kpi icon="money" tone="r" value={money(q.data!.summary.costs)} label="Costs" />
-            <Kpi icon="check" tone="g" value={money(q.data!.summary.received)} label="Received" />
-            <Kpi icon="star" tone="v" value={money(q.data!.summary.profit)} label="Profit" />
+            <Kpi plain icon="doc" tone="p" value={money(q.data!.summary.billed)} label="Billed" />
+            <Kpi plain icon="money" tone="r" value={money(q.data!.summary.costs)} label="Costs" />
+            <Kpi plain icon="check" tone="g" value={money(q.data!.summary.received)} label="Received" />
+            <Kpi plain icon="star" tone="v" value={money(q.data!.summary.profit)} label="Profit" />
           </div>
           <Card flat>
             {q.data!.lines.length === 0 ? <Empty icon="book" title="No postings for this candidate" /> : (
-              <div className="tw">
-                <table>
-                  <thead><tr><th>Date</th><th>Voucher</th><th>Ledger</th><th>Narration</th><th className="r">Debit</th><th className="r">Credit</th></tr></thead>
-                  <tbody>
-                    {q.data!.lines.map((l, i) => (
-                      <tr key={i} className="cl" onClick={() => nav(`/staff/accounting/vouchers/${l.entryId}`)}>
-                        <td>{date(l.date)}</td><td>{l.entryNo}<div className="mut" style={{ fontSize: 11 }}>{l.typeName}</div></td><td>{l.ledgerCode} · {l.ledger}</td>
-                        <td>{l.narration}{l.originalCurrency ? <span className="mut"> ({money(l.originalAmount, l.originalCurrency)})</span> : null}</td>
-                        <td className="r">{Number(l.debit) ? amt(l.debit) : ''}</td><td className="r">{Number(l.credit) ? amt(l.credit) : ''}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <ShowMore items={q.data!.lines} step={100}>
+                {(rows) => (
+                  <div className="tw">
+                    <table>
+                      <thead><tr><th>Date</th><th>Voucher</th><th>Ledger</th><th>Narration</th><th className="r">Debit</th><th className="r">Credit</th></tr></thead>
+                      <tbody>
+                        {rows.map((l, i) => (
+                          <tr key={i} className="cl" onClick={() => nav(`/staff/accounting/vouchers/${l.entryId}`)}>
+                            <td>{date(l.date)}</td><td>{l.entryNo}<div className="mut" style={{ fontSize: 11 }}>{l.typeName}</div></td><td>{l.ledgerCode} · {l.ledger}</td>
+                            <td>{l.narration}{l.originalCurrency ? <span className="mut"> ({money(l.originalAmount, l.originalCurrency)})</span> : null}</td>
+                            <td className="r">{Number(l.debit) ? amt(l.debit) : ''}</td><td className="r">{Number(l.credit) ? amt(l.credit) : ''}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </ShowMore>
             )}
           </Card>
         </div>
@@ -267,18 +275,22 @@ export function ClientWise() {
               </Card>
             </div>
             <Card flat>
-              <div className="tw">
-                <table>
-                  <thead><tr><th>Client</th><th className="r">Invoices</th><th className="r">Billed</th><th className="r">Received</th><th className="r">Outstanding</th><th className="r">Overdue</th></tr></thead>
-                  <tbody>
-                    {q.data!.map((c) => (
-                      <tr key={c.organisationId} className="cl" onClick={() => nav(`/staff/clients/${c.organisationId}`)}>
-                        <td><b>{c.shortName}</b> <span className="mut">{c.name}</span></td><td className="r">{c.invoices}</td><td className="r">{amt(c.billed)}</td><td className="r">{amt(c.received)}</td><td className="r">{amt(c.outstanding)}</td><td className="r">{Number(c.overdue) ? <span className="pill bd">{amt(c.overdue)}</span> : '–'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <Paged items={q.data!} size={25}>
+                {(rows) => (
+                  <div className="tw">
+                    <table>
+                      <thead><tr><th>Client</th><th className="r">Invoices</th><th className="r">Billed</th><th className="r">Received</th><th className="r">Outstanding</th><th className="r">Overdue</th></tr></thead>
+                      <tbody>
+                        {rows.map((c) => (
+                          <tr key={c.organisationId} className="cl" onClick={() => nav(`/staff/clients/${c.organisationId}`)}>
+                            <td><b>{c.shortName}</b> <span className="mut">{c.name}</span></td><td className="r">{c.invoices}</td><td className="r">{amt(c.billed)}</td><td className="r">{amt(c.received)}</td><td className="r">{amt(c.outstanding)}</td><td className="r">{Number(c.overdue) ? <span className="pill bd">{amt(c.overdue)}</span> : '–'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Paged>
             </Card>
           </>
         )}
