@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { HistoryCard, LockNotice, useControls } from '../../components/controls';
 import { FileDrop } from '../../components/files';
 import { ShareButton } from '../../components/share';
-import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ } from '../../components/ui';
+import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ, Paged } from '../../components/ui';
 import { patch, post } from '../../lib/api';
 import type { Ledger } from './accounting';
 import { useAuth } from '../../lib/auth';
@@ -88,24 +88,28 @@ export function Invoices() {
               unbilled.data!.length === 0 ? (
                 <Empty icon="check" title="Every active placement is invoiced" />
               ) : (
-                <div className="tw">
-                  <table>
-                    <thead>
-                      <tr><th>Candidate</th><th>Client</th><th>Status</th><th className="r">Unbilled costs</th><th /></tr>
-                    </thead>
-                    <tbody>
-                      {unbilled.data!.map((u) => (
-                        <tr key={u.placementId}>
-                          <td><b>{u.candidateName}</b> <span className="mut">{u.candidateRef}</span></td>
-                          <td>{u.organisation}</td>
-                          <td><Pill s={u.status} /></td>
-                          <td className="r">{money(u.unbilledCosts)}</td>
-                          <td>{can('invoices', 'create') && <Btn small kind="p" onClick={() => (setPreset(u.placementId), setNewOpen('placement'))}>Create invoice</Btn>}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <Paged items={unbilled.data!} size={25}>
+                  {(rows) => (
+                    <div className="tw">
+                      <table>
+                        <thead>
+                          <tr><th>Candidate</th><th>Client</th><th>Status</th><th className="r">Unbilled costs</th><th /></tr>
+                        </thead>
+                        <tbody>
+                          {rows.map((u) => (
+                            <tr key={u.placementId}>
+                              <td><b>{u.candidateName}</b> <span className="mut">{u.candidateRef}</span></td>
+                              <td>{u.organisation}</td>
+                              <td><Pill s={u.status} /></td>
+                              <td className="r">{money(u.unbilledCosts)}</td>
+                              <td>{can('invoices', 'create') && <Btn small kind="p" onClick={() => (setPreset(u.placementId), setNewOpen('placement'))}>Create invoice</Btn>}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </Paged>
               )
             }
           </Loading>
@@ -115,29 +119,33 @@ export function Invoices() {
               list.data!.length === 0 ? (
                 <Empty icon="doc" title="No invoices" />
               ) : (
-                <div className="tw">
-                  <table>
-                    <thead>
-                      <tr><th>Invoice</th><th>Candidate</th><th>Client</th><th>Issued</th><th>Due</th><th>Status</th><th className="r">Total</th></tr>
-                    </thead>
-                    <tbody>
-                      {list.data!.map((i) => (
-                        <tr key={i.id} className="cl" onClick={() => nav(`/staff/accounting/invoices/${i.id}`)}>
-                          <td><b>{i.invoiceNo}</b></td>
-                          <td>{i.kind === 'general' ? <span className="pill mu">Other</span> : <>{i.candidateName} <span className="mut">{i.candidateRef}</span></>}</td>
-                          <td>{i.organisation}{i.partner ? ` · ${i.partner}` : ''}</td>
-                          <td>{date(i.issueDate)}</td>
-                          <td>{date(i.dueDate)}</td>
-                          <td>
-                            <Pill s={i.status} />
-                            {i.clientReportedPaidAt && <span className="pill ok" style={{ marginLeft: 6 }}>Client says paid</span>}
-                          </td>
-                          <td className="r"><b>{money(i.total)}</b></td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <Paged items={list.data!} size={25}>
+                  {(rows) => (
+                    <div className="tw">
+                      <table>
+                        <thead>
+                          <tr><th>Invoice</th><th>Candidate</th><th>Client</th><th>Issued</th><th>Due</th><th>Status</th><th className="r">Total</th></tr>
+                        </thead>
+                        <tbody>
+                          {rows.map((i) => (
+                            <tr key={i.id} className="cl" onClick={() => nav(`/staff/accounting/invoices/${i.id}`)}>
+                              <td><b>{i.invoiceNo}</b></td>
+                              <td>{i.kind === 'general' ? <span className="pill mu">Other</span> : <>{i.candidateName} <span className="mut">{i.candidateRef}</span></>}</td>
+                              <td>{i.organisation}{i.partner ? ` · ${i.partner}` : ''}</td>
+                              <td>{date(i.issueDate)}</td>
+                              <td>{date(i.dueDate)}</td>
+                              <td>
+                                <Pill s={i.status} />
+                                {i.clientReportedPaidAt && <span className="pill ok" style={{ marginLeft: 6 }}>Client says paid</span>}
+                              </td>
+                              <td className="r"><b>{money(i.total)}</b></td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </Paged>
               )
             }
           </Loading>

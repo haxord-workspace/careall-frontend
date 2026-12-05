@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Avatar, FileButton, FileDrop, SecureImg, SecureVideo } from '../../components/files';
 import { Icon } from '../../components/icons';
-import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ, useToast } from '../../components/ui';
+import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ, useToast, Paged, Pager } from '../../components/ui';
 import { post } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { ago, date, dateTime, label } from '../../lib/format';
@@ -38,13 +38,14 @@ export function CandidatesList() {
   const [doc, setDoc] = useState('');
   const [docState, setDocState] = useState<'has' | 'missing'>('has');
   const [offset, setOffset] = useState(0);
+  const [size, setSize] = useState(50);
   const [sel, setSel] = useState<string[]>([]);
   const refData = useQ<{ documentTypes: Array<{ code: string; name: string }> }>(['reference'], '/reference');
   const [bulk, setBulk] = useState(false);
   const dq = useDebounced(q);
   const { can } = useAuth();
   const nav = useNavigate();
-  const list = useQ<{ total: number; counts: Record<string, number>; items: Row[] }>(['candidates'], '/candidates', { tab, q: dq, group, ...(doc ? { doc, docState } : {}), offset, limit: 50 });
+  const list = useQ<{ total: number; counts: Record<string, number>; items: Row[] }>(['candidates'], '/candidates', { tab, q: dq, group, ...(doc ? { doc, docState } : {}), offset, limit: size });
   const ref = useEnter(list.data);
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -159,19 +160,7 @@ export function CandidatesList() {
           }
         </Loading>
       </Card>
-      {list.data && list.data.total > 50 && (
-        <div className="toolbar" style={{ justifyContent: 'center' }}>
-          <Btn small disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 50))}>
-            Previous
-          </Btn>
-          <span className="mut">
-            {offset + 1}–{Math.min(offset + 50, list.data.total)} of {list.data.total}
-          </span>
-          <Btn small disabled={offset + 50 >= list.data.total} onClick={() => setOffset(offset + 50)}>
-            Next
-          </Btn>
-        </div>
-      )}
+      {list.data && <Pager page={Math.floor(offset / size)} size={size} total={list.data.total} onPage={(p) => setOffset(p * size)} onSize={(n) => (setSize(n), setOffset(0))} />}
       {bulk && <BulkPublish ids={sel} onClose={() => setBulk(false)} onDone={() => (setSel([]), setBulk(false), list.refetch())} />}
     </div>
   );
@@ -563,60 +552,64 @@ export function PrivateRequests() {
             q.data!.length === 0 ? (
               <Empty icon="heart" title="No private requests" />
             ) : (
-              <div className="tw">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Requested</th>
-                      <th>Client</th>
-                      <th>Candidate</th>
-                      <th>Sponsor</th>
-                      <th>Documents</th>
-                      <th>Status</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {q.data!.map((r) => (
-                      <tr key={r.id} className="cl" onClick={() => setView(r.id)}>
-                        <td>{dateTime(r.createdAt)}</td>
-                        <td>{r.organisation}</td>
-                        <td>
-                          <b>{r.candidateName}</b>
-                          <div className="mut" style={{ fontSize: 12 }}>{r.passportNumber ?? 'No passport given'}</div>
-                        </td>
-                        <td>
-                          {r.sponsorName}
-                          <div className="mut" style={{ fontSize: 12 }}>{r.sponsorPhone}</div>
-                        </td>
-                        <td>
-                          {REQUEST_DOCS.filter((d) => r[d.key]).map((d) => d.label).join(', ') || <span className="mut">None</span>}
-                        </td>
-                        <td>
-                          <Pill s={r.status} />
-                        </td>
-                        <td onClick={(e) => e.stopPropagation()}>
-                          <div className="acts" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
-                            <Btn small kind="ghost" icon="eye" onClick={() => setView(r.id)}>Details</Btn>
-                            {r.status === 'new' && can('candidates', 'approve') && (
-                              <>
-                                <Btn small kind="g" icon="check" busy={accept.isPending && accept.variables === r.id} onClick={() => accept.mutate(r.id)}>Accept</Btn>
-                                <Btn small kind="ghost" onClick={() => setDecline(r.id)}>Decline</Btn>
-                              </>
-                            )}
-                            {r.status === 'accepted' && !r.placementId && (
-                              <Btn small kind="p" icon="plus" onClick={() => nav(`/staff/candidates/new?request=${r.id}`)}>Register candidate</Btn>
-                            )}
-                          </div>
-                          {r.placementId && r.candidateId && (
-                            <Btn small kind="g" icon="eye" onClick={() => nav(`/staff/candidates/${r.candidateId}`)}>Open candidate</Btn>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <Paged items={q.data!} size={25}>
+                {(rows) => (
+                  <div className="tw">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Requested</th>
+                          <th>Client</th>
+                          <th>Candidate</th>
+                          <th>Sponsor</th>
+                          <th>Documents</th>
+                          <th>Status</th>
+                          <th />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.map((r) => (
+                          <tr key={r.id} className="cl" onClick={() => setView(r.id)}>
+                            <td>{dateTime(r.createdAt)}</td>
+                            <td>{r.organisation}</td>
+                            <td>
+                              <b>{r.candidateName}</b>
+                              <div className="mut" style={{ fontSize: 12 }}>{r.passportNumber ?? 'No passport given'}</div>
+                            </td>
+                            <td>
+                              {r.sponsorName}
+                              <div className="mut" style={{ fontSize: 12 }}>{r.sponsorPhone}</div>
+                            </td>
+                            <td>
+                              {REQUEST_DOCS.filter((d) => r[d.key]).map((d) => d.label).join(', ') || <span className="mut">None</span>}
+                            </td>
+                            <td>
+                              <Pill s={r.status} />
+                            </td>
+                            <td onClick={(e) => e.stopPropagation()}>
+                              <div className="acts" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
+                                <Btn small kind="ghost" icon="eye" onClick={() => setView(r.id)}>Details</Btn>
+                                {r.status === 'new' && can('candidates', 'approve') && (
+                                  <>
+                                    <Btn small kind="g" icon="check" busy={accept.isPending && accept.variables === r.id} onClick={() => accept.mutate(r.id)}>Accept</Btn>
+                                    <Btn small kind="ghost" onClick={() => setDecline(r.id)}>Decline</Btn>
+                                  </>
+                                )}
+                                {r.status === 'accepted' && !r.placementId && (
+                                  <Btn small kind="p" icon="plus" onClick={() => nav(`/staff/candidates/new?request=${r.id}`)}>Register candidate</Btn>
+                                )}
+                              </div>
+                              {r.placementId && r.candidateId && (
+                                <Btn small kind="g" icon="eye" onClick={() => nav(`/staff/candidates/${r.candidateId}`)}>Open candidate</Btn>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Paged>
             )
           }
         </Loading>

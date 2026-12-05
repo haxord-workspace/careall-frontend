@@ -502,3 +502,93 @@ export function Donut({ data, empty = 'No data yet' }: { data: Array<{ name: str
     </div>
   );
 }
+
+// ---------- pagination ----------
+
+/** Page-size choices shown under paged tables. */
+const PAGE_SIZES = [10, 25, 50, 100];
+
+/** Previous / next, the range shown, and a page-size picker. Hidden when everything fits on one page. */
+export function Pager({ page, size, total, onPage, onSize }: { page: number; size: number; total: number; onPage: (p: number) => void; onSize?: (s: number) => void }) {
+  if (total <= Math.min(size, PAGE_SIZES[0])) return null;
+  const pages = Math.max(1, Math.ceil(total / size));
+  const from = total ? page * size + 1 : 0;
+  const to = Math.min(total, (page + 1) * size);
+  return (
+    <div className="pager">
+      <span className="mut">
+        {from}–{to} of {total}
+      </span>
+      <div className="pager-b">
+        <Btn small kind="ghost" icon="left" aria-label="First page" disabled={page === 0} onClick={() => onPage(0)} />
+        <Btn small disabled={page === 0} onClick={() => onPage(page - 1)}>
+          Previous
+        </Btn>
+        <span className="mut">
+          Page {page + 1} of {pages}
+        </span>
+        <Btn small disabled={page >= pages - 1} onClick={() => onPage(page + 1)}>
+          Next
+        </Btn>
+      </div>
+      {onSize && (
+        <label className="mut pager-s">
+          Rows
+          <select value={size} onChange={(e) => onSize(Number(e.target.value))} aria-label="Rows per page">
+            {PAGE_SIZES.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Splits a list into pages and renders the pager under it. Works inside render callbacks
+ * (it is a component, not a hook): `<Paged items={rows}>{(page) => <table>…</table>}</Paged>`.
+ * Goes back to page 1 when `resetKey` changes (for example a filter).
+ */
+export function Paged<T>({ items, size: initial = 25, resetKey, children }: { items: T[]; size?: number; resetKey?: unknown; children: (rows: T[]) => ReactNode }) {
+  const [page, setPage] = useState(0);
+  const [size, setSize] = useState(initial);
+  useEffect(() => setPage(0), [resetKey]);
+  const pages = Math.max(1, Math.ceil(items.length / size));
+  const p = Math.min(page, pages - 1);
+  return (
+    <>
+      {children(items.slice(p * size, (p + 1) * size))}
+      <Pager page={p} size={size} total={items.length} onPage={setPage} onSize={(s) => (setSize(s), setPage(0))} />
+    </>
+  );
+}
+
+/**
+ * Shows the first `step` rows and a "Show more" button, for running-balance lists (ledger statements, day book)
+ * where splitting into pages would hide how the balance was reached.
+ */
+export function ShowMore<T>({ items, step = 100, resetKey, children }: { items: T[]; step?: number; resetKey?: unknown; children: (rows: T[]) => ReactNode }) {
+  const [n, setN] = useState(step);
+  useEffect(() => setN(step), [resetKey, step]);
+  return (
+    <>
+      {children(items.slice(0, n))}
+      {items.length > n && (
+        <div className="pager" style={{ justifyContent: 'center' }}>
+          <span className="mut">
+            Showing {n} of {items.length}
+          </span>
+          <Btn small onClick={() => setN(n + step)}>
+            Show {Math.min(step, items.length - n)} more
+          </Btn>
+          <Btn small kind="ghost" onClick={() => setN(items.length)}>
+            Show all
+          </Btn>
+        </div>
+      )}
+    </>
+  );
+}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FileDrop, LogoImg } from '../../components/files';
-import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, Select, useEnter, useM, useQ, useToast } from '../../components/ui';
+import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, Select, useEnter, useM, useQ, useToast, Paged } from '../../components/ui';
 import { del, patch, post, put } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { date, dateTime, label, today } from '../../lib/format';
@@ -149,21 +149,25 @@ function Rates() {
           <Btn kind="p" small busy={m.isPending} disabled={!v.rate} onClick={() => m.mutate(undefined)}>Add rate</Btn>
         </div>
       )}
-      <div className="tw">
-        <table>
-          <thead><tr><th>Currency</th><th className="r">Rate</th><th>Effective</th><th>Source</th></tr></thead>
-          <tbody>
-            {(q.data ?? []).slice(0, 15).map((r) => (
-              <tr key={r.id}>
-                <td>USD/{r.quoteCurrency}</td>
-                <td className="r">{Number(r.rate).toFixed(4)}</td>
-                <td>{date(r.effectiveOn)}</td>
-                <td>{!r.source || r.source === 'manual' ? <span className="pill vi">Manual</span> : <span className="pill in">Auto · {r.source.replace('auto:', '')}</span>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Paged items={(q.data ?? [])} size={10}>
+        {(rows) => (
+          <div className="tw">
+            <table>
+              <thead><tr><th>Currency</th><th className="r">Rate</th><th>Effective</th><th>Source</th></tr></thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.id}>
+                    <td>USD/{r.quoteCurrency}</td>
+                    <td className="r">{Number(r.rate).toFixed(4)}</td>
+                    <td>{date(r.effectiveOn)}</td>
+                    <td>{!r.source || r.source === 'manual' ? <span className="pill vi">Manual</span> : <span className="pill in">Auto · {r.source.replace('auto:', '')}</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Paged>
     </Card>
   );
 }
@@ -218,20 +222,24 @@ export function Lists() {
               <Btn small kind="p" busy={addC.isPending} disabled={!c.name || c.iso2.length !== 2} onClick={() => addC.mutate(undefined)}>Add</Btn>
             </div>
           )}
-          <div className="tw">
-            <table>
-              <thead><tr><th>Country</th><th>Destination</th><th>Active</th></tr></thead>
-              <tbody>
-                {(countries.data ?? []).map((x) => (
-                  <tr key={x.id}>
-                    <td>{x.name} <span className="mut">{x.iso2}</span></td>
-                    <td><input type="checkbox" disabled={!edit} checked={x.isDestination} onChange={(e) => patchC.mutate({ id: x.id, body: { isDestination: e.target.checked } })} aria-label="Destination" /></td>
-                    <td><input type="checkbox" disabled={!edit} checked={x.isActive} onChange={(e) => patchC.mutate({ id: x.id, body: { isActive: e.target.checked } })} aria-label="Active" /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Paged items={(countries.data ?? [])} size={25}>
+            {(rows) => (
+              <div className="tw">
+                <table>
+                  <thead><tr><th>Country</th><th>Destination</th><th>Active</th></tr></thead>
+                  <tbody>
+                    {rows.map((x) => (
+                      <tr key={x.id}>
+                        <td>{x.name} <span className="mut">{x.iso2}</span></td>
+                        <td><input type="checkbox" disabled={!edit} checked={x.isDestination} onChange={(e) => patchC.mutate({ id: x.id, body: { isDestination: e.target.checked } })} aria-label="Destination" /></td>
+                        <td><input type="checkbox" disabled={!edit} checked={x.isActive} onChange={(e) => patchC.mutate({ id: x.id, body: { isActive: e.target.checked } })} aria-label="Active" /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Paged>
         </Card>
         <Card title="Skills">
           {edit && (
@@ -277,27 +285,31 @@ export function UsersRoles() {
       <Card flat title="Staff">
         <Loading q={users}>
           {() => (
-            <div className="tw">
-              <table>
-                <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Last sign-in</th><th>Status</th><th /></tr></thead>
-                <tbody>
-                  {users.data!.map((u) => (
-                    <tr key={u.id}>
-                      <td><b>{u.fullName}</b><div className="mut" style={{ fontSize: 12 }}>{u.email ?? ''}</div></td>
-                      <td>{u.username}</td><td>{u.roleName}</td><td>{u.lastLoginAt ? dateTime(u.lastLoginAt) : 'Never'}</td><td><Pill s={u.status} /></td>
-                      <td>
-                        {can('users', 'edit') && (
-                          <div className="acts">
-                            <Btn small kind="ghost" onClick={() => setEdit(u)}>Edit</Btn>
-                            {u.id !== me?.id && <Btn small kind="ghost" onClick={() => reset.mutate(u)}>Reset password</Btn>}
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Paged items={users.data!} size={25}>
+              {(rows) => (
+                <div className="tw">
+                  <table>
+                    <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Last sign-in</th><th>Status</th><th /></tr></thead>
+                    <tbody>
+                      {rows.map((u) => (
+                        <tr key={u.id}>
+                          <td><b>{u.fullName}</b><div className="mut" style={{ fontSize: 12 }}>{u.email ?? ''}</div></td>
+                          <td>{u.username}</td><td>{u.roleName}</td><td>{u.lastLoginAt ? dateTime(u.lastLoginAt) : 'Never'}</td><td><Pill s={u.status} /></td>
+                          <td>
+                            {can('users', 'edit') && (
+                              <div className="acts">
+                                <Btn small kind="ghost" onClick={() => setEdit(u)}>Edit</Btn>
+                                {u.id !== me?.id && <Btn small kind="ghost" onClick={() => reset.mutate(u)}>Reset password</Btn>}
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Paged>
           )}
         </Loading>
       </Card>
@@ -400,19 +412,23 @@ export function Periods() {
         <Loading q={q}>
           {() =>
             q.data!.length === 0 ? <Empty icon="clock" title="No periods defined" /> : (
-              <div className="tw">
-                <table>
-                  <thead><tr><th>Period</th><th>From</th><th>To</th><th>Status</th><th /></tr></thead>
-                  <tbody>
-                    {q.data!.map((p) => (
-                      <tr key={p.id}>
-                        <td><b>{p.name}</b></td><td>{date(p.startsOn)}</td><td>{date(p.endsOn)}</td><td><Pill s={p.isClosed ? 'void' : 'active'}>{p.isClosed ? 'Closed' : 'Open'}</Pill></td>
-                        <td>{can('accounting', 'approve') && <Btn small kind={p.isClosed ? 's' : 'd'} onClick={() => toggle.mutate({ id: p.id, close: !p.isClosed })}>{p.isClosed ? 'Reopen' : 'Close'}</Btn>}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <Paged items={q.data!} size={12}>
+                {(rows) => (
+                  <div className="tw">
+                    <table>
+                      <thead><tr><th>Period</th><th>From</th><th>To</th><th>Status</th><th /></tr></thead>
+                      <tbody>
+                        {rows.map((p) => (
+                          <tr key={p.id}>
+                            <td><b>{p.name}</b></td><td>{date(p.startsOn)}</td><td>{date(p.endsOn)}</td><td><Pill s={p.isClosed ? 'void' : 'active'}>{p.isClosed ? 'Closed' : 'Open'}</Pill></td>
+                            <td>{can('accounting', 'approve') && <Btn small kind={p.isClosed ? 's' : 'd'} onClick={() => toggle.mutate({ id: p.id, close: !p.isClosed })}>{p.isClosed ? 'Reopen' : 'Close'}</Btn>}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Paged>
             )
           }
         </Loading>

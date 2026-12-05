@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { CV_COLOURS, CV_LAYOUTS, CvView, DEFAULT_OPTIONS, SAMPLE_CV, type CvOptions, type CvTemplate } from '../../components/cv';
 import { CvDownload, type CvDownloadChoice } from '../../components/cvDownload';
@@ -7,7 +7,7 @@ import { DocPanel } from '../../components/docpanel';
 import { PrivateRequestDetail, REQUEST_DOCS, type PrivateRequest } from '../../components/privateRequest';
 import { FileButton, FileDrop, LogoImg, SecureImg, SecureVideo } from '../../components/files';
 import { Icon } from '../../components/icons';
-import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, useDebounced, useEnter, useM, useQ, useToast } from '../../components/ui';
+import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, useDebounced, useEnter, useM, useQ, useToast, Paged, Pager } from '../../components/ui';
 import { patch, post, put } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { date, dateTime, grad, initials, label, money, today } from '../../lib/format';
@@ -71,7 +71,11 @@ function SelectionRow({ s }: { s: any }) {
 export function PortalCandidates() {
   const [f, setF] = useState({ q: '', religion: '', minAge: '', maxAge: '', experienced: '' });
   const dq = useDebounced(f.q);
-  const list = useQ<{ total: number; items: Array<{ id: string; refNo: string; fullName: string; age: number; religion: string | null; maritalStatus: string | null; experienceYears: number; skills: string[]; photoFileId: string | null }> }>(['portal-candidates'], '/portal/candidates', { q: dq, religion: f.religion, minAge: f.minAge, maxAge: f.maxAge, experienced: f.experienced, limit: 200 });
+  const [page, setPage] = useState(0);
+  const [size, setSize] = useState(24);
+  // Any filter change starts again from the first page.
+  useEffect(() => setPage(0), [dq, f.religion, f.minAge, f.maxAge, f.experienced]);
+  const list = useQ<{ total: number; items: Array<{ id: string; refNo: string; fullName: string; age: number; religion: string | null; maritalStatus: string | null; experienceYears: number; skills: string[]; photoFileId: string | null }> }>(['portal-candidates'], '/portal/candidates', { q: dq, religion: f.religion, minAge: f.minAge, maxAge: f.maxAge, experienced: f.experienced, offset: page * size, limit: size });
   const nav = useNavigate();
   const ref = useEnter(list.data);
   return (
@@ -108,6 +112,7 @@ export function PortalCandidates() {
           )
         }
       </Loading>
+      {list.data && <Pager page={page} size={size} total={list.data.total} onPage={(p) => (setPage(p), window.scrollTo({ top: 0, behavior: 'smooth' }))} onSize={(n) => (setSize(n), setPage(0))} />}
     </div>
   );
 }
@@ -175,7 +180,7 @@ export function PortalSelections() {
       <PageHead title="My selections" sub="Track each candidate from selection to arrival." />
       <Card>
         <Loading q={q}>
-          {() => (q.data!.length === 0 ? <Empty icon="clip" title="No selections yet"><Link to="/portal/candidates">Browse candidates</Link></Empty> : q.data!.map((s) => <SelectionRow key={s.id} s={s} />))}
+          {() => (q.data!.length === 0 ? <Empty icon="clip" title="No selections yet"><Link to="/portal/candidates">Browse candidates</Link></Empty> : <Paged items={q.data!} size={25}>{(rows) => <>{rows.map((s) => <SelectionRow key={s.id} s={s} />)}</>}</Paged>)}
         </Loading>
       </Card>
     </div>
@@ -305,18 +310,22 @@ export function PortalInvoices() {
         <Loading q={q}>
           {() =>
             q.data!.length === 0 ? <Empty icon="doc" title="No invoices yet" /> : (
-              <div className="tw">
-                <table>
-                  <thead><tr><th>Invoice</th><th>Candidate</th><th>Issued</th><th>Due</th><th>Status</th><th className="r">Total</th></tr></thead>
-                  <tbody>
-                    {q.data!.map((i) => (
-                      <tr key={i.id} className="cl" onClick={() => nav(`/portal/invoices/${i.id}`)}>
-                        <td><b>{i.invoice_no}</b></td><td>{i.candidateName} <span className="mut">{i.ref_no}</span></td><td>{date(i.issue_date)}</td><td>{date(i.due_date)}</td><td><Pill s={i.status} />{i.clientReportedPaidAt && <span className="pill ok" style={{ marginLeft: 6 }}>Payment reported</span>}</td><td className="r"><b>{money(i.total, i.currency)}</b></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <Paged items={q.data!} size={25}>
+                {(rows) => (
+                  <div className="tw">
+                    <table>
+                      <thead><tr><th>Invoice</th><th>Candidate</th><th>Issued</th><th>Due</th><th>Status</th><th className="r">Total</th></tr></thead>
+                      <tbody>
+                        {rows.map((i) => (
+                          <tr key={i.id} className="cl" onClick={() => nav(`/portal/invoices/${i.id}`)}>
+                            <td><b>{i.invoice_no}</b></td><td>{i.candidateName} <span className="mut">{i.ref_no}</span></td><td>{date(i.issue_date)}</td><td>{date(i.due_date)}</td><td><Pill s={i.status} />{i.clientReportedPaidAt && <span className="pill ok" style={{ marginLeft: 6 }}>Payment reported</span>}</td><td className="r"><b>{money(i.total, i.currency)}</b></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Paged>
             )
           }
         </Loading>
@@ -421,7 +430,7 @@ export function PortalPrivate() {
       <Card>
         <Loading q={q}>
           {() =>
-            q.data!.length === 0 ? <Empty icon="heart" title="No private requests" /> : q.data!.map((r) => (
+            q.data!.length === 0 ? <Empty icon="heart" title="No private requests" /> : <Paged items={q.data!} size={25}>{(rows) => <>{rows.map((r) => (
               <div key={r.id} className="line-it" style={{ alignItems: 'center', cursor: 'pointer' }} onClick={() => setView(r.id)}>
                 <div style={{ flex: 1 }}>
                   <b>{r.candidateName}</b>
@@ -431,7 +440,7 @@ export function PortalPrivate() {
                 <Btn small kind="s" icon="eye" onClick={(e) => (e.stopPropagation(), setView(r.id))}>Details</Btn>
                 {r.placementId && <Link className="btn sm s" to={`/portal/selections/${r.placementId}`} onClick={(e) => e.stopPropagation()}>Track</Link>}
               </div>
-            ))
+            ))}</>}</Paged>
           }
         </Loading>
       </Card>
@@ -635,7 +644,7 @@ export function PortalTeam() {
       <Card>
         <Loading q={q}>
           {() =>
-            q.data!.map((u) => (
+            <Paged items={q.data!} size={25}>{(rows) => <>{rows.map((u) => (
               <div key={u.id} className="line-it" style={{ alignItems: 'center' }}>
                 <span className={`av ${grad(u.fullName)}`}>{initials(u.fullName)}</span>
                 <div style={{ flex: 1, minWidth: 0 }}>
@@ -647,7 +656,7 @@ export function PortalTeam() {
                 {canEdit(u) && <Btn small kind="s" icon="edit" onClick={() => setEdit(u)}>Edit</Btn>}
                 {isAdmin && u.id !== user?.id && (isOrgAdmin || u.role !== 'org_admin') && <Btn small kind="ghost" onClick={() => status.mutate(u)}>{u.status === 'suspended' ? 'Activate' : 'Suspend'}</Btn>}
               </div>
-            ))
+            ))}</>}</Paged>
           }
         </Loading>
       </Card>

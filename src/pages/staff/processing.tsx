@@ -4,7 +4,7 @@ import { ItemHistoryModal } from '../../components/controls';
 import { DocPanel, type ClientDoc } from '../../components/docpanel';
 import { FileButton, FileDrop } from '../../components/files';
 import { Icon } from '../../components/icons';
-import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ } from '../../components/ui';
+import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ, Paged } from '../../components/ui';
 import { patch, post, put } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { amt, date, dateTime, label, money, today } from '../../lib/format';
@@ -77,35 +77,39 @@ export function ProcessingBoard() {
             </div>
           ) : (
             <Card flat>
-              <div className="tw">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Candidate</th>
-                      <th>Client</th>
-                      <th>Stage</th>
-                      <th>LMIS</th>
-                      <th>Visa</th>
-                      <th>Selected</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {list.data!.map((r) => (
-                      <tr key={r.id} className="cl" onClick={() => nav(`/staff/processing/${r.id}`)}>
-                        <td>
-                          <b>{r.fullName}</b>
-                          <div className="mut" style={{ fontSize: 12 }}>{r.refNo}</div>
-                        </td>
-                        <td>{r.organisation}{r.partner ? ` · ${r.partner}` : ''}</td>
-                        <td>{r.stageName}</td>
-                        <td>{r.lmisStatus ? <span className="pill vi">{label(r.lmisStatus)}</span> : '–'}</td>
-                        <td>{r.hasVisa ? <span className="pill ok">Received</span> : <span className="pill wa">Waiting</span>}</td>
-                        <td>{date(r.selectedAt)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <Paged items={list.data!} size={25}>
+                {(rows) => (
+                  <div className="tw">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Candidate</th>
+                          <th>Client</th>
+                          <th>Stage</th>
+                          <th>LMIS</th>
+                          <th>Visa</th>
+                          <th>Selected</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.map((r) => (
+                          <tr key={r.id} className="cl" onClick={() => nav(`/staff/processing/${r.id}`)}>
+                            <td>
+                              <b>{r.fullName}</b>
+                              <div className="mut" style={{ fontSize: 12 }}>{r.refNo}</div>
+                            </td>
+                            <td>{r.organisation}{r.partner ? ` · ${r.partner}` : ''}</td>
+                            <td>{r.stageName}</td>
+                            <td>{r.lmisStatus ? <span className="pill vi">{label(r.lmisStatus)}</span> : '–'}</td>
+                            <td>{r.hasVisa ? <span className="pill ok">Received</span> : <span className="pill wa">Waiting</span>}</td>
+                            <td>{date(r.selectedAt)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Paged>
             </Card>
           )
         }
@@ -546,26 +550,30 @@ export function Costs() {
         <Loading q={q}>
           {() =>
             q.data!.length === 0 ? <Empty icon="money" title="No costs yet">Add costs from a placement on the LMIS board.</Empty> : (
-              <div className="tw">
-                <table>
-                  <thead>
-                    <tr><th>Date</th><th>Candidate</th><th>Cost</th><th>Paid from</th><th>Voucher</th><th className="r">Original</th><th className="r">USD</th></tr>
-                  </thead>
-                  <tbody>
-                    {q.data!.map((c) => (
-                      <tr key={c.id} style={{ opacity: c.voidedAt ? 0.5 : 1 }}>
-                        <td>{date(c.incurredOn)}</td>
-                        <td><Link to={`/staff/candidates/${c.candidateId}`}>{c.candidateName}</Link> <span className="mut">{c.candidateRef}</span></td>
-                        <td>{c.category} {c.voidedAt && <span className="pill bd">Void</span>} {c.invoiceId && <span className="pill ok">Billed</span>}</td>
-                        <td>{c.paidFrom ?? 'Vendor bill'}</td>
-                        <td>{c.entryNo}</td>
-                        <td className="r">{c.originalCurrency !== 'USD' ? money(c.originalAmount, c.originalCurrency) : ''}</td>
-                        <td className="r">{amt(c.amountUsd)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <Paged items={q.data!} size={25}>
+                {(rows) => (
+                  <div className="tw">
+                    <table>
+                      <thead>
+                        <tr><th>Date</th><th>Candidate</th><th>Cost</th><th>Paid from</th><th>Voucher</th><th className="r">Original</th><th className="r">USD</th></tr>
+                      </thead>
+                      <tbody>
+                        {rows.map((c) => (
+                          <tr key={c.id} style={{ opacity: c.voidedAt ? 0.5 : 1 }}>
+                            <td>{date(c.incurredOn)}</td>
+                            <td><Link to={`/staff/candidates/${c.candidateId}`}>{c.candidateName}</Link> <span className="mut">{c.candidateRef}</span></td>
+                            <td>{c.category} {c.voidedAt && <span className="pill bd">Void</span>} {c.invoiceId && <span className="pill ok">Billed</span>}</td>
+                            <td>{c.paidFrom ?? 'Vendor bill'}</td>
+                            <td>{c.entryNo}</td>
+                            <td className="r">{c.originalCurrency !== 'USD' ? money(c.originalAmount, c.originalCurrency) : ''}</td>
+                            <td className="r">{amt(c.amountUsd)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Paged>
             )
           }
         </Loading>
@@ -585,24 +593,28 @@ export function Guarantee() {
         <Loading q={q}>
           {() =>
             q.data!.length === 0 ? <Empty icon="shield" title="No guarantee cases" /> : (
-              <div className="tw">
-                <table>
-                  <thead><tr><th>Reported</th><th>Candidate</th><th>Client</th><th>Reason</th><th>Guarantee ends</th><th>Outcome</th><th /></tr></thead>
-                  <tbody>
-                    {q.data!.map((g) => (
-                      <tr key={g.id}>
-                        <td>{date(g.reportedOn)}</td>
-                        <td><Link to={`/staff/processing/${g.placementId}`}>{g.candidateName}</Link></td>
-                        <td>{g.organisation}</td>
-                        <td>{g.reason}</td>
-                        <td>{date(g.guaranteeEndsOn)}</td>
-                        <td><Pill s={g.outcome} />{g.refundAmount ? ` ${money(g.refundAmount)}` : ''}</td>
-                        <td>{g.outcome === 'pending' && <Btn small kind="s" onClick={() => setOpen(g.id)}>Resolve</Btn>}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <Paged items={q.data!} size={25}>
+                {(rows) => (
+                  <div className="tw">
+                    <table>
+                      <thead><tr><th>Reported</th><th>Candidate</th><th>Client</th><th>Reason</th><th>Guarantee ends</th><th>Outcome</th><th /></tr></thead>
+                      <tbody>
+                        {rows.map((g) => (
+                          <tr key={g.id}>
+                            <td>{date(g.reportedOn)}</td>
+                            <td><Link to={`/staff/processing/${g.placementId}`}>{g.candidateName}</Link></td>
+                            <td>{g.organisation}</td>
+                            <td>{g.reason}</td>
+                            <td>{date(g.guaranteeEndsOn)}</td>
+                            <td><Pill s={g.outcome} />{g.refundAmount ? ` ${money(g.refundAmount)}` : ''}</td>
+                            <td>{g.outcome === 'pending' && <Btn small kind="s" onClick={() => setOpen(g.id)}>Resolve</Btn>}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Paged>
             )
           }
         </Loading>

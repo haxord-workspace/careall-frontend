@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Avatar, FileDrop, LogoImg } from '../../components/files';
 import { Icon } from '../../components/icons';
-import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Pill, Select, useEnter, useM, useQ, useToast } from '../../components/ui';
+import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Paged, Pill, Select, useEnter, useM, useQ, useToast } from '../../components/ui';
 import { fileUrl, patch, post } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { date, dateTime, label, money } from '../../lib/format';
@@ -20,7 +20,7 @@ interface Org {
   partners: number;
   logoFileId: string | null;
   logoUrl: string | null;
-  stats: { selected: number; inProcess: number; departed: number; outstanding: string };
+  stats: { selected: number; inProcess: number; departed: number; outstanding: string; invoiced: string; received: string };
 }
 
 /** Shows a newly issued one-time password once, so staff can pass it to the user. */
@@ -89,6 +89,14 @@ export function Clients() {
                     <b>{o.stats.inProcess}</b>
                     <span>Departed</span>
                     <b>{o.stats.departed}</b>
+                    {can('invoices') && (
+                      <>
+                        <span>Total invoiced</span>
+                        <b>{money(o.stats.invoiced)}</b>
+                        <span>Total received</span>
+                        <b>{money(o.stats.received)}</b>
+                      </>
+                    )}
                     <span>Outstanding</span>
                     <b>{money(o.stats.outstanding)}</b>
                   </div>
@@ -241,7 +249,7 @@ export function ClientDetail() {
       <div style={{ flex: 1, minWidth: 0 }}>
         <b>{u.fullName}</b>
         <div className="mut" style={{ fontSize: 12 }}>
-          {u.username} · {u.roleName} · last sign-in {u.lastLoginAt ? dateTime(u.lastLoginAt) : 'never'}
+          {u.username} · {u.roleName}{u.partnerName ? ` · ${u.partnerName}` : ''} · last sign-in {u.lastLoginAt ? dateTime(u.lastLoginAt) : 'never'}
         </div>
       </div>
       <Pill s={u.status} />
@@ -264,6 +272,8 @@ export function ClientDetail() {
     <Loading q={q}>
       {() => {
         const o = q.data;
+        // Everyone who can sign in for this client: organisation level first, then each partner office.
+        const allUsers = [...o.users, ...o.partners.flatMap((p: any) => p.users.map((u: any) => ({ ...u, partnerName: p.name })))];
         return (
           <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
             <div className="crumb" data-a>
@@ -283,12 +293,17 @@ export function ClientDetail() {
               <Kpi icon="clip" tone="p" value={o.stats.selected} label="Active selections" />
               <Kpi icon="plane" tone="v" value={o.stats.inProcess} label="In process" />
               <Kpi icon="check" tone="g" value={o.stats.departed} label="Departed" />
+              {can('invoices') && <Kpi icon="doc" tone="c" value={money(o.stats.invoiced)} label="Total invoiced" />}
+              {can('invoices') && <Kpi icon="check" tone="g" value={money(o.stats.received)} label="Total received" />}
               <Kpi icon="money" tone="a" value={money(o.stats.outstanding)} label="Outstanding" />
             </div>
-            <Card title={`Selected candidates (${o.selections.length})`}>
-              {o.selections.length === 0 ? (
-                <Empty icon="clip" title="No candidates selected yet" />
-              ) : (
+            <div className="g2 client-split">
+              <Card title={`Selected candidates (${o.selections.length})`}>
+                {o.selections.length === 0 ? (
+                  <Empty icon="clip" title="No candidates selected yet" />
+                ) : (
+                  <Paged items={o.selections} size={10}>
+                    {(rows: any[]) => (
                 <div className="tw">
                   <table>
                     <thead>
@@ -301,7 +316,7 @@ export function ClientDetail() {
                       </tr>
                     </thead>
                     <tbody>
-                      {o.selections.map((p: any) => (
+                      {rows.map((p: any) => (
                         <tr key={p.id} className="cl" onClick={() => nav(`/staff/processing/${p.id}`)}>
                           <td>
                             <div className="who">
@@ -325,32 +340,40 @@ export function ClientDetail() {
                     </tbody>
                   </table>
                 </div>
-              )}
-            </Card>
-            <Card title="Organisation users">{o.users.length ? o.users.map(userRow) : <Empty title="No users" />}</Card>
-            {o.partners.map((p: any) => (
-              <Card
-                key={p.id}
-                title={
-                  <div>
-                    <h2>{p.name}</h2>
-                    <span className="mut">{[p.office, p.city].filter(Boolean).join(' · ')}</span>
-                  </div>
-                }
-                actions={
-                  <>
-                    <Pill s={p.status} />
-                    {can('clients', 'edit') && (
-                      <Btn small kind="ghost" onClick={() => pstatus.mutate({ id: p.id, status: p.status === 'active' ? 'suspended' : 'active' })}>
-                        {p.status === 'active' ? 'Suspend partner' : 'Activate partner'}
-                      </Btn>
                     )}
-                  </>
-                }
-              >
-                {p.users.length ? p.users.map(userRow) : <Empty title="No users" />}
+                  </Paged>
+                )}
               </Card>
-            ))}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 20, minWidth: 0 }}>
+                <Card title={`Users (${allUsers.length})`}>
+                  {allUsers.length ? <Paged items={allUsers} size={10}>{(rows) => <>{rows.map(userRow)}</>}</Paged> : <Empty title="No users" />}
+                </Card>
+                {o.partners.length > 0 && (
+                  <Card title={`Partners (${o.partners.length})`}>
+                    <Paged items={o.partners as any[]} size={10}>
+                      {(rows) => (
+                        <>
+                          {rows.map((p: any) => (
+                            <div key={p.id} className="line-it" style={{ alignItems: 'center' }}>
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <b>{p.name}</b>
+                                <div className="mut" style={{ fontSize: 12 }}>{[p.office, p.city, `${p.users.length} user${p.users.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</div>
+                              </div>
+                              <Pill s={p.status} />
+                              {can('clients', 'edit') && (
+                                <Btn small kind="ghost" onClick={() => pstatus.mutate({ id: p.id, status: p.status === 'active' ? 'suspended' : 'active' })}>
+                                  {p.status === 'active' ? 'Suspend' : 'Activate'}
+                                </Btn>
+                              )}
+                            </div>
+                          ))}
+                        </>
+                      )}
+                    </Paged>
+                  </Card>
+                )}
+              </div>
+            </div>
             {modal === 'edit' && <OrgModal org={o} onClose={() => setModal('')} onDone={() => (setModal(''), reload())} />}
             {modal === 'partner' && <PartnerModal orgId={o.id} onClose={() => setModal('')} onDone={(r) => (setModal(''), reload(), setTemp({ who: r.admin.username, password: r.admin.temporaryPassword }))} />}
             {modal === 'user' && <ClientUserModal orgId={o.id} partners={o.partners} onClose={() => setModal('')} onDone={(r) => (setModal(''), reload(), setTemp({ who: r.username, password: r.temporaryPassword }))} />}
