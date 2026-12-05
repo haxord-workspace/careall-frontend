@@ -453,32 +453,43 @@ tr.grp td { background: #eef2ff; font-weight: 800; color: #3730a3; font-size: 12
 .inv .ih { display: flex; justify-content: space-between; gap: 20px; border-bottom: 4px solid var(--p1); padding-bottom: 16px; flex-wrap: wrap; }
 
 /* login */
-/* Login: one blue canvas across the whole page, sign-in form in a frosted "liquid glass" card. */
-.lg2 { display: flex; min-height: 100vh; width: 100%; position: relative; overflow: hidden; color: #fff; background: radial-gradient(900px 600px at 85% 10%, rgba(56, 189, 248, .45), transparent 60%), radial-gradient(800px 600px at 10% 90%, rgba(99, 102, 241, .55), transparent 60%), linear-gradient(140deg, #1e1b6b, #1d4ed8 55%, #0369a1); }
-.lg2:before, .lg2:after { content: ''; position: absolute; border-radius: 50%; pointer-events: none; filter: blur(2px); }
-.lg2:before { width: 520px; height: 520px; right: 8%; top: -160px; background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, .28), rgba(255, 255, 255, .04) 70%); }
-.lg2:after { width: 460px; height: 460px; left: -140px; bottom: -180px; background: radial-gradient(circle at 70% 30%, rgba(125, 211, 252, .35), rgba(255, 255, 255, .03) 70%); }
-.lg2 > * { position: relative; z-index: 1; }
+/* Login: deep blue canvas with slow drifting light, sign-in form in a dark "liquid glass" card. */
+.lg2 { display: flex; min-height: 100vh; width: 100%; position: relative; overflow: hidden; color: #fff; isolation: isolate;
+  background: radial-gradient(1200px 800px at 75% 20%, #12307a 0%, transparent 60%), radial-gradient(1000px 700px at 10% 100%, #1b1a5c 0%, transparent 60%), linear-gradient(160deg, #070d2b 0%, #0b1a4a 45%, #071733 100%); }
+.lg2:before, .lg2:after, .lg2 .r:before { content: ''; position: absolute; border-radius: 50%; pointer-events: none; z-index: -1; filter: blur(70px); opacity: .75; }
+.lg2:before { width: 560px; height: 560px; right: 6%; top: -120px; background: radial-gradient(circle, #2563eb, transparent 70%); animation: lg-drift 18s ease-in-out infinite alternate; }
+.lg2:after { width: 520px; height: 520px; left: -120px; bottom: -160px; background: radial-gradient(circle, #6d28d9, transparent 70%); opacity: .55; animation: lg-drift 22s ease-in-out infinite alternate-reverse; }
+.lg2 .r:before { width: 380px; height: 380px; right: 18%; bottom: 8%; background: radial-gradient(circle, #0891b2, transparent 70%); opacity: .5; animation: lg-drift 16s ease-in-out infinite alternate; }
+@keyframes lg-drift { from { transform: translate(0, 0) scale(1); } to { transform: translate(60px, 40px) scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .lg2:before, .lg2:after, .lg2 .r:before { animation: none; } }
 .lg2 .l { flex: 1.1; padding: 56px; display: flex; flex-direction: column; justify-content: space-between; }
-.lg2 h1 { font-size: 40px; line-height: 1.1; font-weight: 800; letter-spacing: -1px; max-width: 480px; }
-.lg2 .ft2 { display: flex; flex-direction: column; gap: 12px; margin-top: 26px; }
-.lg2 .ft2 div { display: flex; gap: 12px; align-items: center; opacity: .95; }
-.lg2 .ft2 .ic { background: rgba(255, 255, 255, .18); border-radius: 10px; padding: 6px; width: 30px; height: 30px; }
-.lg2 .r { flex: 1; display: flex; align-items: center; justify-content: center; padding: 40px 22px; }
-.lg2 form { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 16px; padding: 34px 30px; border-radius: 28px; position: relative; overflow: hidden;
-  background: linear-gradient(160deg, rgba(255, 255, 255, .26), rgba(255, 255, 255, .08));
-  border: 1px solid rgba(255, 255, 255, .38);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), inset 0 -1px 0 rgba(255, 255, 255, .12), 0 30px 60px -20px rgba(8, 15, 60, .55);
-  -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%); }
-.lg2 form:before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: radial-gradient(420px 160px at 20% -10%, rgba(255, 255, 255, .45), transparent 70%); }
-.lg2 form > * { position: relative; }
-.lg2 form .mut { color: rgba(255, 255, 255, .78); }
-.lg2 form .f label { color: rgba(255, 255, 255, .92); }
-.lg2 form input { background: rgba(255, 255, 255, .92); border-color: rgba(255, 255, 255, .6); color: #0f172a; }
-.lg2 form .tabs { background: rgba(255, 255, 255, .18); }
-.lg2 form .tabs button { color: rgba(255, 255, 255, .85); }
-.lg2 form .tabs button.on { background: #fff; color: #1e3a8a; }
-.lg2 form .btn.p { background: #fff; color: #1d4ed8; box-shadow: 0 12px 24px -12px rgba(8, 15, 60, .6); }
+.lg2 h1 { font-size: 40px; line-height: 1.12; font-weight: 800; letter-spacing: -1px; max-width: 480px; background: linear-gradient(180deg, #fff 30%, #a5b4fc); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.lg2 .l small { color: rgba(203, 213, 255, .6); }
+.lg2 .ft2 { display: flex; flex-direction: column; gap: 12px; margin-top: 26px; color: rgba(226, 232, 255, .82); }
+.lg2 .ft2 div { display: flex; gap: 12px; align-items: center; }
+.lg2 .ft2 .ic { background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .12); border-radius: 10px; padding: 6px; width: 30px; height: 30px; }
+.lg2 .r { flex: 1; display: flex; align-items: center; justify-content: center; padding: 40px 22px; position: relative; }
+/* The glass: low white tint, strong blur, a light rim that is brighter on the top-left edge, a soft sheen. */
+.lg2 form { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 16px; padding: 36px 32px; border-radius: 30px; position: relative;
+  background: linear-gradient(145deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, .025) 55%, rgba(255, 255, 255, .05));
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .22), inset 0 -10px 30px -18px rgba(147, 197, 253, .35), 0 40px 80px -30px rgba(0, 0, 0, .7), 0 0 0 1px rgba(255, 255, 255, .04);
+  -webkit-backdrop-filter: blur(28px) saturate(160%); backdrop-filter: blur(28px) saturate(160%); }
+.lg2 form:before { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: linear-gradient(140deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, .06) 35%, rgba(255, 255, 255, .02) 65%, rgba(165, 180, 252, .35));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+.lg2 form:after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: radial-gradient(380px 140px at 15% -5%, rgba(255, 255, 255, .14), transparent 70%); }
+.lg2 form > * { position: relative; z-index: 1; }
+.lg2 form h2 { color: #fff; }
+.lg2 form .mut { color: rgba(203, 213, 255, .66); }
+.lg2 form .f label { color: rgba(226, 232, 255, .85); }
+.lg2 form input { background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .14); color: #fff; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .25); transition: border-color .2s, background .2s, box-shadow .2s; }
+.lg2 form input:focus { background: rgba(255, 255, 255, .1); border-color: rgba(147, 197, 253, .7); box-shadow: 0 0 0 4px rgba(96, 165, 250, .18); outline: none; }
+.lg2 form input:-webkit-autofill { -webkit-text-fill-color: #fff; -webkit-box-shadow: 0 0 0 100px #16224f inset; caret-color: #fff; }
+.lg2 form .pw-eye { color: rgba(226, 232, 255, .7); }
+.lg2 form .tabs { background: rgba(0, 0, 0, .22); border: 1px solid rgba(255, 255, 255, .08); }
+.lg2 form .tabs button { color: rgba(226, 232, 255, .7); }
+.lg2 form .tabs button.on { background: rgba(255, 255, 255, .14); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 6px 16px -8px rgba(0, 0, 0, .6); }
+.lg2 form .btn.p { background: linear-gradient(135deg, #3b82f6, #6366f1); color: #fff; border: 1px solid rgba(255, 255, 255, .18); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 14px 30px -12px rgba(59, 130, 246, .7); }
 
 /* mobile: native-style bottom tab bar */
 .tabbar { display: none; }
