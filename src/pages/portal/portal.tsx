@@ -5,7 +5,7 @@ import { CvDownload, type CvDownloadChoice } from '../../components/cvDownload';
 import { fileUrl } from '../../lib/api';
 import { DocPanel } from '../../components/docpanel';
 import { PrivateRequestDetail, REQUEST_DOCS, type PrivateRequest } from '../../components/privateRequest';
-import { FileButton, FileDrop, SecureImg, SecureVideo } from '../../components/files';
+import { FileButton, FileDrop, LogoImg, SecureImg, SecureVideo } from '../../components/files';
 import { Icon } from '../../components/icons';
 import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, useDebounced, useEnter, useM, useQ, useToast } from '../../components/ui';
 import { patch, post, put } from '../../lib/api';
@@ -546,9 +546,9 @@ export function PortalTemplate() {
                       {field('email', 'Email', 'office@…')}
                     </div>
                     {field('website', 'Website', 'www.…')}
-                    {t.logoUrl && (
+                    {(t.logoUrl || t.logoFileId) && (
                       <div className="logo-prev">
-                        <img src={t.logoUrl} alt="Your logo" />
+                        <LogoImg src={t.logoUrl} fileId={t.logoFileId} alt="Your logo" fallback={<Icon n="image" />} />
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <b>Your logo</b>
                           <div className="mut" style={{ fontSize: 12.5 }}>{t.logoFileId === q.data?.logoFileId ? 'Shown on your CVs.' : 'Save the template to use this logo.'}</div>
@@ -559,7 +559,7 @@ export function PortalTemplate() {
                     <FileDrop
                       kind="logo"
                       accept="image/png,image/jpeg,image/svg+xml,image/webp"
-                      label={t.logoUrl ? 'Replace logo' : 'Your logo'}
+                      label={t.logoUrl || t.logoFileId ? 'Replace logo' : 'Your logo'}
                       hint="PNG or SVG, transparent background"
                       previewId={t.logoFileId}
                       onUploaded={async (id) => {

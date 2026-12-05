@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { initials, label } from '../lib/format';
-import { SecureImg } from './files';
+import { LogoImg, SecureImg } from './files';
 
 /** Layouts a client can pick. The order here is the order of the gallery. */
 export const CV_LAYOUTS = [
@@ -68,6 +68,8 @@ export interface CvTemplate {
   contactLine: string | null;
   footerText: string | null;
   logoUrl: string | null;
+  /** The logo's file, used to load it through the signed-in route if the public address fails. */
+  logoFileId?: string | null;
   /** Leave the logo off completely (no initials either). */
   noLogo?: boolean;
   options?: Partial<CvOptions> | null;
@@ -220,7 +222,7 @@ function Logo({ t, size = 56 }: { t: CvTemplate; size?: number }) {
   if (t.noLogo) return null;
   return (
     <span className="cv-logo" style={{ width: size, height: size }}>
-      {t.logoUrl ? <img src={t.logoUrl} alt="" /> : initials(t.displayName)}
+      {t.logoUrl || t.logoFileId ? <LogoImg src={t.logoUrl} fileId={t.logoFileId} fallback={initials(t.displayName)} /> : initials(t.displayName)}
     </span>
   );
 }

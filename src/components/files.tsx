@@ -4,6 +4,41 @@ import { initials, grad } from '../lib/format';
 import { Icon } from './icons';
 import { useToast } from './ui';
 
+/**
+ * A logo from its public address. If that address fails (for example a storage URL browsers cannot read),
+ * it loads the same file through the signed-in file route instead, so a saved logo always shows.
+ */
+export function LogoImg({ src, fileId, alt = '', fallback = null, style }: { src: string | null | undefined; fileId?: string | null; alt?: string; fallback?: ReactNode; style?: React.CSSProperties }) {
+  const [url, setUrl] = useState<string | null>(src ?? null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setUrl(src ?? null);
+    setFailed(false);
+  }, [src]);
+  useEffect(() => {
+    if (url || !fileId || failed) return;
+    let live = true;
+    fileUrl(fileId).then((u) => live && setUrl(u), () => live && setFailed(true));
+    return () => {
+      live = false;
+    };
+  }, [url, fileId, failed]);
+  if (failed || (!url && !fileId)) return <>{fallback}</>;
+  if (!url) return null;
+  return (
+    <img
+      src={url}
+      alt={alt}
+      style={style}
+      onError={() => {
+        // The public address did not load: try the signed-in route once, otherwise show the fallback.
+        if (fileId && !url.startsWith('blob:')) setUrl(null);
+        else setFailed(true);
+      }}
+    />
+  );
+}
+
 /** Shows a protected image (photo, logo) fetched with the user's token. Nothing is public. */
 export function SecureImg({ id, alt, fallback }: { id: string | null | undefined; alt: string; fallback?: ReactNode }) {
   const [src, setSrc] = useState<string | null>(null);

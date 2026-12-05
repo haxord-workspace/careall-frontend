@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { FileDrop } from '../../components/files';
+import { FileDrop, LogoImg } from '../../components/files';
 import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, Select, useEnter, useM, useQ, useToast } from '../../components/ui';
 import { del, patch, post, put } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
@@ -45,7 +45,7 @@ export function SettingsPage() {
                   </div>
                   <div style={{ marginTop: 12 }}>
                     <FileDrop kind="logo" accept="image/png,image/jpeg,image/svg+xml,image/webp" label="Company logo" hint="PNG or SVG. Served from the CDN." previewId={s.company.logo_file_id} onUploaded={(id) => set('company', { ...s.company, logo_file_id: id })} />
-                    {s.branding?.logoUrl && <img src={s.branding.logoUrl} alt="Current logo" style={{ height: 48, marginTop: 10, borderRadius: 10 }} />}
+                    {(s.branding?.logoUrl || s.company.logo_file_id) && <LogoImg src={s.branding?.logoUrl} fileId={s.company.logo_file_id} alt="Current logo" style={{ height: 48, marginTop: 10, borderRadius: 10 }} />}
                   </div>
                 </SettingCard>
                 <SettingCard k="tax" title="Tax" value={{ rate: Number(s.tax.rate), base: s.tax.base }}>
