@@ -59,6 +59,14 @@ export function Login() {
       </div>
       <div className="r">
         <form onSubmit={submit}>
+          {/* The left panel (brand and tagline) is hidden on phones, so the card carries the brand there. */}
+          <div className="brand lg-mb" style={{ padding: 0 }}>
+            <span className="logo">C</span>
+            <span>
+              Careall
+              <small>Foreign Employment Agency</small>
+            </span>
+          </div>
           <div>
             <h2 style={{ fontSize: 26, fontWeight: 800 }}>Sign in</h2>
             <p className="mut">{portal === 'staff' ? 'Careall staff workspace' : 'Client portal for recruitment agencies'}</p>
