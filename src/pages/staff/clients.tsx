@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { FileDrop, LogoImg } from '../../components/files';
 import { Icon } from '../../components/icons';
 import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Pill, Select, useEnter, useM, useQ, useToast } from '../../components/ui';
-import { patch, post } from '../../lib/api';
+import { fileUrl, patch, post } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { date, dateTime, label, money } from '../../lib/format';
 import type { Country } from './candidateNew';
@@ -17,6 +18,8 @@ interface Org {
   guaranteeMonths: number | null;
   taxRate: string | null;
   partners: number;
+  logoFileId: string | null;
+  logoUrl: string | null;
   stats: { selected: number; inProcess: number; departed: number; outstanding: string };
 }
 
@@ -65,7 +68,11 @@ export function Clients() {
               {q.data!.map((o) => (
                 <div key={o.id} className="card" data-a style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 10 }} onClick={() => nav(`/staff/clients/${o.id}`)}>
                   <div className="who">
-                    <span className="av lg bg-g">{o.shortName.slice(0, 2).toUpperCase()}</span>
+                    {o.logoFileId ? (
+                      <span className="av lg org-logo"><LogoImg src={o.logoUrl} fileId={o.logoFileId} alt="" fallback={o.shortName.slice(0, 2).toUpperCase()} /></span>
+                    ) : (
+                      <span className="av lg bg-g">{o.shortName.slice(0, 2).toUpperCase()}</span>
+                    )}
                     <div style={{ minWidth: 0 }}>
                       <b>{o.name}</b>
                       <small>
@@ -112,7 +119,10 @@ function OrgModal({ org, onClose, onDone }: { org?: Record<string, any>; onClose
     contactEmail: org?.contactEmail ?? '',
     adminUsername: '',
     adminName: '',
+    logoFileId: (org?.logoFileId as string | null) ?? null,
+    logoUrl: (org?.logoUrl as string | null) ?? null,
   });
+  const toast = useToast();
   const num = (x: string | number) => (x === '' || x === null ? null : Number(x));
   const body = {
     name: v.name,
@@ -124,6 +134,8 @@ function OrgModal({ org, onClose, onDone }: { org?: Record<string, any>; onClose
     contactName: v.contactName || null,
     contactPhone: v.contactPhone || null,
     contactEmail: v.contactEmail || null,
+    // Only send the logo when it was added or changed (null removes it).
+    ...(v.logoFileId !== ((org?.logoFileId as string | null) ?? null) ? { logoFileId: v.logoFileId } : {}),
   };
   const m = useM(() => (org ? patch(`/organisations/${org.id}`, body) : post('/organisations', { ...body, countryId: v.countryId, admin: { username: v.adminUsername, fullName: v.adminName } })), { ok: org ? 'Saved' : 'Organisation created', onDone });
   const s = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement>) => setV({ ...v, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
@@ -164,6 +176,34 @@ function OrgModal({ org, onClose, onDone }: { org?: Record<string, any>; onClose
         <Field label="Contact email">
           <input type="email" value={v.contactEmail} onChange={s('contactEmail')} />
         </Field>
+      </div>
+      <b>Logo (optional)</b>
+      <p className="mut" style={{ fontSize: 12.5, margin: '2px 0 8px' }}>Shown on the client card and used on their CVs until the client uploads their own.</p>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 14 }}>
+        {v.logoFileId && (
+          <div className="logo-prev">
+            <LogoImg src={v.logoUrl} fileId={v.logoFileId} alt="Organisation logo" fallback={<Icon n="image" />} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <b>Organisation logo</b>
+              <div className="mut" style={{ fontSize: 12.5 }}>{org ? 'Save to apply changes.' : 'Added when you save.'}</div>
+            </div>
+            <Btn small kind="ghost" icon="trash" onClick={() => setV({ ...v, logoFileId: null, logoUrl: null })}>Remove</Btn>
+          </div>
+        )}
+        <FileDrop
+          kind="logo"
+          accept="image/png,image/jpeg,image/svg+xml,image/webp"
+          label={v.logoFileId ? 'Replace logo' : 'Upload logo'}
+          hint="PNG or SVG, transparent background"
+          onUploaded={async (id) => {
+            try {
+              const url = await fileUrl(id);
+              setV((x) => ({ ...x, logoFileId: id, logoUrl: url }));
+            } catch (e) {
+              toast((e as Error).message, 'err');
+            }
+          }}
+        />
       </div>
       {!org && (
         <>
@@ -224,6 +264,11 @@ export function ClientDetail() {
             <div className="crumb" data-a>
               <Link to="/staff/clients">Clients</Link> / {o.shortName}
             </div>
+            {o.logoFileId && (
+              <div className="org-logo-lg" data-a>
+                <LogoImg src={o.logoUrl} fileId={o.logoFileId} alt={`${o.shortName} logo`} />
+              </div>
+            )}
             <PageHead title={o.name} sub={`${o.code} · ${o.country}${o.taxExempt ? ' · tax exempt' : o.taxRate ? ` · tax ${o.taxRate}%` : ''}`}>
               {can('clients', 'edit') && <Btn icon="edit" onClick={() => setModal('edit')}>Edit</Btn>}
               {can('clients', 'create') && <Btn kind="p" icon="plus" onClick={() => setModal('partner')}>Add partner</Btn>}
