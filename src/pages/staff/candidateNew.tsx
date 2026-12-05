@@ -1,8 +1,8 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router';
 import { FileDrop } from '../../components/files';
 import { Icon } from '../../components/icons';
-import { Btn, Card, Field, PageHead, Select, fieldErrors, useEnter, useQ, useToast } from '../../components/ui';
+import { Btn, Card, Field, PageHead, Select, fieldErrors, useEnter, useM, useQ, useToast } from '../../components/ui';
 import { patch, post } from '../../lib/api';
 import { today } from '../../lib/format';
 
@@ -288,6 +288,23 @@ export function CandidateNew() {
   const ref = useEnter(step);
   const set = (p: Partial<CandidateDraft>) => setD((x) => ({ ...x, ...p }));
   const setP = (p: Partial<CandidateDraft['passport']>) => setD((x) => ({ ...x, passport: { ...x.passport, ...p } }));
+  // Opened from a client's private request: prefill what the client gave, then link the new profile to it.
+  const [params] = useSearchParams();
+  const requestId = params.get('request');
+  const reqs = useQ<Array<{ id: string; organisation: string; candidateName: string | null; passportNumber: string | null; status: string; placementId: string | null }>>(['private-requests'], requestId ? '/private-requests' : null);
+  const req = reqs.data?.find((r) => r.id === requestId) ?? null;
+  const [prefilled, setPrefilled] = useState(false);
+  useEffect(() => {
+    if (!req || prefilled) return;
+    setPrefilled(true);
+    setD((x) => ({ ...x, candidateType: 'private', fullName: x.fullName || req.candidateName || '', passport: { ...x.passport, number: x.passport.number || req.passportNumber || '' } }));
+  }, [req, prefilled]);
+  const linkReq = useM(() => post(`/private-requests/${requestId}/decide`, { accept: true, candidateId: created!.id }), {
+    ok: 'Linked to the request. She is now processed like any selected candidate.',
+    invalidate: [['private-requests'], ['candidates']],
+    onDone: () => nav(`/staff/candidates/${created!.id}`),
+  });
+  const canLink = Boolean(req && (req.status === 'new' || (req.status === 'accepted' && !req.placementId)));
 
   async function runCheck() {
     setBusy(true);
@@ -332,6 +349,11 @@ export function CandidateNew() {
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <PageHead title="Add candidate" sub="Check eligibility first, then build the profile, upload the photos and publish." />
+      {req && (
+        <div className="cvf-pos" style={{ borderRadius: 10 }}>
+          Registering <b>{req.candidateName}</b> for <b>{req.organisation}</b>'s private request. Fill in everything as for any candidate: photos, video, passport scan and documents. At the end, link her to the request to start processing.
+        </div>
+      )}
       <div className="steps" data-a>
         {STEPS.map((s, i) => (
           <div key={s} className={`step ${i === step ? 'on' : i < step ? 'dn' : ''}`}>
@@ -425,7 +447,20 @@ export function CandidateNew() {
       {step === 5 && created && (
         <Card title="6. Publish to clients">
           {d.candidateType === 'private' ? (
-            <p className="mut">Private candidates are never published. Link this profile to the client's private request instead.</p>
+            canLink ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <p className="mut" style={{ margin: 0 }}>
+                  Private candidates are not published to other clients. Link this profile to {req!.organisation}'s request: the placement is created for them and she goes through processing, documents and invoicing like any selected candidate.
+                </p>
+                <div className="acts">
+                  <Btn kind="g" icon="link" busy={linkReq.isPending} onClick={() => linkReq.mutate(undefined)}>
+                    Link to {req!.organisation}'s request
+                  </Btn>
+                </div>
+              </div>
+            ) : (
+              <p className="mut">Private candidates are not published to other clients. Link this profile to the client's request from Candidates → Private requests.</p>
+            )
           ) : (
             <PublishBox id={created.id} onDone={() => nav(`/staff/candidates/${created.id}`)} />
           )}
