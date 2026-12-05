@@ -540,15 +540,23 @@ function AddDocument({ candidateId, onClose, onDone }: { candidateId: string; on
 
 export function PrivateRequests() {
   const q = useQ<PrivateRequest[]>(['private-requests'], '/private-requests');
-  const [open, setOpen] = useState<{ id: string; link: boolean } | null>(null);
+  const { can } = useAuth();
+  const [decline, setDecline] = useState<string | null>(null);
   const [view, setView] = useState<string | null>(null);
+  // Accepting opens the registration screen straight away; the profile is linked to the request when created.
+  const accept = useM((id: string) => post(`/private-requests/${id}/decide`, { accept: true, candidateId: null }).then(() => id), {
+    ok: 'Request accepted. Register the candidate now.',
+    invalidate: [['private-requests'], ['badges']],
+    onDone: (id) => nav(`/staff/candidates/new?request=${id}`),
+  });
+  const declineM = useM((id: string) => post(`/private-requests/${id}/decide`, { accept: false, candidateId: null }), { ok: 'Request declined', invalidate: [['badges']], onDone: () => (setDecline(null), setView(null), q.refetch()) });
   const shown = view ? q.data?.find((r) => r.id === view) : undefined;
   const pending = (r: PrivateRequest) => r.status === 'new' || (r.status === 'accepted' && !r.placementId);
   const nav = useNavigate();
   const ref = useEnter(q.data);
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <PageHead title="Private requests" sub="Register the requested candidate with all their details, photos and documents, then link the profile to the request. From then on the candidate is processed like any other." />
+      <PageHead title="Private requests" sub="Accept a request to register the candidate. The new profile is added to the request with the client's documents, and is then processed like any other selected candidate." />
       <Card flat>
         <Loading q={q}>
           {() =>
@@ -590,11 +598,14 @@ export function PrivateRequests() {
                         <td onClick={(e) => e.stopPropagation()}>
                           <div className="acts" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
                             <Btn small kind="ghost" icon="eye" onClick={() => setView(r.id)}>Details</Btn>
-                            {pending(r) && (
+                            {r.status === 'new' && can('candidates', 'approve') && (
                               <>
-                                <Btn small icon="plus" onClick={() => nav(`/staff/candidates/new?request=${r.id}`)}>Register candidate</Btn>
-                                <Btn small kind="s" onClick={() => setOpen({ id: r.id, link: r.status === 'accepted' })}>{r.status === 'new' ? 'Accept' : 'Link profile'}</Btn>
+                                <Btn small kind="g" icon="check" busy={accept.isPending && accept.variables === r.id} onClick={() => accept.mutate(r.id)}>Accept</Btn>
+                                <Btn small kind="ghost" onClick={() => setDecline(r.id)}>Decline</Btn>
                               </>
+                            )}
+                            {r.status === 'accepted' && !r.placementId && (
+                              <Btn small kind="p" icon="plus" onClick={() => nav(`/staff/candidates/new?request=${r.id}`)}>Register candidate</Btn>
                             )}
                           </div>
                           {r.placementId && r.candidateId && (
@@ -615,47 +626,34 @@ export function PrivateRequests() {
           r={shown}
           onClose={() => setView(null)}
           footer={
-            pending(shown) ? (
+            shown.status === 'new' && can('candidates', 'approve') ? (
               <>
-                <Btn icon="plus" onClick={() => nav(`/staff/candidates/new?request=${shown.id}`)}>Register candidate</Btn>
-                <Btn kind="p" onClick={() => (setView(null), setOpen({ id: shown.id, link: shown.status === 'accepted' }))}>{shown.status === 'new' ? 'Accept' : 'Link profile'}</Btn>
+                <Btn kind="ghost" onClick={() => setDecline(shown.id)}>Decline</Btn>
+                <Btn kind="g" icon="check" busy={accept.isPending} onClick={() => accept.mutate(shown.id)}>Accept and register</Btn>
               </>
+            ) : pending(shown) ? (
+              <Btn kind="p" icon="plus" onClick={() => nav(`/staff/candidates/new?request=${shown.id}`)}>Register candidate</Btn>
             ) : shown.candidateId ? (
               <Btn kind="g" icon="eye" onClick={() => nav(`/staff/candidates/${shown.candidateId}`)}>Open candidate</Btn>
             ) : undefined
           }
         />
       )}
-      {open && <Decide id={open.id} link={open.link} onClose={() => setOpen(null)} onDone={() => (setOpen(null), q.refetch())} />}
+      {decline && (
+        <Modal
+          title="Decline this request?"
+          onClose={() => setDecline(null)}
+          footer={
+            <>
+              <Btn onClick={() => setDecline(null)}>Cancel</Btn>
+              <Btn kind="d" busy={declineM.isPending} onClick={() => declineM.mutate(decline)}>Decline</Btn>
+            </>
+          }
+        >
+          <p className="mut">The client sees the request as declined. This cannot be undone.</p>
+        </Modal>
+      )}
     </div>
-  );
-}
-
-function Decide({ id, link, onClose, onDone }: { id: string; link: boolean; onClose: () => void; onDone: () => void }) {
-  const cands = useQ<{ items: Row[] }>(['candidates', 'private'], '/candidates', { tab: 'private', limit: 200 });
-  const [cid, setCid] = useState('');
-  const m = useM((accept: boolean) => post(`/private-requests/${id}/decide`, { accept, candidateId: accept ? cid || null : null }), { ok: 'Saved', invalidate: [['badges']], onDone });
-  return (
-    <Modal
-      title={link ? 'Link a profile to this request' : 'Accept private request'}
-      onClose={onClose}
-      footer={
-        <>
-          {!link && (
-            <Btn kind="d" busy={m.isPending} onClick={() => m.mutate(false)}>
-              Decline
-            </Btn>
-          )}
-          <Btn kind="g" busy={m.isPending} disabled={link && !cid} onClick={() => m.mutate(true)}>
-            {cid ? 'Accept and start processing' : 'Accept'}
-          </Btn>
-        </>
-      }
-    >
-      <Field label="Private candidate profile" hint="Linking a profile creates the placement for this client; processing, documents and invoices then work as for any selected candidate">
-        <Select value={cid} onChange={setCid} options={(cands.data?.items ?? []).filter((c) => !c.clientName).map((c) => ({ value: c.id, label: `${c.fullName} · ${c.refNo}` }))} placeholder={link ? 'Choose the registered profile' : 'Accept without linking yet'} />
-      </Field>
-    </Modal>
   );
 }
 

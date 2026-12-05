@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router';
 import { FileButton, FileDrop } from '../../components/files';
 import { REQUEST_DOCS, type PrivateRequest } from '../../components/privateRequest';
@@ -286,6 +287,7 @@ export function CandidateNew() {
   const [busy, setBusy] = useState(false);
   const toast = useToast();
   const nav = useNavigate();
+  const qc = useQueryClient();
   const ref = useEnter(step);
   const set = (p: Partial<CandidateDraft>) => setD((x) => ({ ...x, ...p }));
   const setP = (p: Partial<CandidateDraft['passport']>) => setD((x) => ({ ...x, passport: { ...x.passport, ...p } }));
@@ -300,12 +302,10 @@ export function CandidateNew() {
     setPrefilled(true);
     setD((x) => ({ ...x, candidateType: 'private', fullName: x.fullName || req.candidateName || '', passport: { ...x.passport, number: x.passport.number || req.passportNumber || '' } }));
   }, [req, prefilled]);
-  const linkReq = useM(() => post(`/private-requests/${requestId}/decide`, { accept: true, candidateId: created!.id }), {
-    ok: 'Linked to the request. The candidate is now processed like any selected candidate.',
-    invalidate: [['private-requests'], ['candidates'], ['badges']],
-    onDone: () => nav(`/staff/candidates/${created!.id}`),
-  });
-  const canLink = Boolean(req && (req.status === 'new' || (req.status === 'accepted' && !req.placementId)));
+  // Registration from an accepted private request: the new profile is linked to the request as soon as it is
+  // created, so the client's selection starts at once. No separate linking step.
+  const forRequest = Boolean(req && req.status === 'accepted' && !req.placementId);
+  const [linked, setLinked] = useState(false);
 
   async function runCheck() {
     setBusy(true);
@@ -324,7 +324,17 @@ export function CandidateNew() {
     try {
       const r = await post<{ id: string; refNo: string }>('/candidates', toBody(d));
       setCreated(r);
-      toast(`Profile ${r.refNo} created`);
+      if (forRequest) {
+        try {
+          await post(`/private-requests/${requestId}/decide`, { accept: true, candidateId: r.id });
+          setLinked(true);
+          qc.invalidateQueries({ queryKey: ['private-requests'] });
+          qc.invalidateQueries({ queryKey: ['badges'] });
+          toast(`Profile ${r.refNo} created for ${req!.organisation}'s request`);
+        } catch (e) {
+          toast(`Profile ${r.refNo} created, but it could not be added to the request: ${(e as Error).message}`, 'err');
+        }
+      } else toast(`Profile ${r.refNo} created`);
       setStep(4);
     } catch (e) {
       setErrors(fieldErrors(e));
@@ -352,7 +362,13 @@ export function CandidateNew() {
       <PageHead title="Add candidate" sub="Check eligibility first, then build the profile, upload the photos and publish." />
       {req && (
         <div className="cvf-pos" style={{ borderRadius: 10 }}>
-          Registering <b>{req.candidateName}</b> for <b>{req.organisation}</b>'s private request. Fill in everything as for any candidate: photos, video, passport scan and documents. At the end, link the profile to the request to start processing. The client's documents are added to the candidate's file when you link.
+          {req.status === 'new' ? (
+            <>Accept <b>{req.organisation}</b>'s request for <b>{req.candidateName}</b> first, from Candidates → Private requests.</>
+          ) : req.placementId || linked ? (
+            <>This profile is {req.organisation}'s private candidate. Processing, documents and invoicing now work as for any selected candidate.</>
+          ) : (
+            <>Registering <b>{req.candidateName}</b> for <b>{req.organisation}</b>'s accepted request. Fill in everything as for any candidate. When you create the profile it is added to the request, with the client's documents, and processing starts.</>
+          )}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
             {REQUEST_DOCS.filter((d) => req[d.key]).map((d) => (
               <FileButton key={d.key} id={req[d.key]}>{d.label}</FileButton>
@@ -453,20 +469,7 @@ export function CandidateNew() {
       {step === 5 && created && (
         <Card title="6. Publish to clients">
           {d.candidateType === 'private' ? (
-            canLink ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <p className="mut" style={{ margin: 0 }}>
-                  Private candidates are not published to other clients. Link this profile to {req!.organisation}'s request: the placement is created for them and the candidate goes through processing, documents and invoicing like any selected candidate.
-                </p>
-                <div className="acts">
-                  <Btn kind="g" icon="link" busy={linkReq.isPending} onClick={() => linkReq.mutate(undefined)}>
-                    Link to {req!.organisation}'s request
-                  </Btn>
-                </div>
-              </div>
-            ) : (
-              <p className="mut">Private candidates are not published to other clients. Link this profile to the client's request from Candidates → Private requests.</p>
-            )
+            <p className="mut">Private candidates are not published to other clients. They are processed for the client who requested them.</p>
           ) : (
             <PublishBox id={created.id} onDone={() => nav(`/staff/candidates/${created.id}`)} />
           )}
@@ -482,16 +485,22 @@ export function CandidateNew() {
           </Btn>
         )}
         {step === 3 && (
-          <Btn kind="g" icon="check" busy={busy} onClick={create}>
+          <Btn kind="g" icon="check" busy={busy} disabled={Boolean(requestId) && !forRequest} title={requestId && !forRequest ? 'Accept the request first' : undefined} onClick={create}>
             Create profile
           </Btn>
         )}
         {step === 4 && (
           <div className="acts">
             <Btn onClick={() => nav(`/staff/candidates/${created!.id}`)}>Save as draft</Btn>
-            <Btn kind="p" onClick={() => setStep(5)} disabled={d.candidateType === 'regular' && !media.photo}>
-              Continue to publish
-            </Btn>
+            {d.candidateType === 'private' ? (
+              <Btn kind="p" icon="check" onClick={() => nav(`/staff/candidates/${created!.id}`)}>
+                Finish
+              </Btn>
+            ) : (
+              <Btn kind="p" onClick={() => setStep(5)} disabled={!media.photo}>
+                Continue to publish
+              </Btn>
+            )}
           </div>
         )}
         {step === 5 && <Btn onClick={() => nav(`/staff/candidates/${created!.id}`)}>Publish later</Btn>}
