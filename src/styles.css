@@ -597,3 +597,12 @@ tbody tr.cl:focus, .vrow:focus, .dd .it:focus { outline: 2px solid #6366f1; outl
 /* Client page: selected candidates (wider) beside users and partners */
 .g2.client-split { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); align-items: start; }
 @media (max-width: 1100px) { .g2.client-split { grid-template-columns: minmax(0, 1fr); } }
+
+/* Client user rows (staff client page): details, then actions underneath */
+.urow { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.urow:last-child { border-bottom: 0; }
+.urow-top { display: flex; align-items: flex-start; gap: 12px; }
+.urow-who { flex: 1; min-width: 0; }
+.urow-who b { display: block; overflow-wrap: anywhere; }
+.urow-who .mut { font-size: 12px; overflow-wrap: anywhere; }
+.urow-acts { display: flex; flex-wrap: wrap; gap: 6px; padding-left: 44px; }

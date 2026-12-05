@@ -5,7 +5,7 @@ import { Icon } from '../../components/icons';
 import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Paged, Pill, Select, useEnter, useM, useQ, useToast } from '../../components/ui';
 import { fileUrl, patch, post } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { date, dateTime, label, money } from '../../lib/format';
+import { date, dateTime, grad, initials, label, money } from '../../lib/format';
 import type { Country } from './candidateNew';
 
 interface Org {
@@ -243,28 +243,33 @@ export function ClientDetail() {
   const status = useM((v: { id: string; status: string }) => patch(`/client-users/${v.id}`, { status: v.status }), { ok: 'Saved', onDone: reload });
   const reset = useM((u: { id: string; username: string }) => post<{ temporaryPassword: string }>(`/admin/users/${u.id}/reset-password`).then((r) => ({ ...r, username: u.username })), { onDone: (r) => setTemp({ who: r.username, password: r.temporaryPassword }) });
   const pstatus = useM((v: { id: string; status: string }) => patch(`/partners/${v.id}`, { status: v.status }), { ok: 'Partner updated', onDone: reload });
+  // Narrow right-hand column: details on top, actions on their own row underneath.
   const userRow = (u: any) => (
-    <div key={u.id} className="line-it" style={{ alignItems: 'center' }}>
-      <span className="av sm bg-c">{u.fullName.slice(0, 1)}</span>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <b>{u.fullName}</b>
-        <div className="mut" style={{ fontSize: 12 }}>
-          {u.username} · {u.roleName}{u.partnerName ? ` · ${u.partnerName}` : ''} · last sign-in {u.lastLoginAt ? dateTime(u.lastLoginAt) : 'never'}
+    <div key={u.id} className="urow">
+      <div className="urow-top">
+        <span className={`av sm ${grad(u.fullName)}`}>{initials(u.fullName)}</span>
+        <div className="urow-who">
+          <b>{u.fullName}</b>
+          <div className="mut">
+            {u.username} · {u.roleName}
+            {u.partnerName ? ` · ${u.partnerName}` : ''}
+          </div>
+          <div className="mut">Last sign-in {u.lastLoginAt ? dateTime(u.lastLoginAt) : 'never'}</div>
         </div>
+        <Pill s={u.status} />
       </div>
-      <Pill s={u.status} />
       {can('clients', 'edit') && (
-        <>
+        <div className="urow-acts">
           <Btn small kind="s" icon="edit" onClick={() => setEditUser(u)}>
             Edit
           </Btn>
-          <Btn small kind="ghost" onClick={() => reset.mutate({ id: u.id, username: u.username })}>
+          <Btn small kind="ghost" icon="lock" onClick={() => reset.mutate({ id: u.id, username: u.username })}>
             Reset password
           </Btn>
           <Btn small kind="ghost" onClick={() => status.mutate({ id: u.id, status: u.status === 'suspended' ? 'active' : 'suspended' })}>
             {u.status === 'suspended' ? 'Activate' : 'Suspend'}
           </Btn>
-        </>
+        </div>
       )}
     </div>
   );
