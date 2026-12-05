@@ -596,7 +596,7 @@ export function PrivateRequests() {
 function Decide({ id, link, onClose, onDone }: { id: string; link: boolean; onClose: () => void; onDone: () => void }) {
   const cands = useQ<{ items: Row[] }>(['candidates', 'private'], '/candidates', { tab: 'private', limit: 200 });
   const [cid, setCid] = useState('');
-  const m = useM((accept: boolean) => post(`/private-requests/${id}/decide`, { accept, candidateId: accept ? cid || null : null }), { ok: 'Saved', onDone });
+  const m = useM((accept: boolean) => post(`/private-requests/${id}/decide`, { accept, candidateId: accept ? cid || null : null }), { ok: 'Saved', invalidate: [['badges']], onDone });
   return (
     <Modal
       title={link ? 'Link a profile to this request' : 'Decide private request'}

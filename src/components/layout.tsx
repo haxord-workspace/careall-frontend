@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { post } from '../lib/api';
@@ -13,6 +14,8 @@ interface NavItem {
   icon: string;
   tone: string;
   to?: string;
+  /** Count key when it differs from `to` (the badges API is keyed by page path). */
+  badge?: string;
   perm?: string;
   children?: Array<{ label: string; to: string; perm?: string; action?: 'view' | 'create' | 'edit' | 'approve' }>;
 }
@@ -40,7 +43,7 @@ export const STAFF_NAV: NavItem[] = [
   { label: 'Clients', icon: 'building', tone: 'bg-g', to: '/staff/clients', perm: 'clients' },
   { label: 'Invoices', icon: 'doc', tone: 'bg-a', to: '/staff/accounting/invoices', perm: 'invoices' },
   // Accounting is its own section: opening it swaps the sidebar for ACCOUNTING_NAV.
-  { label: 'Accounting', icon: 'book', tone: 'bg-r', to: '/staff/accounting/day-book', perm: 'accounting' },
+  { label: 'Accounting', icon: 'book', tone: 'bg-r', to: '/staff/accounting/day-book', badge: '/staff/accounting/vouchers', perm: 'accounting' },
   {
     label: 'Settings', icon: 'gear', tone: 'bg-v', perm: 'settings',
     children: [
@@ -107,7 +110,21 @@ const PORTAL_TABS = [
   { label: 'Invoices', icon: 'doc', to: '/portal/invoices' },
 ];
 
-function Sidebar({ items, open, onNav, portal, section, rail }: { items: NavItem[]; open: boolean; onNav: () => void; portal: boolean; section?: string; rail: boolean }) {
+/** Pages whose count means "new since you last opened it": opening the page clears it. */
+const SEEN_KEYS = ['/staff/processing', '/portal/invoices', '/portal/selections', '/portal/private-requests'];
+
+/** Small count bubble for the sidebar and tab bar. */
+function Count({ n }: { n: number }) {
+  if (!n) return null;
+  return (
+    <span className="nbadge" aria-label={`${n} new`}>
+      {n > 99 ? '99+' : n}
+    </span>
+  );
+}
+
+function Sidebar({ items, open, onNav, portal, section, rail, badges }: { items: NavItem[]; open: boolean; onNav: () => void; portal: boolean; section?: string; rail: boolean; badges: Record<string, number> }) {
+  const countOf = (key?: string) => (key ? (badges[key] ?? 0) : 0);
   const { can, user, logout } = useAuth();
   const loc = useLocation();
   const nav = useNavigate();
@@ -166,6 +183,7 @@ function Sidebar({ items, open, onNav, portal, section, rail }: { items: NavItem
                   <Icon n={i.icon} size="sm" />
                 </span>
                 <span className="nvl">{i.label}</span>
+                <Count n={i.children.filter((c) => !c.perm || can(c.perm, c.action ?? 'view')).reduce((a, c) => a + countOf(c.to), 0)} />
                 <Icon n="chev" size="sm" className="cvx" />
               </button>
               {(rail ? fly?.label === i.label : exp[i.label]) && (
@@ -176,6 +194,7 @@ function Sidebar({ items, open, onNav, portal, section, rail }: { items: NavItem
                     .map((c) => (
                       <Link key={c.to} to={c.to} className={isOn(c.to) ? 'on' : ''} onClick={onNav}>
                         {c.label}
+                        <Count n={countOf(c.to)} />
                       </Link>
                     ))}
                 </div>
@@ -187,6 +206,7 @@ function Sidebar({ items, open, onNav, portal, section, rail }: { items: NavItem
                 <Icon n={i.icon} size="sm" />
               </span>
               <span className="nvl">{i.label}</span>
+              <Count n={countOf(i.badge ?? i.to)} />
             </NavLink>
           ),
         )}
@@ -376,6 +396,18 @@ export function Shell({ portal }: { portal: boolean }) {
   }, []);
   const { can } = useAuth();
   const loc = useLocation();
+  // Sidebar counts: refreshed every minute, on focus and on every page change.
+  const qc = useQueryClient();
+  const badges = useQ<Record<string, number>>(['badges'], '/badges');
+  useEffect(() => {
+    const t = window.setInterval(() => qc.invalidateQueries({ queryKey: ['badges'] }), 60_000);
+    return () => window.clearInterval(t);
+  }, [qc]);
+  useEffect(() => {
+    const key = SEEN_KEYS.find((k) => loc.pathname === k || loc.pathname.startsWith(`${k}/`));
+    if (key) post('/badges/seen', { key }).then(() => qc.invalidateQueries({ queryKey: ['badges'] }), () => undefined);
+    else qc.invalidateQueries({ queryKey: ['badges'] });
+  }, [loc.pathname, qc]);
   const inAccounting = !portal && loc.pathname.startsWith('/staff/accounting');
   const items = portal ? PORTAL_NAV : inAccounting ? ACCOUNTING_NAV : STAFF_NAV;
   const tabs = (portal ? PORTAL_TABS : STAFF_TABS).filter((t) => !('perm' in t) || !t.perm || can(t.perm as string));
@@ -385,7 +417,7 @@ export function Shell({ portal }: { portal: boolean }) {
   }, [loc.pathname]);
   return (
     <div className={`app${hidden ? ' side-off' : ''}`}>
-      <Sidebar items={items} open={open} onNav={() => setOpen(false)} portal={portal} section={inAccounting ? 'Accounting' : undefined} rail={hidden} />
+      <Sidebar items={items} open={open} onNav={() => setOpen(false)} portal={portal} section={inAccounting ? 'Accounting' : undefined} rail={hidden} badges={badges.data ?? {}} />
       <div className={`scrim ${open ? 'open' : ''}`} onClick={() => setOpen(false)} />
       <div className="main">
         <header className="top">
@@ -418,7 +450,10 @@ export function Shell({ portal }: { portal: boolean }) {
       <nav className="tabbar" aria-label="Quick navigation">
         {tabs.map((t) => (
           <NavLink key={t.to} to={t.to} end={t.to === '/staff' || t.to === '/portal'} className={({ isActive }) => (isActive ? 'on' : '')}>
-            <Icon n={t.icon} />
+            <span className="tb-ic">
+              <Icon n={t.icon} />
+              <Count n={badges.data?.[t.to] ?? 0} />
+            </span>
             {t.label}
           </NavLink>
         ))}

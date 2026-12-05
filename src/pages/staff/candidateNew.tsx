@@ -301,7 +301,7 @@ export function CandidateNew() {
   }, [req, prefilled]);
   const linkReq = useM(() => post(`/private-requests/${requestId}/decide`, { accept: true, candidateId: created!.id }), {
     ok: 'Linked to the request. She is now processed like any selected candidate.',
-    invalidate: [['private-requests'], ['candidates']],
+    invalidate: [['private-requests'], ['candidates'], ['badges']],
     onDone: () => nav(`/staff/candidates/${created!.id}`),
   });
   const canLink = Boolean(req && (req.status === 'new' || (req.status === 'accepted' && !req.placementId)));

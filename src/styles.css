@@ -468,6 +468,15 @@ tr.grp td { background: #eef2ff; font-weight: 800; color: #3730a3; font-size: 12
 /* mobile: native-style bottom tab bar */
 .tabbar { display: none; }
 .menu-b { display: none; }
+/* Sidebar and tab-bar counts (components/layout.tsx Count) */
+.nbadge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: #f43f5e; color: #fff; font-size: 11px; font-weight: 800; line-height: 20px; text-align: center; flex: none; box-shadow: 0 0 0 2px rgba(15, 42, 120, .6); }
+.nv .nbadge + .cvx { margin-left: 8px; }
+.sub a .nbadge { box-shadow: none; }
+.tb-ic { position: relative; display: inline-flex; }
+.tb-ic .nbadge { position: absolute; top: -6px; right: -12px; margin: 0; min-width: 18px; height: 18px; line-height: 18px; font-size: 10px; padding: 0 5px; box-shadow: 0 0 0 2px #fff; }
+@media (min-width: 981px) {
+  .app.side-off .nv .nbadge { position: absolute; top: 2px; right: 6px; margin: 0; min-width: 18px; height: 18px; line-height: 18px; font-size: 10px; padding: 0 5px; }
+}
 /* Desktop: collapse the sidebar to an icon rail (Shell, Ctrl + B). Phones keep the drawer. */
 @media (min-width: 981px) {
   .side { transition: flex-basis .22s ease, padding .22s ease; }
