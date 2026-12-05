@@ -4,6 +4,7 @@ import { CV_COLOURS, CV_LAYOUTS, CvView, DEFAULT_OPTIONS, SAMPLE_CV, type CvOpti
 import { CvDownload, type CvDownloadChoice } from '../../components/cvDownload';
 import { fileUrl } from '../../lib/api';
 import { DocPanel } from '../../components/docpanel';
+import { PrivateRequestDetail, REQUEST_DOCS, type PrivateRequest } from '../../components/privateRequest';
 import { FileButton, FileDrop, SecureImg, SecureVideo } from '../../components/files';
 import { Icon } from '../../components/icons';
 import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, useDebounced, useEnter, useM, useQ, useToast } from '../../components/ui';
@@ -387,44 +388,86 @@ function MarkPaidModal({ i, onClose, onDone }: { i: InvoiceData; onClose: () => 
   );
 }
 
+const EMPTY_PRIVATE = { candidateName: '', passportNumber: '', sponsorName: '', sponsorPhone: '', notes: '', passportFileId: '', visaFileId: '', agreementFileId: '', labourIdFileId: '' };
+
 export function PortalPrivate() {
-  const q = useQ<any[]>(['portal-private'], '/portal/private-requests');
+  const q = useQ<PrivateRequest[]>(['portal-private'], '/portal/private-requests');
   const [open, setOpen] = useState(false);
-  const [v, setV] = useState({ candidateName: '', passportNumber: '', relativeName: '', relativePhone: '', notes: '' });
+  const [view, setView] = useState<string | null>(null);
+  const [v, setV] = useState(EMPTY_PRIVATE);
   const { can } = useAuth();
-  const m = useM(() => post('/portal/private-requests', { ...v, passportNumber: v.passportNumber || null, relativePhone: v.relativePhone || null, notes: v.notes || null }), { ok: 'Request sent to Careall', onDone: () => (setOpen(false), setV({ candidateName: '', passportNumber: '', relativeName: '', relativePhone: '', notes: '' }), q.refetch()) });
+  const m = useM(
+    () =>
+      post('/portal/private-requests', {
+        candidateName: v.candidateName,
+        passportNumber: v.passportNumber || null,
+        sponsorName: v.sponsorName,
+        sponsorPhone: v.sponsorPhone || null,
+        notes: v.notes || null,
+        passportFileId: v.passportFileId,
+        visaFileId: v.visaFileId || null,
+        agreementFileId: v.agreementFileId || null,
+        labourIdFileId: v.labourIdFileId || null,
+      }),
+    { ok: 'Request sent to Careall', onDone: () => (setOpen(false), setV(EMPTY_PRIVATE), q.refetch()) },
+  );
   const ref = useEnter(q.data);
+  const shown = view ? q.data?.find((r) => r.id === view) : undefined;
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <PageHead title="Private requests" sub="Ask Careall to process a specific person, for example the relative of someone already working for your sponsor.">
+      <PageHead title="Private requests" sub="Ask Careall to process a specific person your sponsor has asked for. Send the passport copy and any visa, agreement or Labour ID you already have.">
         {can('portal', 'create') && <Btn kind="p" icon="plus" onClick={() => setOpen(true)}>New request</Btn>}
       </PageHead>
       <Card>
         <Loading q={q}>
           {() =>
             q.data!.length === 0 ? <Empty icon="heart" title="No private requests" /> : q.data!.map((r) => (
-              <div key={r.id} className="line-it" style={{ alignItems: 'center' }}>
+              <div key={r.id} className="line-it" style={{ alignItems: 'center', cursor: 'pointer' }} onClick={() => setView(r.id)}>
                 <div style={{ flex: 1 }}>
                   <b>{r.candidateName}</b>
-                  <div className="mut" style={{ fontSize: 12 }}>Relative: {r.relativeName} · sent {date(r.createdAt)}</div>
+                  <div className="mut" style={{ fontSize: 12 }}>Sponsor: {r.sponsorName} · sent {date(r.createdAt)} · {REQUEST_DOCS.filter((d) => r[d.key]).length} of {REQUEST_DOCS.length} documents</div>
                 </div>
                 <Pill s={r.status} />
-                {r.placementId && <Link className="btn sm s" to={`/portal/selections/${r.placementId}`}>Track</Link>}
+                <Btn small kind="s" icon="eye" onClick={(e) => (e.stopPropagation(), setView(r.id))}>Details</Btn>
+                {r.placementId && <Link className="btn sm s" to={`/portal/selections/${r.placementId}`} onClick={(e) => e.stopPropagation()}>Track</Link>}
               </div>
             ))
           }
         </Loading>
       </Card>
+      {shown && <PrivateRequestDetail r={shown} clientCanEdit={can('portal', 'create')} onChanged={() => q.refetch()} onClose={() => setView(null)} />}
       {open && (
-        <Modal title="New private request" onClose={() => setOpen(false)} footer={<Btn kind="p" busy={m.isPending} disabled={!v.candidateName || !v.relativeName} onClick={() => m.mutate(undefined)}>Send</Btn>}>
-          <p className="mut"><Icon n="lock" size="sm" /> Names, passport and phone are encrypted.</p>
+        <Modal
+          title="New private request"
+          onClose={() => setOpen(false)}
+          footer={
+            <Btn kind="p" busy={m.isPending} disabled={!v.candidateName.trim() || !v.sponsorName.trim() || !v.passportFileId} onClick={() => m.mutate(undefined)}>
+              Send
+            </Btn>
+          }
+        >
+          <p className="mut"><Icon n="lock" size="sm" /> Names, passport, phone and documents are encrypted.</p>
           <div className="fg">
             <Field label="Candidate name"><input value={v.candidateName} onChange={(e) => setV({ ...v, candidateName: e.target.value })} /></Field>
             <Field label="Passport number"><input value={v.passportNumber} onChange={(e) => setV({ ...v, passportNumber: e.target.value.toUpperCase() })} /></Field>
-            <Field label="Relative abroad"><input value={v.relativeName} onChange={(e) => setV({ ...v, relativeName: e.target.value })} /></Field>
-            <Field label="Relative's phone"><input value={v.relativePhone} onChange={(e) => setV({ ...v, relativePhone: e.target.value })} /></Field>
+            <Field label="Sponsor name"><input value={v.sponsorName} onChange={(e) => setV({ ...v, sponsorName: e.target.value })} /></Field>
+            <Field label="Sponsor's phone"><input value={v.sponsorPhone} onChange={(e) => setV({ ...v, sponsorPhone: e.target.value })} /></Field>
             <Field label="Notes" span><textarea value={v.notes} onChange={(e) => setV({ ...v, notes: e.target.value })} /></Field>
           </div>
+          <h4 style={{ margin: '14px 0 8px' }}>Documents</h4>
+          <div className="fg">
+            {REQUEST_DOCS.map((d) => (
+              <FileDrop
+                key={d.key}
+                kind="document"
+                accept="image/*,application/pdf"
+                label={d.required ? `${d.label} (required)` : `${d.label} (if you have it)`}
+                previewId={v[d.key] || null}
+                onUploaded={(id) => setV((x) => ({ ...x, [d.key]: id }))}
+              />
+            ))}
+          </div>
+          {!v.passportFileId && <p className="mut" style={{ fontSize: 12, marginTop: 8 }}>Upload the passport copy to send the request.</p>}
         </Modal>
       )}
     </div>

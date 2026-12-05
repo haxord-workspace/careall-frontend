@@ -6,6 +6,7 @@ import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, ReasonModal, S
 import { post } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { ago, date, dateTime, label } from '../../lib/format';
+import { PrivateRequestDetail, REQUEST_DOCS, type PrivateRequest } from '../../components/privateRequest';
 import { EMPTY, PersonalFields, PublishBox, SkillsFields, saveCandidate, type CandidateDraft, type Country } from './candidateNew';
 
 interface Row {
@@ -25,6 +26,7 @@ interface Row {
   lmisStatus: string | null;
   group: string;
   createdAt: string;
+  docs: string[];
 }
 
 const GROUPS = ['Draft', 'Published', 'In process', 'Departed', 'Rejected'];
@@ -33,13 +35,16 @@ export function CandidatesList() {
   const [tab, setTab] = useState<'all' | 'regular' | 'private' | 'draft'>('all');
   const [q, setQ] = useState('');
   const [group, setGroup] = useState('');
+  const [doc, setDoc] = useState('');
+  const [docState, setDocState] = useState<'has' | 'missing'>('has');
   const [offset, setOffset] = useState(0);
   const [sel, setSel] = useState<string[]>([]);
+  const refData = useQ<{ documentTypes: Array<{ code: string; name: string }> }>(['reference'], '/reference');
   const [bulk, setBulk] = useState(false);
   const dq = useDebounced(q);
   const { can } = useAuth();
   const nav = useNavigate();
-  const list = useQ<{ total: number; counts: Record<string, number>; items: Row[] }>(['candidates'], '/candidates', { tab, q: dq, group, offset, limit: 50 });
+  const list = useQ<{ total: number; counts: Record<string, number>; items: Row[] }>(['candidates'], '/candidates', { tab, q: dq, group, ...(doc ? { doc, docState } : {}), offset, limit: 50 });
   const ref = useEnter(list.data);
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -75,6 +80,23 @@ export function CandidatesList() {
             {g}
           </button>
         ))}
+        <span className="mut" style={{ fontSize: 12, marginLeft: 6 }}>Documents</span>
+        <Select
+          aria-label="Filter by document"
+          value={doc}
+          onChange={(x) => (setDoc(x), setOffset(0))}
+          placeholder="Any document"
+          style={{ minWidth: 200 }}
+          options={(refData.data?.documentTypes ?? []).map((d) => ({ value: d.code, label: d.name }))}
+        />
+        {doc && (
+          <Select
+            aria-label="Has or missing the document"
+            value={docState}
+            onChange={(x) => (setDocState(x as 'has' | 'missing'), setOffset(0))}
+            options={[{ value: 'has', label: 'Has it' }, { value: 'missing', label: 'Missing' }]}
+          />
+        )}
         {sel.length > 0 && can('candidates', 'approve') && (
           <Btn kind="g" small icon="globe" onClick={() => setBulk(true)}>
             Publish {sel.length} selected
@@ -392,7 +414,7 @@ export function CandidateDetail() {
                 <FileDrop kind="photo" accept="image/*" image label="Full-length photo" previewId={c.media.full_photo} onUploaded={(f) => attach('full_photo', f)} />
                 <FileDrop kind="video" accept="video/*" label="Introduction video" previewId={c.media.intro_video} onUploaded={(f) => attach('intro_video', f)} />
                 <FileDrop kind="passport" accept="image/*,application/pdf" label="Passport scan" previewId={c.media.passport_scan} onUploaded={(f) => attach('passport_scan', f)} />
-                <FileDrop kind="document" accept="image/*,application/pdf" label="COC certificate" previewId={c.media.coc} onUploaded={(f) => attach('coc', f)} />
+                <FileDrop kind="document" accept="image/*,application/pdf" label="Police clearance certificate (PCC)" previewId={c.media.coc} onUploaded={(f) => attach('coc', f)} />
               </div>
               {c.media.intro_video && (
                 <div style={{ marginTop: 16, maxWidth: 520 }}>
@@ -527,8 +549,11 @@ function AddDocument({ candidateId, onClose, onDone }: { candidateId: string; on
 }
 
 export function PrivateRequests() {
-  const q = useQ<Array<{ id: string; organisation: string; candidateName: string; passportNumber: string | null; relativeName: string; relativePhone: string | null; notes: string | null; status: string; createdAt: string; candidateId: string | null; placementId: string | null }>>(['private-requests'], '/private-requests');
+  const q = useQ<PrivateRequest[]>(['private-requests'], '/private-requests');
   const [open, setOpen] = useState<{ id: string; link: boolean } | null>(null);
+  const [view, setView] = useState<string | null>(null);
+  const shown = view ? q.data?.find((r) => r.id === view) : undefined;
+  const pending = (r: PrivateRequest) => r.status === 'new' || (r.status === 'accepted' && !r.placementId);
   const nav = useNavigate();
   const ref = useEnter(q.data);
   return (
@@ -547,14 +572,15 @@ export function PrivateRequests() {
                       <th>Requested</th>
                       <th>Client</th>
                       <th>Candidate</th>
-                      <th>Relative abroad</th>
+                      <th>Sponsor</th>
+                      <th>Documents</th>
                       <th>Status</th>
                       <th />
                     </tr>
                   </thead>
                   <tbody>
                     {q.data!.map((r) => (
-                      <tr key={r.id}>
+                      <tr key={r.id} className="cl" onClick={() => setView(r.id)}>
                         <td>{dateTime(r.createdAt)}</td>
                         <td>{r.organisation}</td>
                         <td>
@@ -562,19 +588,25 @@ export function PrivateRequests() {
                           <div className="mut" style={{ fontSize: 12 }}>{r.passportNumber ?? 'No passport given'}</div>
                         </td>
                         <td>
-                          {r.relativeName}
-                          <div className="mut" style={{ fontSize: 12 }}>{r.relativePhone}</div>
+                          {r.sponsorName}
+                          <div className="mut" style={{ fontSize: 12 }}>{r.sponsorPhone}</div>
+                        </td>
+                        <td>
+                          {REQUEST_DOCS.filter((d) => r[d.key]).map((d) => d.label).join(', ') || <span className="mut">None</span>}
                         </td>
                         <td>
                           <Pill s={r.status} />
                         </td>
-                        <td>
-                          {(r.status === 'new' || (r.status === 'accepted' && !r.placementId)) && (
-                            <div className="acts" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
-                              <Btn small icon="plus" onClick={() => nav(`/staff/candidates/new?request=${r.id}`)}>Register candidate</Btn>
-                              <Btn small kind="s" onClick={() => setOpen({ id: r.id, link: r.status === 'accepted' })}>{r.status === 'new' ? 'Decide' : 'Link profile'}</Btn>
-                            </div>
-                          )}
+                        <td onClick={(e) => e.stopPropagation()}>
+                          <div className="acts" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
+                            <Btn small kind="ghost" icon="eye" onClick={() => setView(r.id)}>Details</Btn>
+                            {pending(r) && (
+                              <>
+                                <Btn small icon="plus" onClick={() => nav(`/staff/candidates/new?request=${r.id}`)}>Register candidate</Btn>
+                                <Btn small kind="s" onClick={() => setOpen({ id: r.id, link: r.status === 'accepted' })}>{r.status === 'new' ? 'Accept' : 'Link profile'}</Btn>
+                              </>
+                            )}
+                          </div>
                           {r.placementId && r.candidateId && (
                             <Btn small kind="g" icon="eye" onClick={() => nav(`/staff/candidates/${r.candidateId}`)}>Open candidate</Btn>
                           )}
@@ -588,6 +620,22 @@ export function PrivateRequests() {
           }
         </Loading>
       </Card>
+      {shown && (
+        <PrivateRequestDetail
+          r={shown}
+          onClose={() => setView(null)}
+          footer={
+            pending(shown) ? (
+              <>
+                <Btn icon="plus" onClick={() => nav(`/staff/candidates/new?request=${shown.id}`)}>Register candidate</Btn>
+                <Btn kind="p" onClick={() => (setView(null), setOpen({ id: shown.id, link: shown.status === 'accepted' }))}>{shown.status === 'new' ? 'Accept' : 'Link profile'}</Btn>
+              </>
+            ) : shown.candidateId ? (
+              <Btn kind="g" icon="eye" onClick={() => nav(`/staff/candidates/${shown.candidateId}`)}>Open candidate</Btn>
+            ) : undefined
+          }
+        />
+      )}
       {open && <Decide id={open.id} link={open.link} onClose={() => setOpen(null)} onDone={() => (setOpen(null), q.refetch())} />}
     </div>
   );
@@ -599,7 +647,7 @@ function Decide({ id, link, onClose, onDone }: { id: string; link: boolean; onCl
   const m = useM((accept: boolean) => post(`/private-requests/${id}/decide`, { accept, candidateId: accept ? cid || null : null }), { ok: 'Saved', invalidate: [['badges']], onDone });
   return (
     <Modal
-      title={link ? 'Link a profile to this request' : 'Decide private request'}
+      title={link ? 'Link a profile to this request' : 'Accept private request'}
       onClose={onClose}
       footer={
         <>

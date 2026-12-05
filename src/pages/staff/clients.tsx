@@ -326,7 +326,7 @@ export function ClientUserModal({ orgId, partners, onClose, onDone, portal }: { 
 // ---------- agents ----------
 
 export function Agents() {
-  const q = useQ<Array<{ id: string; name: string; phone: string | null; area: string | null; status: string; since: string | null; people: number; candidates: number }>>(['agents'], '/agents');
+  const q = useQ<Array<{ id: string; name: string; phone: string | null; region: string | null; area: string | null; status: string; since: string | null; people: number; candidates: number }>>(['agents'], '/agents');
   const [add, setAdd] = useState(false);
   const { can } = useAuth();
   const nav = useNavigate();
@@ -348,7 +348,7 @@ export function Agents() {
                     <span className="av lg bg-v"><Icon n="briefcase" /></span>
                     <div>
                       <b>{a.name}</b>
-                      <small>{a.area ?? ''} {a.phone ? `· ${a.phone}` : ''}</small>
+                      <small>{[a.region, a.area, a.phone].filter(Boolean).join(' · ')}</small>
                     </div>
                   </div>
                   <div className="toolbar" style={{ gap: 6 }}>
@@ -367,16 +367,22 @@ export function Agents() {
   );
 }
 
+/** Ethiopian regional states and city administrations, where agents work. */
+const REGIONS = ['Addis Ababa', 'Afar', 'Amhara', 'Benishangul-Gumuz', 'Central Ethiopia', 'Dire Dawa', 'Gambela', 'Harari', 'Oromia', 'Sidama', 'Somali', 'South Ethiopia', 'South West Ethiopia', 'Tigray'];
+
 function AgentModal({ agent, onClose, onDone }: { agent?: any; onClose: () => void; onDone: () => void }) {
-  const [v, setV] = useState({ name: agent?.name ?? '', phone: agent?.phone ?? '', area: agent?.area ?? '', since: agent?.since ?? '', notes: agent?.notes ?? '', status: agent?.status ?? 'active' });
-  const body = { name: v.name, phone: v.phone || null, area: v.area || null, since: v.since || undefined, notes: v.notes || null, ...(agent ? { status: v.status } : {}) };
+  const [v, setV] = useState({ name: agent?.name ?? '', phone: agent?.phone ?? '', region: agent?.region ?? '', area: agent?.area ?? '', since: agent?.since ?? '', notes: agent?.notes ?? '', status: agent?.status ?? 'active' });
+  const body = { name: v.name, phone: v.phone || null, region: v.region || undefined, area: v.area || null, since: v.since || undefined, notes: v.notes || null, ...(agent ? { status: v.status } : {}) };
   const m = useM(() => (agent ? patch(`/agents/${agent.id}`, body) : post('/agents', body)), { ok: 'Saved', onDone });
   return (
-    <Modal title={agent ? 'Edit agent' : 'Add agent'} onClose={onClose} footer={<Btn kind="p" busy={m.isPending} onClick={() => m.mutate(undefined)}>Save</Btn>}>
+    <Modal title={agent ? 'Edit agent' : 'Add agent'} onClose={onClose} footer={<Btn kind="p" busy={m.isPending} disabled={!v.name.trim() || !v.region} onClick={() => m.mutate(undefined)}>Save</Btn>}>
       <div className="fg">
         <Field label="Name"><input value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} /></Field>
         <Field label="Phone"><input value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} /></Field>
-        <Field label="Area"><input value={v.area} onChange={(e) => setV({ ...v, area: e.target.value })} /></Field>
+        <Field label="Region">
+          <Select value={v.region} onChange={(x) => setV({ ...v, region: x })} placeholder="Choose a region" options={REGIONS.map((r) => ({ value: r, label: r }))} />
+        </Field>
+        <Field label="Area (town or zone)"><input value={v.area} onChange={(e) => setV({ ...v, area: e.target.value })} /></Field>
         <Field label="Working with us since"><input type="date" value={v.since} onChange={(e) => setV({ ...v, since: e.target.value })} /></Field>
         {agent && (
           <Field label="Status">
@@ -406,7 +412,7 @@ export function AgentDetail() {
         return (
           <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
             <div className="crumb" data-a><Link to="/staff/agents">Agents</Link> / {a.name}</div>
-            <PageHead title={a.name} sub={[a.area, a.phone, a.since ? `since ${date(a.since)}` : null].filter(Boolean).join(' · ')}>
+            <PageHead title={a.name} sub={[a.region, a.area, a.phone, a.since ? `since ${date(a.since)}` : null].filter(Boolean).join(' · ')}>
               {can('agents', 'edit') && <Btn icon="edit" onClick={() => setModal('edit')}>Edit</Btn>}
               {can('agents', 'edit') && <Btn kind="p" icon="plus" onClick={() => setModal('person')}>Add person</Btn>}
             </PageHead>

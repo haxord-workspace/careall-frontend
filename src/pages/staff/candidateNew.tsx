@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { FileDrop } from '../../components/files';
+import { FileButton, FileDrop } from '../../components/files';
+import { REQUEST_DOCS, type PrivateRequest } from '../../components/privateRequest';
 import { Icon } from '../../components/icons';
 import { Btn, Card, Field, PageHead, Select, fieldErrors, useEnter, useM, useQ, useToast } from '../../components/ui';
 import { patch, post } from '../../lib/api';
@@ -291,7 +292,7 @@ export function CandidateNew() {
   // Opened from a client's private request: prefill what the client gave, then link the new profile to it.
   const [params] = useSearchParams();
   const requestId = params.get('request');
-  const reqs = useQ<Array<{ id: string; organisation: string; candidateName: string | null; passportNumber: string | null; status: string; placementId: string | null }>>(['private-requests'], requestId ? '/private-requests' : null);
+  const reqs = useQ<PrivateRequest[]>(['private-requests'], requestId ? '/private-requests' : null);
   const req = reqs.data?.find((r) => r.id === requestId) ?? null;
   const [prefilled, setPrefilled] = useState(false);
   useEffect(() => {
@@ -351,7 +352,12 @@ export function CandidateNew() {
       <PageHead title="Add candidate" sub="Check eligibility first, then build the profile, upload the photos and publish." />
       {req && (
         <div className="cvf-pos" style={{ borderRadius: 10 }}>
-          Registering <b>{req.candidateName}</b> for <b>{req.organisation}</b>'s private request. Fill in everything as for any candidate: photos, video, passport scan and documents. At the end, link her to the request to start processing.
+          Registering <b>{req.candidateName}</b> for <b>{req.organisation}</b>'s private request. Fill in everything as for any candidate: photos, video, passport scan and documents. At the end, link her to the request to start processing. The client's documents are added to her file when you link.
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+            {REQUEST_DOCS.filter((d) => req[d.key]).map((d) => (
+              <FileButton key={d.key} id={req[d.key]}>{d.label}</FileButton>
+            ))}
+          </div>
         </div>
       )}
       <div className="steps" data-a>
@@ -440,7 +446,7 @@ export function CandidateNew() {
             <FileDrop kind="photo" accept="image/jpeg,image/png,image/webp" image label="Full-length photo" previewId={media.full_photo} onUploaded={(id) => attach('full_photo', id)} />
             <FileDrop kind="video" accept="video/mp4,video/webm,video/quicktime" label="Introduction video" hint="MP4 or WebM" previewId={media.intro_video} onUploaded={(id) => attach('intro_video', id)} />
             <FileDrop kind="passport" accept="image/jpeg,image/png,application/pdf" label="Passport scan" hint="Never shown to clients before selection" previewId={media.passport_scan} onUploaded={(id) => attach('passport_scan', id)} />
-            <FileDrop kind="document" accept="image/jpeg,image/png,application/pdf" label="COC certificate" previewId={media.coc} onUploaded={(id) => attach('coc', id)} />
+            <FileDrop kind="document" accept="image/jpeg,image/png,application/pdf" label="Police clearance certificate (PCC)" previewId={media.coc} onUploaded={(id) => attach('coc', id)} />
           </div>
         </Card>
       )}
