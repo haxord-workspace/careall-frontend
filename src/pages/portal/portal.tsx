@@ -11,7 +11,7 @@ import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Pill, ReasonMod
 import { patch, post, put } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { date, dateTime, grad, initials, label, money, today } from '../../lib/format';
-import { ClientUserModal, TempPassword } from '../staff/clients';
+import { ClientUserEditModal, ClientUserModal, TempPassword } from '../staff/clients';
 import { InvoiceView, type InvoiceData } from '../staff/invoices';
 
 export function PortalHome() {
@@ -618,8 +618,12 @@ export function PortalTeam() {
   const q = useQ<any[]>(['portal-team'], '/portal/team');
   const { user, can } = useAuth();
   const [add, setAdd] = useState(false);
+  const [edit, setEdit] = useState<any>(null);
   const [temp, setTemp] = useState<{ who: string; password: string } | null>(null);
   const isAdmin = user?.role.code !== 'client_staff';
+  const isOrgAdmin = user?.role.code === 'org_admin';
+  // A partner admin manages staff in their own office; an organisation admin manages everyone.
+  const canEdit = (u: any) => isAdmin && can('portal', 'edit') && (isOrgAdmin || u.role === 'client_staff' || u.id === user?.id);
   const status = useM((u: any) => patch(`/portal/team/${u.id}`, { status: u.status === 'suspended' ? 'active' : 'suspended' }), { ok: 'Saved', onDone: () => q.refetch() });
   const partners = [...new Map((q.data ?? []).filter((u) => u.partnerId).map((u) => [u.partnerId, { id: u.partnerId, name: u.partner }])).values()];
   const ref = useEnter(q.data);
@@ -635,17 +639,29 @@ export function PortalTeam() {
               <div key={u.id} className="line-it" style={{ alignItems: 'center' }}>
                 <span className={`av ${grad(u.fullName)}`}>{initials(u.fullName)}</span>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <b>{u.fullName}</b>
-                  <div className="mut" style={{ fontSize: 12 }}>{u.username} · {u.roleName}{u.partner ? ` · ${u.partner}` : ''}</div>
+                  <b>{u.fullName}</b> {u.id === user?.id && <span className="mut" style={{ fontSize: 12 }}>(you)</span>}
+                  <div className="mut" style={{ fontSize: 12 }}>{u.username} · {u.roleName}{u.partner ? ` · ${u.partner}` : ''}{u.email ? ` · ${u.email}` : ''}</div>
+                  <div className="mut" style={{ fontSize: 12 }}>Last sign-in {u.lastLoginAt ? dateTime(u.lastLoginAt) : 'never'}</div>
                 </div>
                 <Pill s={u.status} />
-                {isAdmin && u.id !== user?.id && u.role !== 'org_admin' && <Btn small kind="ghost" onClick={() => status.mutate(u)}>{u.status === 'suspended' ? 'Activate' : 'Suspend'}</Btn>}
+                {canEdit(u) && <Btn small kind="s" icon="edit" onClick={() => setEdit(u)}>Edit</Btn>}
+                {isAdmin && u.id !== user?.id && (isOrgAdmin || u.role !== 'org_admin') && <Btn small kind="ghost" onClick={() => status.mutate(u)}>{u.status === 'suspended' ? 'Activate' : 'Suspend'}</Btn>}
               </div>
             ))
           }
         </Loading>
       </Card>
       {add && <ClientUserModal portal partners={user?.role.code === 'org_admin' ? partners : []} onClose={() => setAdd(false)} onDone={(r) => (setAdd(false), q.refetch(), setTemp({ who: r.username, password: r.temporaryPassword }))} />}
+      {edit && (
+        <ClientUserEditModal
+          portal
+          user={edit}
+          partners={isOrgAdmin ? partners : []}
+          roles={isOrgAdmin ? ['org_admin', 'partner_admin', 'client_staff'] : edit.id === user?.id ? [edit.role] : ['client_staff']}
+          onClose={() => setEdit(null)}
+          onDone={(r) => (setEdit(null), q.refetch(), r.temporaryPassword && setTemp({ who: r.username, password: r.temporaryPassword }))}
+        />
+      )}
       {temp && <TempPassword {...temp} onClose={() => setTemp(null)} />}
     </div>
   );

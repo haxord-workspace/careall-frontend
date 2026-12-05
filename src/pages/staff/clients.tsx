@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { FileDrop, LogoImg } from '../../components/files';
+import { Avatar, FileDrop, LogoImg } from '../../components/files';
 import { Icon } from '../../components/icons';
 import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Pill, Select, useEnter, useM, useQ, useToast } from '../../components/ui';
 import { fileUrl, patch, post } from '../../lib/api';
@@ -227,7 +227,9 @@ export function ClientDetail() {
   const q = useQ<any>(['organisation', id], `/organisations/${id}`);
   const { can } = useAuth();
   const [modal, setModal] = useState<'' | 'edit' | 'partner' | 'user'>('');
+  const [editUser, setEditUser] = useState<any>(null);
   const [temp, setTemp] = useState<{ who: string; password: string } | null>(null);
+  const nav = useNavigate();
   const ref = useEnter(q.data?.id);
   const reload = () => q.refetch();
   const status = useM((v: { id: string; status: string }) => patch(`/client-users/${v.id}`, { status: v.status }), { ok: 'Saved', onDone: reload });
@@ -245,6 +247,9 @@ export function ClientDetail() {
       <Pill s={u.status} />
       {can('clients', 'edit') && (
         <>
+          <Btn small kind="s" icon="edit" onClick={() => setEditUser(u)}>
+            Edit
+          </Btn>
           <Btn small kind="ghost" onClick={() => reset.mutate({ id: u.id, username: u.username })}>
             Reset password
           </Btn>
@@ -264,9 +269,9 @@ export function ClientDetail() {
             <div className="crumb" data-a>
               <Link to="/staff/clients">Clients</Link> / {o.shortName}
             </div>
-            {o.logoFileId && (
+            {o.shownLogoFileId && (
               <div className="org-logo-lg" data-a>
-                <LogoImg src={o.logoUrl} fileId={o.logoFileId} alt={`${o.shortName} logo`} />
+                <LogoImg src={o.logoUrl} fileId={o.shownLogoFileId} alt={`${o.shortName} logo`} />
               </div>
             )}
             <PageHead title={o.name} sub={`${o.code} · ${o.country}${o.taxExempt ? ' · tax exempt' : o.taxRate ? ` · tax ${o.taxRate}%` : ''}`}>
@@ -280,6 +285,48 @@ export function ClientDetail() {
               <Kpi icon="check" tone="g" value={o.stats.departed} label="Departed" />
               <Kpi icon="money" tone="a" value={money(o.stats.outstanding)} label="Outstanding" />
             </div>
+            <Card title={`Selected candidates (${o.selections.length})`}>
+              {o.selections.length === 0 ? (
+                <Empty icon="clip" title="No candidates selected yet" />
+              ) : (
+                <div className="tw">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Candidate</th>
+                        <th>Selected</th>
+                        <th>Office</th>
+                        <th>Stage</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {o.selections.map((p: any) => (
+                        <tr key={p.id} className="cl" onClick={() => nav(`/staff/processing/${p.id}`)}>
+                          <td>
+                            <div className="who">
+                              <Avatar name={p.fullName} fileId={p.photoFileId} />
+                              <div>
+                                <b>{p.fullName}</b>
+                                <small>
+                                  {p.refNo} {p.isPrivate && <span className="pill pk">Private</span>}
+                                </small>
+                              </div>
+                            </div>
+                          </td>
+                          <td>{date(p.selectedAt)}</td>
+                          <td>{p.partner ?? 'Organisation'}</td>
+                          <td>{p.stage ?? '–'}</td>
+                          <td>
+                            <Pill s={p.status} />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Card>
             <Card title="Organisation users">{o.users.length ? o.users.map(userRow) : <Empty title="No users" />}</Card>
             {o.partners.map((p: any) => (
               <Card
@@ -307,6 +354,15 @@ export function ClientDetail() {
             {modal === 'edit' && <OrgModal org={o} onClose={() => setModal('')} onDone={() => (setModal(''), reload())} />}
             {modal === 'partner' && <PartnerModal orgId={o.id} onClose={() => setModal('')} onDone={(r) => (setModal(''), reload(), setTemp({ who: r.admin.username, password: r.admin.temporaryPassword }))} />}
             {modal === 'user' && <ClientUserModal orgId={o.id} partners={o.partners} onClose={() => setModal('')} onDone={(r) => (setModal(''), reload(), setTemp({ who: r.username, password: r.temporaryPassword }))} />}
+            {editUser && (
+              <ClientUserEditModal
+                user={editUser}
+                partners={o.partners}
+                roles={['org_admin', 'partner_admin', 'client_staff']}
+                onClose={() => setEditUser(null)}
+                onDone={(r) => (setEditUser(null), reload(), r.temporaryPassword && setTemp({ who: r.username, password: r.temporaryPassword }))}
+              />
+            )}
             {temp && <TempPassword {...temp} onClose={() => setTemp(null)} />}
           </div>
         );
@@ -363,6 +419,54 @@ export function ClientUserModal({ orgId, partners, onClose, onDone, portal }: { 
             <Select value={v.partnerId} onChange={(x) => setV({ ...v, partnerId: x })} options={partners.map((p) => ({ value: p.id, label: p.name }))} placeholder="Organisation level" />
           </Field>
         )}
+      </div>
+    </Modal>
+  );
+}
+
+/**
+ * Edit a client login. Careall staff (portal = false) can change everything; in the portal an organisation
+ * admin can too, and a partner admin only manages staff in their own office (the API enforces it).
+ */
+export function ClientUserEditModal({ user, partners, portal, roles, onClose, onDone }: { user: any; partners: Array<{ id: string; name: string }>; portal?: boolean; roles: string[]; onClose: () => void; onDone: (r: { temporaryPassword: string | null; username: string }) => void }) {
+  const [v, setV] = useState({ fullName: user.fullName ?? '', email: user.email ?? '', role: user.role ?? 'client_staff', partnerId: user.partnerId ?? '', status: user.status ?? 'active' });
+  const path = portal ? `/portal/team/${user.id}` : `/client-users/${user.id}`;
+  const body = (resetPassword = false) => ({
+    fullName: v.fullName,
+    email: v.email || null,
+    role: v.role,
+    partnerId: v.role === 'org_admin' ? null : v.partnerId || null,
+    status: v.status,
+    ...(resetPassword ? { resetPassword: true } : {}),
+  });
+  const m = useM((reset: boolean) => patch<{ temporaryPassword: string | null }>(path, body(reset)), { ok: 'Saved', onDone: (r) => onDone({ temporaryPassword: r?.temporaryPassword ?? null, username: user.username }) });
+  const ROLE_LABEL: Record<string, string> = { org_admin: 'Organisation admin', partner_admin: 'Partner admin', client_staff: 'Client staff' };
+  return (
+    <Modal
+      title={`Edit ${user.fullName}`}
+      onClose={onClose}
+      footer={
+        <>
+          <Btn kind="ghost" icon="lock" busy={m.isPending} onClick={() => m.mutate(true)}>Save and reset password</Btn>
+          <Btn kind="p" busy={m.isPending} disabled={!v.fullName.trim()} onClick={() => m.mutate(false)}>Save</Btn>
+        </>
+      }
+    >
+      <p className="mut" style={{ fontSize: 12.5 }}>Username: <b>{user.username}</b> (cannot be changed)</p>
+      <div className="fg">
+        <Field label="Full name"><input value={v.fullName} onChange={(e) => setV({ ...v, fullName: e.target.value })} /></Field>
+        <Field label="Email"><input type="email" value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} /></Field>
+        <Field label="Role">
+          <Select value={v.role} onChange={(x) => setV({ ...v, role: x })} options={roles.map((r) => ({ value: r, label: ROLE_LABEL[r] ?? r }))} />
+        </Field>
+        {v.role !== 'org_admin' && partners.length > 0 && (
+          <Field label="Office (partner)">
+            <Select value={v.partnerId} onChange={(x) => setV({ ...v, partnerId: x })} options={partners.map((p) => ({ value: p.id, label: p.name }))} placeholder="Organisation level" />
+          </Field>
+        )}
+        <Field label="Status">
+          <Select value={v.status} onChange={(x) => setV({ ...v, status: x })} options={[{ value: 'active', label: 'Active' }, { value: 'suspended', label: 'Suspended' }]} />
+        </Field>
       </div>
     </Modal>
   );

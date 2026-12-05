@@ -444,18 +444,8 @@ export function CandidateDetail() {
                   ))
                 )}
               </Card>
-              <Card title="Activity">
-                <div className="tl">
-                  {c.events.map((e) => (
-                    <div key={e.id} className="t dn">
-                      <span className="d">
-                        <Icon n="check" size="sm" />
-                      </span>
-                      <span>{e.message}</span>
-                      <span className="tm">{ago(e.at)}</span>
-                    </div>
-                  ))}
-                </div>
+              <Card title={`Activity${c.events.length ? ` (${c.events.length})` : ''}`}>
+                <ActivityList events={c.events} />
               </Card>
             </div>
             {can('accounting') && <Link to={`/staff/accounting/reports/candidate-wise?candidate=${c.id}`} className="btn s" style={{ alignSelf: 'flex-start' }}><Icon n="book" size="sm" /> Candidate account</Link>}
@@ -666,6 +656,33 @@ function Decide({ id, link, onClose, onDone }: { id: string; link: boolean; onCl
         <Select value={cid} onChange={setCid} options={(cands.data?.items ?? []).filter((c) => !c.clientName).map((c) => ({ value: c.id, label: `${c.fullName} · ${c.refNo}` }))} placeholder={link ? 'Choose the registered profile' : 'Accept without linking yet'} />
       </Field>
     </Modal>
+  );
+}
+
+/** The latest five events, with a button to show the rest. */
+function ActivityList({ events }: { events: Array<{ id: string; message: string; at: string }> }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? events : events.slice(0, 5);
+  if (!events.length) return <Empty title="No activity yet" />;
+  return (
+    <>
+      <div className="tl">
+        {shown.map((e) => (
+          <div key={e.id} className="t dn">
+            <span className="d">
+              <Icon n="check" size="sm" />
+            </span>
+            <span>{e.message}</span>
+            <span className="tm">{ago(e.at)}</span>
+          </div>
+        ))}
+      </div>
+      {events.length > 5 && (
+        <Btn small kind="ghost" style={{ marginTop: 8 }} onClick={() => setAll(!all)}>
+          {all ? 'Show less' : `Show ${events.length - 5} more`}
+        </Btn>
+      )}
+    </>
   );
 }
 
