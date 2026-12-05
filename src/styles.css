@@ -576,3 +576,7 @@ tbody tr.cl:focus, .vrow:focus, .dd .it:focus { outline: 2px solid #6366f1; outl
 
 .dbk .dbk-in { color: #047857; white-space: nowrap; } .dbk .dbk-out { color: #be123c; white-space: nowrap; }
 .page :focus { scroll-margin-top: 84px; scroll-margin-bottom: 96px; }
+
+/* Uploaded CV logo preview in the client's template editor */
+.logo-prev { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+.logo-prev img { width: 64px; height: 64px; object-fit: contain; border-radius: 10px; background: repeating-conic-gradient(#f1f5f9 0 25%, #fff 0 50%) 0 0 / 12px 12px; flex: none; }

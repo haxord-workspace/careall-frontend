@@ -546,10 +546,20 @@ export function PortalTemplate() {
                       {field('email', 'Email', 'office@…')}
                     </div>
                     {field('website', 'Website', 'www.…')}
+                    {t.logoUrl && (
+                      <div className="logo-prev">
+                        <img src={t.logoUrl} alt="Your logo" />
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <b>Your logo</b>
+                          <div className="mut" style={{ fontSize: 12.5 }}>{t.logoFileId === q.data?.logoFileId ? 'Shown on your CVs.' : 'Save the template to use this logo.'}</div>
+                        </div>
+                        <Btn small kind="ghost" icon="trash" onClick={() => set({ logoFileId: null, logoUrl: null })}>Remove</Btn>
+                      </div>
+                    )}
                     <FileDrop
                       kind="logo"
                       accept="image/png,image/jpeg,image/svg+xml,image/webp"
-                      label="Your logo"
+                      label={t.logoUrl ? 'Replace logo' : 'Your logo'}
                       hint="PNG or SVG, transparent background"
                       previewId={t.logoFileId}
                       onUploaded={async (id) => {
