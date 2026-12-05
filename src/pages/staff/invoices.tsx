@@ -21,6 +21,8 @@ interface InvRow {
   partner: string | null;
   candidateRef: string;
   candidateName: string;
+  /** Set while the client says they have paid and staff have not decided yet. */
+  clientReportedPaidAt: string | null;
 }
 
 export function Invoices() {
@@ -126,7 +128,10 @@ export function Invoices() {
                           <td>{i.organisation}{i.partner ? ` · ${i.partner}` : ''}</td>
                           <td>{date(i.issueDate)}</td>
                           <td>{date(i.dueDate)}</td>
-                          <td><Pill s={i.status} /></td>
+                          <td>
+                            <Pill s={i.status} />
+                            {i.clientReportedPaidAt && <span className="pill ok" style={{ marginLeft: 6 }}>Client says paid</span>}
+                          </td>
                           <td className="r"><b>{money(i.total)}</b></td>
                         </tr>
                       ))}
@@ -237,6 +242,10 @@ export interface InvoiceData {
   payment: null | { paidOn: string; method: string; reference: string | null; amount: string; account?: string };
   company: { name: string; address: string };
   vouchers: Array<{ id: string; entryNo: string; type: string; date: string }>;
+  /** The client's report that they have paid outside the app (open until staff decide). */
+  clientPaidAt?: string | null;
+  clientPaidOn?: string | null;
+  clientPaidRef?: string | null;
 }
 
 /** The printable invoice. Same layout for staff and clients. */
@@ -306,11 +315,12 @@ export function InvoiceDetail() {
   const { id } = useParams();
   const q = useQ<InvoiceData>(['invoice', id], `/invoices/${id}`);
   const { can } = useAuth();
-  const [modal, setModal] = useState<'' | 'pay' | 'void' | 'edit'>('');
+  const [modal, setModal] = useState<'' | 'pay' | 'void' | 'edit' | 'reject'>('');
   const reload = () => q.refetch();
   const ref = useEnter(q.data?.status);
   const send = useM(() => post<{ entryNo: string }>(`/invoices/${id}/send`), { ok: (r) => `Sent. Sales voucher ${r.entryNo} posted.`, onDone: reload });
   const voidM = useM((reason: string) => post(`/invoices/${id}/void`, { reason }), { ok: 'Invoice voided', onDone: () => (setModal(''), reload(), ctl.refetch()) });
+  const reject = useM((reason: string) => post(`/invoices/${id}/client-report/reject`, { reason }), { ok: 'The client has been told the payment was not received', invalidate: [['badges']], onDone: () => (setModal(''), reload(), ctl.refetch()) });
   const ctl = useControls('invoice', id);
   const locked = Boolean(ctl.data?.lock.locked);
   const done = () => (setModal(''), reload(), ctl.refetch());
@@ -347,6 +357,20 @@ export function InvoiceDetail() {
               <ShareButton small={false} title={`Invoice ${i.invoiceNo}`} text={shareText} />
               {i.placementId && <Link className="btn s" to={`/staff/processing/${i.placementId}`}>Placement</Link>}
             </div>
+            {i.status === 'sent' && i.clientPaidAt && (
+              <div className="cvf-pos noprint" style={{ borderRadius: 12, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }} data-a>
+                <span style={{ flex: 1, minWidth: 220 }}>
+                  <b>The client says this invoice is paid</b> · paid on {date(i.clientPaidOn ?? '')}
+                  {i.clientPaidRef ? ` · ref ${i.clientPaidRef}` : ''} · reported {date(i.clientPaidAt.slice(0, 10))}. Check the account, then record the payment or mark it not received.
+                </span>
+                {can('invoices', 'edit') && (
+                  <span className="acts">
+                    <Btn kind="g" icon="money" onClick={() => setModal('pay')}>Record payment</Btn>
+                    <Btn kind="d" icon="x" onClick={() => setModal('reject')}>Not received</Btn>
+                  </span>
+                )}
+              </div>
+            )}
             {editable && <LockNotice type="invoice" id={i.id} c={ctl.data} />}
             <InvoiceView i={i} />
             <Card title="Ledgers" className="noprint">
@@ -366,6 +390,7 @@ export function InvoiceDetail() {
             )}
             <HistoryCard c={ctl.data} />
             {modal === 'pay' && <PayModal i={i} onClose={() => setModal('')} onDone={done} />}
+            {modal === 'reject' && <ReasonModal title={`Payment not received for ${i.invoiceNo}`} label="What to tell the client" action="Mark not received" busy={reject.isPending} onClose={() => setModal('')} onSubmit={(r) => reject.mutate(r)}><p className="mut">The client's payment report is cleared and they get a notification with your note. The invoice stays open.</p></ReasonModal>}
             {modal === 'void' && <ReasonModal title={`Void ${i.invoiceNo}`} action="Void invoice" busy={voidM.isPending} onClose={() => setModal('')} onSubmit={(r) => voidM.mutate(r)}><p className="mut">{i.status === 'sent' ? `A reversal voucher is posted${i.kind === 'placement' ? ' and the costs become billable again' : ''}.` : 'The draft is cancelled.'}</p></ReasonModal>}
             {modal === 'edit' && (i.kind === 'general' ? <GeneralInvoiceModal i={i} onClose={() => setModal('')} onDone={done} /> : <EditDraft i={i} onClose={() => setModal('')} onDone={done} />)}
           </div>
@@ -377,9 +402,10 @@ export function InvoiceDetail() {
 
 function PayModal({ i, onClose, onDone }: { i: InvoiceData; onClose: () => void; onDone: () => void }) {
   const cb = useQ<Array<{ id: string; name: string; cashBank: { kind: string } }>>(['cash-bank'], '/accounting/cash-bank');
-  const [v, setV] = useState({ paidOn: today(), method: 'bank_transfer', receivedIntoAccountId: '', reference: '', proofFileId: '' });
+  // When the client reported the payment, start from their date and reference.
+  const [v, setV] = useState({ paidOn: i.clientPaidOn ?? today(), method: 'bank_transfer', receivedIntoAccountId: '', reference: i.clientPaidRef ?? '', proofFileId: '' });
   const accounts = (cb.data ?? []).filter((a) => (v.method === 'cash' ? a.cashBank.kind === 'cash' : a.cashBank.kind === 'bank'));
-  const m = useM(() => post<{ entryNo: string }>(`/invoices/${i.id}/payment`, { ...v, reference: v.reference || null, proofFileId: v.proofFileId || null }), { ok: (r) => `Payment recorded. Receipt voucher ${r.entryNo} posted.`, onDone });
+  const m = useM(() => post<{ entryNo: string }>(`/invoices/${i.id}/payment`, { ...v, reference: v.reference || null, proofFileId: v.proofFileId || null }), { ok: (r) => `Payment recorded. Receipt voucher ${r.entryNo} posted.`, invalidate: [['badges']], onDone });
   return (
     <Modal title={`Payment for ${i.invoiceNo}`} onClose={onClose} footer={<Btn kind="g" busy={m.isPending} disabled={!v.receivedIntoAccountId} onClick={() => m.mutate(undefined)}>Record {money(i.total)}</Btn>}>
       <p>Only full payment is accepted: <b>{money(i.total)}</b>.</p>

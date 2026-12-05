@@ -9,7 +9,7 @@ import { Icon } from '../../components/icons';
 import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, useDebounced, useEnter, useM, useQ, useToast } from '../../components/ui';
 import { patch, post, put } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { date, dateTime, grad, initials, label, money } from '../../lib/format';
+import { date, dateTime, grad, initials, label, money, today } from '../../lib/format';
 import { ClientUserModal, TempPassword } from '../staff/clients';
 import { InvoiceView, type InvoiceData } from '../staff/invoices';
 
@@ -310,7 +310,7 @@ export function PortalInvoices() {
                   <tbody>
                     {q.data!.map((i) => (
                       <tr key={i.id} className="cl" onClick={() => nav(`/portal/invoices/${i.id}`)}>
-                        <td><b>{i.invoice_no}</b></td><td>{i.candidateName} <span className="mut">{i.ref_no}</span></td><td>{date(i.issue_date)}</td><td>{date(i.due_date)}</td><td><Pill s={i.status} /></td><td className="r"><b>{money(i.total, i.currency)}</b></td>
+                        <td><b>{i.invoice_no}</b></td><td>{i.candidateName} <span className="mut">{i.ref_no}</span></td><td>{date(i.issue_date)}</td><td>{date(i.due_date)}</td><td><Pill s={i.status} />{i.clientReportedPaidAt && <span className="pill ok" style={{ marginLeft: 6 }}>Payment reported</span>}</td><td className="r"><b>{money(i.total, i.currency)}</b></td>
                       </tr>
                     ))}
                   </tbody>
@@ -327,18 +327,63 @@ export function PortalInvoices() {
 export function PortalInvoice() {
   const { id } = useParams();
   const q = useQ<InvoiceData>(['portal-invoice', id], `/portal/invoices/${id}`);
+  const [paying, setPaying] = useState(false);
   return (
     <Loading q={q}>
-      {() => (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-          <div className="acts noprint">
-            <Link className="btn" to="/portal/invoices"><Icon n="left" size="sm" /> Invoices</Link>
-            <Btn icon="print" onClick={() => window.print()}>Print or save PDF</Btn>
+      {() => {
+        const i = q.data!;
+        const open = i.status === 'sent';
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <div className="acts noprint">
+              <Link className="btn" to="/portal/invoices"><Icon n="left" size="sm" /> Invoices</Link>
+              {open && !i.clientPaidAt && <Btn kind="g" icon="check" onClick={() => setPaying(true)}>Mark as paid</Btn>}
+              <Btn icon="print" onClick={() => window.print()}>Print or save PDF</Btn>
+            </div>
+            {open && i.clientPaidAt && (
+              <div className="cvf-pos noprint" style={{ borderRadius: 12 }}>
+                <b>You reported this invoice as paid</b> on {date(i.clientPaidOn ?? '')}
+                {i.clientPaidRef ? ` (ref ${i.clientPaidRef})` : ''}. Careall will confirm once the payment is received.
+              </div>
+            )}
+            <InvoiceView i={i} />
+            {paying && <MarkPaidModal i={i} onClose={() => setPaying(false)} onDone={() => (setPaying(false), q.refetch())} />}
           </div>
-          <InvoiceView i={q.data!} />
-        </div>
-      )}
+        );
+      }}
     </Loading>
+  );
+}
+
+/** The client tells Careall they have paid (the transfer happens outside the app). */
+function MarkPaidModal({ i, onClose, onDone }: { i: InvoiceData; onClose: () => void; onDone: () => void }) {
+  const [v, setV] = useState({ paidOn: today(), reference: '' });
+  const m = useM(() => post(`/portal/invoices/${i.id}/paid`, { paidOn: v.paidOn, reference: v.reference.trim() || null }), {
+    ok: 'Thank you. Careall has been told and will confirm the payment.',
+    invalidate: [['portal-invoices']],
+    onDone,
+  });
+  return (
+    <Modal
+      title={`Mark ${i.invoiceNo} as paid`}
+      onClose={onClose}
+      footer={
+        <>
+          <Btn type="button" onClick={onClose}>Cancel</Btn>
+          <Btn type="button" kind="g" icon="check" busy={m.isPending} disabled={!v.paidOn} onClick={() => m.mutate(undefined)}>Tell Careall it is paid</Btn>
+        </>
+      }
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <p className="mut" style={{ margin: 0 }}>Payments are made outside this app. This tells Careall you have paid {money(i.total, i.currency)}; the invoice shows as paid once Careall confirms it.</p>
+        <Field label="Date you paid">
+          <input type="date" value={v.paidOn} max={today()} min={i.issueDate} onChange={(e) => setV({ ...v, paidOn: e.target.value })} />
+        </Field>
+        <Field label="Transfer reference" hint="Optional: bank reference or receipt number">
+          <input value={v.reference} maxLength={200} onChange={(e) => setV({ ...v, reference: e.target.value })} />
+        </Field>
+      </div>
+    </Modal>
   );
 }
 
