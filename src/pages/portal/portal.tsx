@@ -415,7 +415,7 @@ export function PortalPrivate() {
   const shown = view ? q.data?.find((r) => r.id === view) : undefined;
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <PageHead title="Private requests" sub="Ask Careall to process a specific person your sponsor has asked for. Send the passport copy and any visa, agreement or Labour ID you already have.">
+      <PageHead title="Private requests" sub="Ask Careall to process a specific person your sponsor has asked for. Attach the passport copy and, where available, the visa, agreement and Labour ID.">
         {can('portal', 'create') && <Btn kind="p" icon="plus" onClick={() => setOpen(true)}>New request</Btn>}
       </PageHead>
       <Card>
@@ -461,7 +461,7 @@ export function PortalPrivate() {
                 key={d.key}
                 kind="document"
                 accept="image/*,application/pdf"
-                label={d.required ? `${d.label} (required)` : `${d.label} (if you have it)`}
+                label={d.required ? `${d.label} (required)` : `${d.label} (optional)`}
                 previewId={v[d.key] || null}
                 onUploaded={(id) => setV((x) => ({ ...x, [d.key]: id }))}
               />

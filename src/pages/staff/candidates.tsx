@@ -94,7 +94,7 @@ export function CandidatesList() {
             aria-label="Has or missing the document"
             value={docState}
             onChange={(x) => (setDocState(x as 'has' | 'missing'), setOffset(0))}
-            options={[{ value: 'has', label: 'Has it' }, { value: 'missing', label: 'Missing' }]}
+            options={[{ value: 'has', label: 'Uploaded' }, { value: 'missing', label: 'Not uploaded' }]}
           />
         )}
         {sel.length > 0 && can('candidates', 'approve') && (
