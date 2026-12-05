@@ -15,6 +15,7 @@ import { BalanceSheet, CandidateWise, ClientWise, ProfitLoss, TrialBalance } fro
 import { EditLocks, Lists, Periods, SettingsPage, UsersRoles } from './pages/staff/settings';
 import { CandidateCv, CvTemplates } from './pages/staff/cv';
 import { PortalCandidate, PortalCandidates, PortalHome, PortalInvoice, PortalInvoices, PortalPrivate, PortalSelection, PortalSelections, PortalTeam, PortalTemplate } from './pages/portal/portal';
+import { NotificationsPage } from './pages/notifications';
 
 function Guard({ type, children }: { type: 'staff' | 'client'; children: ReactNode }) {
   const { user, ready } = useAuth();
@@ -93,6 +94,7 @@ export function App() {
         <Route path="settings/users" element={<UsersRoles />} />
         <Route path="settings/periods" element={<Periods />} />
         <Route path="settings/locks" element={<EditLocks />} />
+        <Route path="notifications" element={<NotificationsPage />} />
       </Route>
       <Route
         path="/portal"
@@ -112,6 +114,7 @@ export function App() {
         <Route path="private-requests" element={<PortalPrivate />} />
         <Route path="cv-template" element={<PortalTemplate />} />
         <Route path="team" element={<PortalTeam />} />
+        <Route path="notifications" element={<NotificationsPage />} />
       </Route>
       <Route path="*" element={<Home />} />
     </Routes>

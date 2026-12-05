@@ -220,6 +220,9 @@ function Notifications() {
   const q = useQ<Array<{ id: string; title: string; body: string | null; link: string | null; readAt: string | null; createdAt: string }>>(['notifications'], '/notifications');
   const unread = (q.data ?? []).filter((n) => !n.readAt).length;
   const nav = useNavigate();
+  const { user } = useAuth();
+  const all = user?.type === 'client' ? '/portal/notifications' : '/staff/notifications';
+  const items = q.data ?? [];
   return (
     <div style={{ position: 'relative' }}>
       <button className="iconb" aria-label="Notifications" onClick={() => setOpen((o) => !o)}>
@@ -235,9 +238,14 @@ function Notifications() {
                 Mark all read
               </button>
             )}
+            {items.length > 0 && (
+              <button className="btn sm ghost" onClick={() => post('/notifications/clear', { readOnly: false }).then(() => q.refetch())}>
+                Clear all
+              </button>
+            )}
           </div>
-          {(q.data ?? []).length === 0 && <div className="empty">Nothing new</div>}
-          {(q.data ?? []).map((n) => (
+          {items.length === 0 && <div className="empty">Nothing new</div>}
+          {items.slice(0, 8).map((n) => (
             <div
               key={n.id}
               className="it"
@@ -257,6 +265,16 @@ function Notifications() {
               </div>
             </div>
           ))}
+          <button
+            className="btn sm ghost"
+            style={{ width: '100%', justifyContent: 'center', marginTop: 6 }}
+            onClick={() => {
+              setOpen(false);
+              nav(all);
+            }}
+          >
+            View all notifications
+          </button>
         </div>
       )}
     </div>
