@@ -156,8 +156,8 @@ export function PortalCandidate() {
               </Card>
             )}
             {confirm && (
-              <Modal title={`Select ${c.fullName}?`} onClose={() => setConfirm(false)} footer={<><Btn onClick={() => setConfirm(false)}>Cancel</Btn><Btn kind="p" busy={sel.isPending} onClick={() => sel.mutate(undefined)}>Yes, select her</Btn></>}>
-                <p>She is reserved for you as soon as you confirm and is hidden from other clients. Next, upload the visa and the signed agreement.</p>
+              <Modal title={`Select ${c.fullName}?`} onClose={() => setConfirm(false)} footer={<><Btn onClick={() => setConfirm(false)}>Cancel</Btn><Btn kind="p" busy={sel.isPending} onClick={() => sel.mutate(undefined)}>Yes, select</Btn></>}>
+                <p>The candidate is reserved for you as soon as you confirm and is hidden from other clients. Next, upload the visa and the signed agreement.</p>
               </Modal>
             )}
           </div>

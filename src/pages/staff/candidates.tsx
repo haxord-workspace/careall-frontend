@@ -558,7 +558,7 @@ export function PrivateRequests() {
   const ref = useEnter(q.data);
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <PageHead title="Private requests" sub="Register the requested candidate with all her details, photos and documents, then link her to the request. From then on she is processed like any other candidate." />
+      <PageHead title="Private requests" sub="Register the requested candidate with all their details, photos and documents, then link the profile to the request. From then on the candidate is processed like any other." />
       <Card flat>
         <Loading q={q}>
           {() =>

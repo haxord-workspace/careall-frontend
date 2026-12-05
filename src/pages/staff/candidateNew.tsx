@@ -301,7 +301,7 @@ export function CandidateNew() {
     setD((x) => ({ ...x, candidateType: 'private', fullName: x.fullName || req.candidateName || '', passport: { ...x.passport, number: x.passport.number || req.passportNumber || '' } }));
   }, [req, prefilled]);
   const linkReq = useM(() => post(`/private-requests/${requestId}/decide`, { accept: true, candidateId: created!.id }), {
-    ok: 'Linked to the request. She is now processed like any selected candidate.',
+    ok: 'Linked to the request. The candidate is now processed like any selected candidate.',
     invalidate: [['private-requests'], ['candidates'], ['badges']],
     onDone: () => nav(`/staff/candidates/${created!.id}`),
   });
@@ -352,7 +352,7 @@ export function CandidateNew() {
       <PageHead title="Add candidate" sub="Check eligibility first, then build the profile, upload the photos and publish." />
       {req && (
         <div className="cvf-pos" style={{ borderRadius: 10 }}>
-          Registering <b>{req.candidateName}</b> for <b>{req.organisation}</b>'s private request. Fill in everything as for any candidate: photos, video, passport scan and documents. At the end, link her to the request to start processing. The client's documents are added to her file when you link.
+          Registering <b>{req.candidateName}</b> for <b>{req.organisation}</b>'s private request. Fill in everything as for any candidate: photos, video, passport scan and documents. At the end, link the profile to the request to start processing. The client's documents are added to the candidate's file when you link.
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
             {REQUEST_DOCS.filter((d) => req[d.key]).map((d) => (
               <FileButton key={d.key} id={req[d.key]}>{d.label}</FileButton>
@@ -456,7 +456,7 @@ export function CandidateNew() {
             canLink ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <p className="mut" style={{ margin: 0 }}>
-                  Private candidates are not published to other clients. Link this profile to {req!.organisation}'s request: the placement is created for them and she goes through processing, documents and invoicing like any selected candidate.
+                  Private candidates are not published to other clients. Link this profile to {req!.organisation}'s request: the placement is created for them and the candidate goes through processing, documents and invoicing like any selected candidate.
                 </p>
                 <div className="acts">
                   <Btn kind="g" icon="link" busy={linkReq.isPending} onClick={() => linkReq.mutate(undefined)}>

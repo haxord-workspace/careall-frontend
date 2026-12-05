@@ -48,7 +48,7 @@ export function ProcessingBoard() {
         {() =>
           list.data!.length === 0 ? (
             <Card>
-              <Empty icon="plane" title="No candidates in processing">When a client selects a candidate, she appears here.</Empty>
+              <Empty icon="plane" title="No candidates in processing">When a client selects a candidate, the candidate appears here.</Empty>
             </Card>
           ) : view === 'board' ? (
             <div className="board" data-a>
@@ -409,7 +409,7 @@ export function PlacementDetail() {
                 {p.invoices.length === 0 && p.guaranteeCases.length === 0 && <Empty icon="doc" title="No invoice yet" />}
               </Card>
             </div>
-            {modal === 'release' && <ReasonModal title="Release candidate" action="Release" busy={release.isPending} onClose={() => setModal('')} onSubmit={(r) => release.mutate(r)}><p className="mut">She becomes available to other clients again.</p></ReasonModal>}
+            {modal === 'release' && <ReasonModal title="Release candidate" action="Release" busy={release.isPending} onClose={() => setModal('')} onSubmit={(r) => release.mutate(r)}><p className="mut">The candidate becomes available to other clients again.</p></ReasonModal>}
             {modal === 'cost' && <CostModal candidateId={p.candidate.id} placementId={p.id} onClose={() => setModal('')} onDone={() => (setModal(''), reload())} />}
             {modal === 'guarantee' && <GuaranteeModal placementId={p.id} onClose={() => setModal('')} onDone={() => (setModal(''), reload())} />}
             {modal === 'record' && <RecordModal p={p} onClose={() => setModal('')} onDone={() => (setModal(''), reload())} />}
