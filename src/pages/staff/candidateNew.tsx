@@ -373,6 +373,8 @@ export function CandidateNew() {
             {REQUEST_DOCS.filter((d) => req[d.key]).map((d) => (
               <FileButton key={d.key} id={req[d.key]}>{d.label}</FileButton>
             ))}
+            {req.labourIdFileId && <FileButton id={req.labourIdFileId}>Labour ID</FileButton>}
+            {req.labourIdNumber && <span className="pill">Labour ID: {req.labourIdNumber}</span>}
           </div>
         </div>
       )}

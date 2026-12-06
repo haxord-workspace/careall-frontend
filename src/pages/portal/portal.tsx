@@ -397,7 +397,7 @@ function MarkPaidModal({ i, onClose, onDone }: { i: InvoiceData; onClose: () => 
   );
 }
 
-const EMPTY_PRIVATE = { candidateName: '', passportNumber: '', sponsorName: '', sponsorPhone: '', notes: '', passportFileId: '', visaFileId: '', agreementFileId: '', labourIdFileId: '' };
+const EMPTY_PRIVATE = { candidateName: '', passportNumber: '', sponsorName: '', sponsorPhone: '', notes: '', passportFileId: '', visaFileId: '', agreementFileId: '', labourIdNumber: '' };
 
 export function PortalPrivate() {
   const q = useQ<PrivateRequest[]>(['portal-private'], '/portal/private-requests');
@@ -416,7 +416,7 @@ export function PortalPrivate() {
         passportFileId: v.passportFileId,
         visaFileId: v.visaFileId || null,
         agreementFileId: v.agreementFileId || null,
-        labourIdFileId: v.labourIdFileId || null,
+        labourIdNumber: v.labourIdNumber.trim() || null,
       }),
     { ok: 'Request sent to Careall', onDone: () => (setOpen(false), setV(EMPTY_PRIVATE), q.refetch()) },
   );
@@ -424,7 +424,7 @@ export function PortalPrivate() {
   const shown = view ? q.data?.find((r) => r.id === view) : undefined;
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <PageHead title="Private requests" sub="Ask Careall to process a specific person your sponsor has asked for. Attach the passport copy and, where available, the visa, agreement and Labour ID.">
+      <PageHead title="Private requests" sub="Ask Careall to process a specific person your sponsor has asked for. Attach the passport copy and, where available, the visa and agreement, and give the Labour ID number.">
         {can('portal', 'create') && <Btn kind="p" icon="plus" onClick={() => setOpen(true)}>New request</Btn>}
       </PageHead>
       <Card>
@@ -455,12 +455,13 @@ export function PortalPrivate() {
             </Btn>
           }
         >
-          <p className="mut"><Icon n="lock" size="sm" /> Names, passport, phone and documents are encrypted.</p>
+          <p className="mut"><Icon n="lock" size="sm" /> Names, passport, phone, Labour ID and documents are encrypted.</p>
           <div className="fg">
             <Field label="Candidate name"><input value={v.candidateName} onChange={(e) => setV({ ...v, candidateName: e.target.value })} /></Field>
             <Field label="Passport number"><input value={v.passportNumber} onChange={(e) => setV({ ...v, passportNumber: e.target.value.toUpperCase() })} /></Field>
             <Field label="Sponsor name"><input value={v.sponsorName} onChange={(e) => setV({ ...v, sponsorName: e.target.value })} /></Field>
             <Field label="Sponsor's phone"><input value={v.sponsorPhone} onChange={(e) => setV({ ...v, sponsorPhone: e.target.value })} /></Field>
+            <Field label="Labour ID number (optional)"><input value={v.labourIdNumber} maxLength={40} onChange={(e) => setV({ ...v, labourIdNumber: e.target.value })} /></Field>
             <Field label="Notes" span><textarea value={v.notes} onChange={(e) => setV({ ...v, notes: e.target.value })} /></Field>
           </div>
           <h4 style={{ margin: '14px 0 8px' }}>Documents</h4>

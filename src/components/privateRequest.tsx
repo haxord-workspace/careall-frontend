@@ -20,14 +20,15 @@ export type PrivateRequest = {
   passportFileId: string | null;
   visaFileId: string | null;
   agreementFileId: string | null;
+  /** Older requests have an uploaded Labour ID; new ones only the typed number. */
   labourIdFileId: string | null;
+  labourIdNumber: string | null;
 };
 
 export const REQUEST_DOCS = [
   { key: 'passportFileId', label: 'Passport copy', required: true },
   { key: 'visaFileId', label: 'Visa', required: false },
   { key: 'agreementFileId', label: 'Agreement', required: false },
-  { key: 'labourIdFileId', label: 'Labour ID', required: false },
 ] as const;
 
 export type RequestDocKey = (typeof REQUEST_DOCS)[number]['key'];
@@ -44,6 +45,13 @@ export function PrivateRequestDetail({ r, onClose, clientCanEdit, onChanged, foo
     ['Passport number', r.passportNumber ?? '–'],
     ['Sponsor', r.sponsorName],
     ["Sponsor's phone", r.sponsorPhone ?? '–'],
+    [
+      'Labour ID',
+      <span key="l" style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        {r.labourIdNumber ?? (r.labourIdFileId ? '' : '–')}
+        {r.labourIdFileId && <FileButton id={r.labourIdFileId}>Open copy</FileButton>}
+      </span>,
+    ],
     ...(r.organisation ? ([['Client', r.organisation]] as Array<[string, React.ReactNode]>) : []),
     ['Sent', dateTime(r.createdAt)],
     ['Status', <Pill key="s" s={r.status} />],
