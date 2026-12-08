@@ -300,7 +300,7 @@ export function CandidateNew() {
   useEffect(() => {
     if (!req || prefilled) return;
     setPrefilled(true);
-    setD((x) => ({ ...x, candidateType: 'private', fullName: x.fullName || req.candidateName || '', passport: { ...x.passport, number: x.passport.number || req.passportNumber || '' } }));
+    setD((x) => ({ ...x, candidateType: 'private', fullName: x.fullName || req.candidateName || '', phone: x.phone || req.candidatePhone || '', passport: { ...x.passport, number: x.passport.number || req.passportNumber || '' } }));
   }, [req, prefilled]);
   // Registration from an accepted private request: the new profile is linked to the request as soon as it is
   // created, so the client's selection starts at once. No separate linking step.

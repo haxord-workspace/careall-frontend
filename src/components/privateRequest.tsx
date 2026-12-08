@@ -8,6 +8,7 @@ export type PrivateRequest = {
   id: string;
   organisation?: string;
   candidateName: string;
+  candidatePhone: string | null;
   passportNumber: string | null;
   sponsorName: string;
   sponsorPhone: string | null;
@@ -42,6 +43,7 @@ export function PrivateRequestDetail({ r, onClose, clientCanEdit, onChanged, foo
   const add = useM((v: Partial<Record<RequestDocKey, string>>) => post(`/portal/private-requests/${r.id}/files`, v), { ok: 'Document added', invalidate: [['portal-private']], onDone: () => onChanged?.() });
   const rows: Array<[string, React.ReactNode]> = [
     ['Candidate', <b key="n">{r.candidateName}</b>],
+    ["Candidate's phone", r.candidatePhone ?? '–'],
     ['Passport number', r.passportNumber ?? '–'],
     ['Sponsor', r.sponsorName],
     ["Sponsor's phone", r.sponsorPhone ?? '–'],

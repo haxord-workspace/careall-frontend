@@ -397,7 +397,7 @@ function MarkPaidModal({ i, onClose, onDone }: { i: InvoiceData; onClose: () => 
   );
 }
 
-const EMPTY_PRIVATE = { candidateName: '', passportNumber: '', sponsorName: '', sponsorPhone: '', notes: '', passportFileId: '', visaFileId: '', agreementFileId: '', labourIdNumber: '' };
+const EMPTY_PRIVATE = { candidateName: '', candidatePhone: '', passportNumber: '', sponsorName: '', sponsorPhone: '', notes: '', passportFileId: '', visaFileId: '', agreementFileId: '', labourIdNumber: '' };
 
 export function PortalPrivate() {
   const q = useQ<PrivateRequest[]>(['portal-private'], '/portal/private-requests');
@@ -409,6 +409,7 @@ export function PortalPrivate() {
     () =>
       post('/portal/private-requests', {
         candidateName: v.candidateName,
+        candidatePhone: v.candidatePhone.trim(),
         passportNumber: v.passportNumber || null,
         sponsorName: v.sponsorName,
         sponsorPhone: v.sponsorPhone || null,
@@ -450,7 +451,7 @@ export function PortalPrivate() {
           title="New private request"
           onClose={() => setOpen(false)}
           footer={
-            <Btn kind="p" busy={m.isPending} disabled={!v.candidateName.trim() || !v.sponsorName.trim() || !v.passportFileId} onClick={() => m.mutate(undefined)}>
+            <Btn kind="p" busy={m.isPending} disabled={!v.candidateName.trim() || !v.candidatePhone.trim() || !v.sponsorName.trim() || !v.passportFileId} onClick={() => m.mutate(undefined)}>
               Send
             </Btn>
           }
@@ -458,6 +459,7 @@ export function PortalPrivate() {
           <p className="mut"><Icon n="lock" size="sm" /> Names, passport, phone, Labour ID and documents are encrypted.</p>
           <div className="fg">
             <Field label="Candidate name"><input value={v.candidateName} onChange={(e) => setV({ ...v, candidateName: e.target.value })} /></Field>
+            <Field label="Candidate's phone"><input value={v.candidatePhone} inputMode="tel" maxLength={40} onChange={(e) => setV({ ...v, candidatePhone: e.target.value })} /></Field>
             <Field label="Passport number"><input value={v.passportNumber} onChange={(e) => setV({ ...v, passportNumber: e.target.value.toUpperCase() })} /></Field>
             <Field label="Sponsor name"><input value={v.sponsorName} onChange={(e) => setV({ ...v, sponsorName: e.target.value })} /></Field>
             <Field label="Sponsor's phone"><input value={v.sponsorPhone} onChange={(e) => setV({ ...v, sponsorPhone: e.target.value })} /></Field>
@@ -477,7 +479,7 @@ export function PortalPrivate() {
               />
             ))}
           </div>
-          {!v.passportFileId && <p className="mut" style={{ fontSize: 12, marginTop: 8 }}>Upload the passport copy to send the request.</p>}
+          {(!v.passportFileId || !v.candidateName.trim() || !v.candidatePhone.trim() || !v.sponsorName.trim()) && <p className="mut" style={{ fontSize: 12, marginTop: 8 }}>Fill in the candidate's name and phone, the sponsor's name, and upload the passport copy to send the request.</p>}
         </Modal>
       )}
     </div>
