@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Avatar, FileButton, FileDrop, SecureImg, SecureVideo } from '../../components/files';
 import { Icon } from '../../components/icons';
-import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ, useToast, Paged, Pager } from '../../components/ui';
+import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ, useToast, Paged, Pager, DateInput } from '../../components/ui';
 import { post } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { ago, date, dateTime, label } from '../../lib/format';
@@ -481,10 +481,10 @@ function EditCandidate({ c, onClose, onDone }: { c: Detail; onClose: () => void;
             <input value={d.passport.number} onChange={(e) => set({ passport: { ...d.passport, number: e.target.value.toUpperCase() } })} />
           </Field>
           <Field label="Issue date" error={errors['passport.issueDate']}>
-            <input type="date" value={d.passport.issueDate} onChange={(e) => set({ passport: { ...d.passport, issueDate: e.target.value } })} />
+            <DateInput value={d.passport.issueDate} onChange={(e) => set({ passport: { ...d.passport, issueDate: e.target.value } })} />
           </Field>
           <Field label="Expiry date">
-            <input type="date" value={d.passport.expiryDate} onChange={(e) => set({ passport: { ...d.passport, expiryDate: e.target.value } })} />
+            <DateInput value={d.passport.expiryDate} onChange={(e) => set({ passport: { ...d.passport, expiryDate: e.target.value } })} />
           </Field>
           <Field label="Place of issue">
             <input value={d.passport.placeOfIssue} onChange={(e) => set({ passport: { ...d.passport, placeOfIssue: e.target.value } })} />
@@ -511,11 +511,11 @@ function AddDocument({ candidateId, onClose, onDone }: { candidateId: string; on
           <input value={v.documentNo} onChange={(e) => setV({ ...v, documentNo: e.target.value })} />
         </Field>
         <Field label="Issued on">
-          <input type="date" value={v.issuedOn} onChange={(e) => setV({ ...v, issuedOn: e.target.value })} />
+          <DateInput value={v.issuedOn} onChange={(e) => setV({ ...v, issuedOn: e.target.value })} />
         </Field>
         {t?.hasExpiry && (
           <Field label="Expires on">
-            <input type="date" value={v.expiresOn} onChange={(e) => setV({ ...v, expiresOn: e.target.value })} />
+            <DateInput value={v.expiresOn} onChange={(e) => setV({ ...v, expiresOn: e.target.value })} />
           </Field>
         )}
         <Field label="Status">
@@ -561,6 +561,7 @@ export function PrivateRequests() {
                           <th>Requested</th>
                           <th>Client</th>
                           <th>Candidate</th>
+                          <th>Passport no.</th>
                           <th>Sponsor</th>
                           <th>Documents</th>
                           <th>Status</th>
@@ -574,8 +575,9 @@ export function PrivateRequests() {
                             <td>{r.organisation}</td>
                             <td>
                               <b>{r.candidateName}</b>
-                              <div className="mut" style={{ fontSize: 12 }}>{r.passportNumber ?? 'No passport given'}</div>
+                              <div className="mut" style={{ fontSize: 12 }}>{r.candidatePhone ?? ''}</div>
                             </td>
+                            <td>{r.passportNumber ?? <span className="mut">–</span>}</td>
                             <td>
                               {r.sponsorName}
                               <div className="mut" style={{ fontSize: 12 }}>{r.sponsorPhone}</div>

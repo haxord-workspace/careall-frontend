@@ -7,7 +7,7 @@ import { DocPanel } from '../../components/docpanel';
 import { PrivateRequestDetail, REQUEST_DOCS, type PrivateRequest } from '../../components/privateRequest';
 import { FileButton, FileDrop, LogoImg, SecureImg, SecureVideo } from '../../components/files';
 import { Icon } from '../../components/icons';
-import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, useDebounced, useEnter, useM, useQ, useToast, Paged, Pager } from '../../components/ui';
+import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, useDebounced, useEnter, useM, useQ, useToast, Paged, Pager, DateInput } from '../../components/ui';
 import { patch, post, put } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { date, dateTime, grad, initials, label, money, today } from '../../lib/format';
@@ -387,7 +387,7 @@ function MarkPaidModal({ i, onClose, onDone }: { i: InvoiceData; onClose: () => 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <p className="mut" style={{ margin: 0 }}>Payments are made outside this app. This tells Careall you have paid {money(i.total, i.currency)}; the invoice shows as paid once Careall confirms it.</p>
         <Field label="Date you paid">
-          <input type="date" value={v.paidOn} max={today()} min={i.issueDate} onChange={(e) => setV({ ...v, paidOn: e.target.value })} />
+          <DateInput value={v.paidOn} max={today()} min={i.issueDate} onChange={(e) => setV({ ...v, paidOn: e.target.value })} />
         </Field>
         <Field label="Transfer reference" hint="Optional: bank reference or receipt number">
           <input value={v.reference} maxLength={200} onChange={(e) => setV({ ...v, reference: e.target.value })} />
@@ -410,7 +410,7 @@ export function PortalPrivate() {
       post('/portal/private-requests', {
         candidateName: v.candidateName,
         candidatePhone: v.candidatePhone.trim(),
-        passportNumber: v.passportNumber || null,
+        passportNumber: v.passportNumber.trim(),
         sponsorName: v.sponsorName,
         sponsorPhone: v.sponsorPhone || null,
         notes: v.notes || null,
@@ -435,7 +435,7 @@ export function PortalPrivate() {
               <div key={r.id} className="line-it" style={{ alignItems: 'center', cursor: 'pointer' }} onClick={() => setView(r.id)}>
                 <div style={{ flex: 1 }}>
                   <b>{r.candidateName}</b>
-                  <div className="mut" style={{ fontSize: 12 }}>Sponsor: {r.sponsorName} · sent {date(r.createdAt)} · {REQUEST_DOCS.filter((d) => r[d.key]).length} of {REQUEST_DOCS.length} documents</div>
+                  <div className="mut" style={{ fontSize: 12 }}>Passport {r.passportNumber ?? '–'} · Sponsor: {r.sponsorName} · sent {date(r.createdAt)} · {REQUEST_DOCS.filter((d) => r[d.key]).length} of {REQUEST_DOCS.length} documents</div>
                 </div>
                 <Pill s={r.status} />
                 <Btn small kind="s" icon="eye" onClick={(e) => (e.stopPropagation(), setView(r.id))}>Details</Btn>
@@ -451,7 +451,7 @@ export function PortalPrivate() {
           title="New private request"
           onClose={() => setOpen(false)}
           footer={
-            <Btn kind="p" busy={m.isPending} disabled={!v.candidateName.trim() || !v.candidatePhone.trim() || !v.sponsorName.trim() || !v.passportFileId} onClick={() => m.mutate(undefined)}>
+            <Btn kind="p" busy={m.isPending} disabled={!v.candidateName.trim() || !v.candidatePhone.trim() || !v.passportNumber.trim() || !v.sponsorName.trim() || !v.passportFileId} onClick={() => m.mutate(undefined)}>
               Send
             </Btn>
           }
@@ -479,7 +479,7 @@ export function PortalPrivate() {
               />
             ))}
           </div>
-          {(!v.passportFileId || !v.candidateName.trim() || !v.candidatePhone.trim() || !v.sponsorName.trim()) && <p className="mut" style={{ fontSize: 12, marginTop: 8 }}>Fill in the candidate's name and phone, the sponsor's name, and upload the passport copy to send the request.</p>}
+          {(!v.passportFileId || !v.candidateName.trim() || !v.candidatePhone.trim() || !v.passportNumber.trim() || !v.sponsorName.trim()) && <p className="mut" style={{ fontSize: 12, marginTop: 8 }}>Fill in the candidate's name, phone and passport number, the sponsor's name, and upload the passport copy to send the request.</p>}
         </Modal>
       )}
     </div>
