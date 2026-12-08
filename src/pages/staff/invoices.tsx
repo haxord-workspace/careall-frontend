@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { HistoryCard, LockNotice, useControls } from '../../components/controls';
 import { FileDrop } from '../../components/files';
 import { ShareButton } from '../../components/share';
-import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ, Paged } from '../../components/ui';
+import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ, Paged, DateInput } from '../../components/ui';
 import { patch, post } from '../../lib/api';
 import type { Ledger } from './accounting';
 import { useAuth } from '../../lib/auth';
@@ -418,7 +418,7 @@ function PayModal({ i, onClose, onDone }: { i: InvoiceData; onClose: () => void;
     <Modal title={`Payment for ${i.invoiceNo}`} onClose={onClose} footer={<Btn kind="g" busy={m.isPending} disabled={!v.receivedIntoAccountId} onClick={() => m.mutate(undefined)}>Record {money(i.total)}</Btn>}>
       <p>Only full payment is accepted: <b>{money(i.total)}</b>.</p>
       <div className="fg">
-        <Field label="Paid on"><input type="date" value={v.paidOn} onChange={(e) => setV({ ...v, paidOn: e.target.value })} /></Field>
+        <Field label="Paid on"><DateInput value={v.paidOn} onChange={(e) => setV({ ...v, paidOn: e.target.value })} /></Field>
         <Field label="Method">
           <Select value={v.method} onChange={(x) => setV({ ...v, method: x, receivedIntoAccountId: '' })} options={[{ value: 'bank_transfer', label: 'Bank transfer' }, { value: 'cash', label: 'Cash' }]} />
         </Field>
@@ -447,7 +447,7 @@ function EditDraft({ i, onClose, onDone }: { i: InvoiceData; onClose: () => void
     <Modal title={`Edit ${i.invoiceNo}`} onClose={onClose} footer={<Btn kind="p" busy={m.isPending} onClick={() => m.mutate(undefined)}>Save</Btn>}>
       <div className="fg">
         <Field label="Placement fee (USD)"><input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} /></Field>
-        <Field label="Issue date"><input type="date" value={issueDate} onChange={(e) => setIssue(e.target.value)} /></Field>
+        <Field label="Issue date"><DateInput value={issueDate} onChange={(e) => setIssue(e.target.value)} /></Field>
         <InvoiceLedgerFields billTo={billTo} onBillTo={setBillTo} income={income} onIncome={setIncome} />
       </div>
       <b>Costs on this invoice</b>
@@ -539,8 +539,8 @@ function GeneralInvoiceModal({ i, onClose, onDone }: { i?: InvoiceData; onClose:
             <Field label="Address, phone, tax no. (optional)"><textarea rows={2} value={v.customerDetails} maxLength={500} onChange={(e) => setV({ ...v, customerDetails: e.target.value })} /></Field>
           </>
         )}
-        <Field label="Issue date"><input type="date" value={v.issueDate} onChange={(e) => setV({ ...v, issueDate: e.target.value })} /></Field>
-        <Field label="Due date (optional)" hint="Empty uses the payment terms"><input type="date" value={v.dueDate} onChange={(e) => setV({ ...v, dueDate: e.target.value })} /></Field>
+        <Field label="Issue date"><DateInput value={v.issueDate} onChange={(e) => setV({ ...v, issueDate: e.target.value })} /></Field>
+        <Field label="Due date (optional)" hint="Empty uses the payment terms"><DateInput value={v.dueDate} onChange={(e) => setV({ ...v, dueDate: e.target.value })} /></Field>
         <InvoiceLedgerFields billTo={billTo} onBillTo={(x) => (setBillTo(x), setBillToTouched(true))} />
       </div>
       <h4 style={{ margin: '16px 0 8px' }}>Items</h4>

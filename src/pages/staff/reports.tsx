@@ -1,7 +1,7 @@
 import { Fragment, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Card, Donut, Empty, Kpi, Loading, PageHead, SearchBox, useEnter, useQ, Paged, ShowMore } from '../../components/ui';
+import { Card, Donut, Empty, Kpi, Loading, PageHead, SearchBox, useEnter, useQ, Paged, ShowMore, DateInput } from '../../components/ui';
 import { amt, date, money, today, yearStart } from '../../lib/format';
 import { DateRange, ExportButtons } from './accounting';
 
@@ -13,7 +13,7 @@ export function TrialBalance() {
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <PageHead title="Trial balance" sub="Closing balance of every ledger, opening balances included.">
-        <input className="inp" type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} aria-label="As of" />
+        <DateInput className="inp" value={asOf} onChange={(e) => setAsOf(e.target.value)} aria-label="As of" />
         <ExportButtons path="/accounting/trial-balance" name={`trial-balance-${asOf}`} query={{ asOf }} />
       </PageHead>
       <Loading q={q}>
@@ -113,7 +113,7 @@ export function BalanceSheet() {
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <PageHead title="Balance sheet">
-        <input className="inp" type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} aria-label="As of" />
+        <DateInput className="inp" value={asOf} onChange={(e) => setAsOf(e.target.value)} aria-label="As of" />
         <ExportButtons path="/accounting/balance-sheet" name={`balance-sheet-${asOf}`} query={{ asOf }} />
       </PageHead>
       <Loading q={q}>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FileDrop, LogoImg } from '../../components/files';
-import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, Select, useEnter, useM, useQ, useToast, Paged } from '../../components/ui';
+import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, Select, useEnter, useM, useQ, useToast, Paged, DateInput } from '../../components/ui';
 import { del, patch, post, put } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { date, dateTime, label, today } from '../../lib/format';
@@ -145,7 +145,7 @@ function Rates() {
         <div className="toolbar" style={{ marginBottom: 12 }}>
           <Select className="inp" value={v.quoteCurrency} onChange={(c) => setV({ ...v, quoteCurrency: c })} aria-label="Currency" options={['ETB', 'AED', 'KWD', 'SAR', 'QAR'].map((c) => ({ value: c, label: c }))} />
           <input className="inp" inputMode="decimal" placeholder="Rate" value={v.rate} onChange={(e) => setV({ ...v, rate: e.target.value })} />
-          <input className="inp" type="date" value={v.effectiveOn} onChange={(e) => setV({ ...v, effectiveOn: e.target.value })} />
+          <DateInput className="inp" value={v.effectiveOn} onChange={(e) => setV({ ...v, effectiveOn: e.target.value })} />
           <Btn kind="p" small busy={m.isPending} disabled={!v.rate} onClick={() => m.mutate(undefined)}>Add rate</Btn>
         </div>
       )}
@@ -402,8 +402,8 @@ export function Periods() {
         <Card title="Add a period">
           <div className="fg">
             <Field label="Name"><input placeholder="2026-11" value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} /></Field>
-            <Field label="Starts"><input type="date" value={v.startsOn} onChange={(e) => setV({ ...v, startsOn: e.target.value })} /></Field>
-            <Field label="Ends"><input type="date" value={v.endsOn} onChange={(e) => setV({ ...v, endsOn: e.target.value })} /></Field>
+            <Field label="Starts"><DateInput value={v.startsOn} onChange={(e) => setV({ ...v, startsOn: e.target.value })} /></Field>
+            <Field label="Ends"><DateInput value={v.endsOn} onChange={(e) => setV({ ...v, endsOn: e.target.value })} /></Field>
             <div style={{ alignSelf: 'end' }}><Btn kind="p" busy={add.isPending} disabled={!v.name || !v.startsOn || !v.endsOn} onClick={() => add.mutate(undefined)}>Add</Btn></div>
           </div>
         </Card>

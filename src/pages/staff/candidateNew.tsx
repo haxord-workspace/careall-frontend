@@ -4,9 +4,9 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { FileButton, FileDrop } from '../../components/files';
 import { REQUEST_DOCS, type PrivateRequest } from '../../components/privateRequest';
 import { Icon } from '../../components/icons';
-import { Btn, Card, Field, PageHead, Select, fieldErrors, useEnter, useM, useQ, useToast } from '../../components/ui';
+import { Btn, Card, Field, PageHead, Select, fieldErrors, useEnter, useM, useQ, useToast, DateInput } from '../../components/ui';
 import { patch, post } from '../../lib/api';
-import { today } from '../../lib/format';
+import { date, today } from '../../lib/format';
 
 export type Country = { id: string; name: string; iso2: string; isDestination: boolean; isActive: boolean };
 type Skill = { id: string; name: string };
@@ -117,7 +117,7 @@ export function PersonalFields({ d, set, errors }: { d: CandidateDraft; set: (p:
         <Select value={d.gender} onChange={(v) => set({ gender: v as 'female' })} options={opt(['female', 'male'])} />
       </Field>
       <Field label="Date of birth" error={errors.dateOfBirth}>
-        <input type="date" value={d.dateOfBirth} max={today()} onChange={(e) => set({ dateOfBirth: e.target.value })} />
+        <DateInput value={d.dateOfBirth} max={today()} onChange={(e) => set({ dateOfBirth: e.target.value })} />
       </Field>
       <Field label="Place of birth">
         <input value={d.placeOfBirth} onChange={(e) => set({ placeOfBirth: e.target.value })} />
@@ -399,13 +399,13 @@ export function CandidateNew() {
               <input value={d.passport.number} onChange={(e) => setP({ number: e.target.value.toUpperCase() })} />
             </Field>
             <Field label="Date of birth" error={errors.dateOfBirth}>
-              <input type="date" value={d.dateOfBirth} max={today()} onChange={(e) => set({ dateOfBirth: e.target.value })} />
+              <DateInput value={d.dateOfBirth} max={today()} onChange={(e) => set({ dateOfBirth: e.target.value })} />
             </Field>
             <Field label="Passport issue date" error={errors['passport.issueDate']}>
-              <input type="date" value={d.passport.issueDate} onChange={(e) => setP({ issueDate: e.target.value })} />
+              <DateInput value={d.passport.issueDate} onChange={(e) => setP({ issueDate: e.target.value })} />
             </Field>
             <Field label="Passport expiry date" error={errors['passport.expiryDate']} hint="Must be valid for at least 6 more months">
-              <input type="date" value={d.passport.expiryDate} onChange={(e) => setP({ expiryDate: e.target.value })} />
+              <DateInput value={d.passport.expiryDate} onChange={(e) => setP({ expiryDate: e.target.value })} />
             </Field>
             <Field label="Place of issue">
               <input value={d.passport.placeOfIssue} onChange={(e) => setP({ placeOfIssue: e.target.value })} />
@@ -440,7 +440,7 @@ export function CandidateNew() {
             <b>{d.lmisId || '–'}</b>
             <span>Passport</span>
             <b>
-              {d.passport.number} · expires {d.passport.expiryDate}
+              {d.passport.number} · expires {date(d.passport.expiryDate)}
             </b>
             <span>Date of birth</span>
             <b>{d.dateOfBirth}</b>

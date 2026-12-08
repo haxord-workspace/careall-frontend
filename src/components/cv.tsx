@@ -164,7 +164,7 @@ const FONTS: Record<CvOptions['font'], string> = {
 const LEVELS = ['little', 'fair', 'good', 'fluent'];
 const LEVEL_NAMES = ['Basic', 'Fair', 'Good', 'Fluent'];
 const lvl = (l: string) => LEVELS.indexOf(l);
-const dmy = (d?: string | null) => (d ? new Date(`${d.slice(0, 10)}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
+const dmy = (d?: string | null) => (d ? new Date(`${d.slice(0, 10)}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
 const yearsAbroad = (c: CvCandidate) => c.experience.reduce((a, b) => a + Number(b.years), 0);
 
 /** The remarks staff wrote, or a short, factual profile sentence built from the candidate's own data. */

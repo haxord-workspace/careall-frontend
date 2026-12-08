@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Avatar, FileDrop, LogoImg } from '../../components/files';
 import { Icon } from '../../components/icons';
-import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Paged, Pill, Select, useEnter, useM, useQ, useToast } from '../../components/ui';
+import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Paged, Pill, Select, useEnter, useM, useQ, useToast, DateInput } from '../../components/ui';
 import { fileUrl, patch, post } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { date, dateTime, grad, initials, label, money } from '../../lib/format';
@@ -560,7 +560,7 @@ function AgentModal({ agent, onClose, onDone }: { agent?: any; onClose: () => vo
           <Select value={v.region} onChange={(x) => setV({ ...v, region: x })} placeholder="Choose a region" options={REGIONS.map((r) => ({ value: r, label: r }))} />
         </Field>
         <Field label="Area (town or zone)"><input value={v.area} onChange={(e) => setV({ ...v, area: e.target.value })} /></Field>
-        <Field label="Working with us since"><input type="date" value={v.since} onChange={(e) => setV({ ...v, since: e.target.value })} /></Field>
+        <Field label="Working with us since"><DateInput value={v.since} onChange={(e) => setV({ ...v, since: e.target.value })} /></Field>
         {agent && (
           <Field label="Status">
             <Select value={v.status} onChange={(x) => setV({ ...v, status: x })} options={['active', 'on_hold', 'suspended'].map((s) => ({ value: s, label: label(s) }))} />

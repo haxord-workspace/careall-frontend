@@ -279,10 +279,123 @@ export function PasswordInput(p: Omit<React.InputHTMLAttributes<HTMLInputElement
   );
 }
 
+/** yyyy-mm-dd to dd/mm/yyyy. */
+const toDmy = (iso: string | null | undefined) => (iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
+/** dd/mm/yyyy to yyyy-mm-dd, or null when it is not a real date. */
+function fromDmy(t: string): string | null {
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t.trim());
+  if (!m) return null;
+  const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+  return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+/** Keeps typing in the dd/mm/yyyy shape, adding the slashes as the digits come in. */
+function maskDmy(raw: string): string {
+  const seg = ['', '', ''];
+  let i = 0;
+  for (const c of raw) {
+    if (c === '/') {
+      if (seg[i] && i < 2) i++;
+    } else if (/\d/.test(c)) {
+      if (i < 2 && seg[i].length === 2) i++;
+      if (seg[i].length < (i === 2 ? 4 : 2)) seg[i] += c;
+    }
+  }
+  return seg[0] + (i >= 1 ? `/${seg[1]}` : '') + (i >= 2 ? `/${seg[2]}` : '');
+}
+
+type DateInputProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type' | 'value' | 'onChange' | 'min' | 'max'> & {
+  /** yyyy-mm-dd, or '' when empty. */
+  value: string;
+  onChange: (e: { target: { value: string } }) => void;
+  min?: string;
+  max?: string;
+};
+
+/**
+ * Date box that always reads and types as dd/mm/yyyy. The browser's own date box follows the computer's
+ * language settings (mm/dd/yyyy on US English), so it is only used for the calendar picker.
+ * The value in and out stays yyyy-mm-dd, as the API expects.
+ */
+export function DateInput({ value, onChange, min, max, className, style, disabled, ...rest }: DateInputProps) {
+  const [text, setText] = useState(() => toDmy(value));
+  const [bad, setBad] = useState(false);
+  const pick = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    // Follow changes made from outside (form reset, picker, defaults) without fighting the user's typing.
+    if ((fromDmy(text) ?? '') !== (value ?? '')) {
+      setText(toDmy(value));
+      setBad(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+  const inRange = (iso: string) => (!min || iso >= min) && (!max || iso <= max);
+  const type = (raw: string) => {
+    const t = maskDmy(raw);
+    setText(t);
+    setBad(false);
+    if (!t) return onChange({ target: { value: '' } });
+    const iso = fromDmy(t);
+    if (iso && inRange(iso)) onChange({ target: { value: iso } });
+  };
+  const openPicker = () => {
+    const el = pick.current;
+    if (!el) return;
+    try {
+      el.showPicker();
+    } catch {
+      el.focus();
+      el.click();
+    }
+  };
+  return (
+    <div className="dti" style={{ display: className?.includes('inp') ? 'inline-block' : 'block' }}>
+      <input
+        {...rest}
+        type="text"
+        inputMode="numeric"
+        placeholder="dd/mm/yyyy"
+        autoComplete="off"
+        className={className}
+        style={style}
+        disabled={disabled}
+        value={text}
+        aria-invalid={bad || rest['aria-invalid'] ? true : undefined}
+        onChange={(e) => type(e.target.value)}
+        onBlur={(e) => {
+          const iso = fromDmy(text);
+          setBad(Boolean(text) && !(iso && inRange(iso)));
+          rest.onBlur?.(e);
+        }}
+      />
+      <button type="button" className="pw-eye" onClick={openPicker} disabled={disabled} aria-label="Pick a date" title="Pick a date" tabIndex={-1}>
+        <Icon n="calendar" size="sm" />
+      </button>
+      <input
+        ref={pick}
+        type="date"
+        className="dti-native"
+        tabIndex={-1}
+        aria-hidden="true"
+        value={value || ''}
+        min={min}
+        max={max}
+        onChange={(e) => {
+          setText(toDmy(e.target.value));
+          setBad(false);
+          onChange({ target: { value: e.target.value } });
+        }}
+      />
+      {bad && <div className="ferr">Enter a valid date as dd/mm/yyyy{min || max ? ` (${min ? `from ${toDmy(min)}` : ''}${min && max ? ' ' : ''}${max ? `up to ${toDmy(max)}` : ''})` : ''}</div>}
+    </div>
+  );
+}
+
 export function Field({ label, error, children, hint, span }: { label: string; error?: string; children: ReactNode; hint?: string; span?: boolean }) {
   const auto = useId();
   // Link the label to a single input/select/textarea child so screen readers and clicks work.
-  const single = isValidElement(children) && (['input', 'select', 'textarea'].includes(String(children.type)) || children.type === PasswordInput || children.type === Select) ?(children as ReactElement<{ id?: string; 'aria-invalid'?: boolean }>) : null;
+  const single = isValidElement(children) && (['input', 'select', 'textarea'].includes(String(children.type)) || children.type === PasswordInput || children.type === Select || children.type === DateInput) ?(children as ReactElement<{ id?: string; 'aria-invalid'?: boolean }>) : null;
   const id = single?.props.id ?? auto;
   return (
     <div className={`f ${error ? 'err' : ''}`} style={span ? { gridColumn: '1 / -1' } : undefined}>

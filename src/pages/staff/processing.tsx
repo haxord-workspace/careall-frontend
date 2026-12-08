@@ -4,7 +4,7 @@ import { ItemHistoryModal } from '../../components/controls';
 import { DocPanel, type ClientDoc } from '../../components/docpanel';
 import { FileButton, FileDrop } from '../../components/files';
 import { Icon } from '../../components/icons';
-import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ, Paged } from '../../components/ui';
+import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ, Paged, DateInput } from '../../components/ui';
 import { patch, post, put } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { amt, date, dateTime, label, money, today } from '../../lib/format';
@@ -466,7 +466,7 @@ function TravelModal({ p, onClose, onDone }: { p: PDetail; onClose: () => void; 
     <Modal title="Travel" onClose={onClose} footer={<Btn kind="p" busy={m.isPending} onClick={() => m.mutate(undefined)}>Save</Btn>}>
       <div className="fg">
         <Field label="Expected travel date">
-          <input type="date" value={v.expectedTravelDate} onChange={(e) => setV({ ...v, expectedTravelDate: e.target.value })} />
+          <DateInput value={v.expectedTravelDate} onChange={(e) => setV({ ...v, expectedTravelDate: e.target.value })} />
         </Field>
         <Field label="Flight details" hint="Stored encrypted">
           <input value={v.flightDetails} onChange={(e) => setV({ ...v, flightDetails: e.target.value })} />
@@ -509,7 +509,7 @@ export function CostModal({ candidateId, placementId, onClose, onDone }: { candi
           </Field>
         )}
         <Field label="Date">
-          <input type="date" value={v.incurredOn} onChange={(e) => setV({ ...v, incurredOn: e.target.value })} />
+          <DateInput value={v.incurredOn} onChange={(e) => setV({ ...v, incurredOn: e.target.value })} />
         </Field>
         <Field label="Paid to">
           <input value={v.paidTo} onChange={(e) => setV({ ...v, paidTo: e.target.value })} />
@@ -530,7 +530,7 @@ function GuaranteeModal({ placementId, onClose, onDone }: { placementId: string;
   return (
     <Modal title="Open a guarantee case" onClose={onClose} footer={<Btn kind="w" busy={m.isPending} disabled={!v.reason} onClick={() => m.mutate(undefined)}>Open case</Btn>}>
       <Field label="Reported on">
-        <input type="date" value={v.reportedOn} onChange={(e) => setV({ ...v, reportedOn: e.target.value })} />
+        <DateInput value={v.reportedOn} onChange={(e) => setV({ ...v, reportedOn: e.target.value })} />
       </Field>
       <Field label="What happened">
         <textarea value={v.reason} onChange={(e) => setV({ ...v, reason: e.target.value })} />
@@ -635,7 +635,7 @@ function Resolve({ id, onClose, onDone }: { id: string; onClose: () => void; onD
           <Select value={v.outcome} onChange={(x) => setV({ ...v, outcome: x })} options={[{ value: 'replacement', label: 'Replacement' }, { value: 'refund', label: 'Refund' }, { value: 'none', label: 'No action' }]} />
         </Field>
         <Field label="Resolved on">
-          <input type="date" value={v.resolvedOn} onChange={(e) => setV({ ...v, resolvedOn: e.target.value })} />
+          <DateInput value={v.resolvedOn} onChange={(e) => setV({ ...v, resolvedOn: e.target.value })} />
         </Field>
         {v.outcome === 'refund' && (
           <>

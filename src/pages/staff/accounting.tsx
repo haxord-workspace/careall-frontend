@@ -4,7 +4,7 @@ import { HistoryCard, ItemHistoryModal, LockNotice, useControls } from '../../co
 import { FileButton, FileDrop, FilePreview } from '../../components/files';
 import { ShareButton } from '../../components/share';
 import { Icon } from '../../components/icons';
-import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ, useToast, Paged, ShowMore } from '../../components/ui';
+import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ, useToast, Paged, ShowMore, DateInput } from '../../components/ui';
 import { del, download, get, patch, post } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { amt, date, label, money, monthStart, today, yearStart } from '../../lib/format';
@@ -68,9 +68,9 @@ export function ExportButtons({ path, name, query }: { path: string; name: strin
 export function DateRange({ from, to, onChange }: { from: string; to: string; onChange: (f: string, t: string) => void }) {
   return (
     <div className="toolbar">
-      <input className="inp" type="date" value={from} onChange={(e) => onChange(e.target.value, to)} aria-label="From" />
+      <DateInput className="inp" value={from} onChange={(e) => onChange(e.target.value, to)} aria-label="From" />
       <span className="mut">to</span>
-      <input className="inp" type="date" value={to} onChange={(e) => onChange(from, e.target.value)} aria-label="To" />
+      <DateInput className="inp" value={to} onChange={(e) => onChange(from, e.target.value)} aria-label="To" />
       <button className="chip" onClick={() => onChange(today(), today())}>Today</button>
       <button className="chip" onClick={() => onChange(monthStart(), today())}>This month</button>
       <button className="chip" onClick={() => onChange(yearStart(), today())}>This year</button>
@@ -358,7 +358,7 @@ export function VoucherNew() {
       )}
       <Card>
         <div className="fg">
-          <Field label="Date"><input type="date" value={d.date} onChange={(e) => setD({ ...d, date: e.target.value })} /></Field>
+          <Field label="Date"><DateInput value={d.date} onChange={(e) => setD({ ...d, date: e.target.value })} /></Field>
           <Field label="Narration"><input value={d.narration} onChange={(e) => setD({ ...d, narration: e.target.value })} /></Field>
           <Field label="Party (optional)"><input value={d.party} placeholder="Who paid or was paid" onChange={(e) => setD({ ...d, party: e.target.value })} /></Field>
           <Field label="Reference (optional)"><input value={d.reference} placeholder="Cheque, receipt or bill no." onChange={(e) => setD({ ...d, reference: e.target.value })} /></Field>
@@ -1130,8 +1130,8 @@ function BillModal({ vendors, onClose, onDone }: { vendors: any[]; onClose: () =
         <Field label="Vendor"><Select value={v.vendorId} onChange={(x) => setV({ ...v, vendorId: x })} options={vendors.map((x) => ({ value: x.id, label: x.name }))} placeholder="Choose" /></Field>
         <Field label="Expense ledger"><Select value={v.expenseAccountId} onChange={(x) => setV({ ...v, expenseAccountId: x })} options={(ledgers.data ?? []).filter((l) => l.type === 'expense').map((l) => ({ value: l.id, label: `${l.code} · ${l.name}` }))} placeholder="Choose" /></Field>
         <Field label="Amount (USD)"><input inputMode="decimal" value={v.amount} onChange={(e) => setV({ ...v, amount: e.target.value })} /></Field>
-        <Field label="Bill date"><input type="date" value={v.billDate} onChange={(e) => setV({ ...v, billDate: e.target.value })} /></Field>
-        <Field label="Due date" hint="Default 30 days"><input type="date" value={v.dueDate} onChange={(e) => setV({ ...v, dueDate: e.target.value })} /></Field>
+        <Field label="Bill date"><DateInput value={v.billDate} onChange={(e) => setV({ ...v, billDate: e.target.value })} /></Field>
+        <Field label="Due date" hint="Default 30 days"><DateInput value={v.dueDate} onChange={(e) => setV({ ...v, dueDate: e.target.value })} /></Field>
         <Field label="For candidate"><Select value={v.candidateId} onChange={(x) => setV({ ...v, candidateId: x })} options={(cands.data?.items ?? []).map((c) => ({ value: c.id, label: `${c.fullName} · ${c.refNo}` }))} placeholder="Not for a candidate" /></Field>
         {v.candidateId && <Field label="Cost type (to bill the client)"><Select value={v.costCategory} onChange={(x) => setV({ ...v, costCategory: x })} options={(ref.data?.costCategories ?? []).map((c) => ({ value: c.code, label: c.name }))} placeholder="Do not bill" /></Field>}
         <Field label="Notes" span><input value={v.notes} onChange={(e) => setV({ ...v, notes: e.target.value })} /></Field>
@@ -1154,7 +1154,7 @@ function PayBill({ b, onClose, onDone }: { b: any; onClose: () => void; onDone: 
   return (
     <Modal title={`Pay ${b.billNo}`} onClose={onClose} footer={<Btn kind="g" busy={m.isPending} disabled={!v.paidFromAccountId} onClick={() => m.mutate(undefined)}>Pay {money(b.amount)}</Btn>}>
       <div className="fg">
-        <Field label="Paid on"><input type="date" value={v.paidOn} onChange={(e) => setV({ ...v, paidOn: e.target.value })} /></Field>
+        <Field label="Paid on"><DateInput value={v.paidOn} onChange={(e) => setV({ ...v, paidOn: e.target.value })} /></Field>
         <Field label="Paid from"><Select value={v.paidFromAccountId} onChange={(x) => setV({ ...v, paidFromAccountId: x })} options={(cb.data ?? []).map((l) => ({ value: l.id, label: l.name }))} placeholder="Cash or bank" /></Field>
         <Field label="Reference"><input value={v.reference} onChange={(e) => setV({ ...v, reference: e.target.value })} /></Field>
       </div>
@@ -1180,7 +1180,7 @@ export function Reconciliation() {
         <Card title="Start a reconciliation">
           <div className="fg">
             <Field label="Bank"><Select value={start.accountId} onChange={(x) => setStart({ ...start, accountId: x })} options={(cb.data ?? []).filter((l) => l.cashBank?.kind === 'bank').map((l) => ({ value: l.id, label: l.name }))} placeholder="Choose" /></Field>
-            <Field label="Statement date"><input type="date" value={start.statementDate} onChange={(e) => setStart({ ...start, statementDate: e.target.value })} /></Field>
+            <Field label="Statement date"><DateInput value={start.statementDate} onChange={(e) => setStart({ ...start, statementDate: e.target.value })} /></Field>
             <Field label="Statement closing balance"><input inputMode="decimal" value={start.statementBalance} onChange={(e) => setStart({ ...start, statementBalance: e.target.value })} /></Field>
             <div style={{ alignSelf: 'end' }}><Btn kind="p" busy={startM.isPending} disabled={!start.accountId || !start.statementBalance} onClick={() => startM.mutate(undefined)}>Start</Btn></div>
           </div>

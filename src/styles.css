@@ -148,6 +148,10 @@ tr.grp td { background: #eef2ff; font-weight: 800; color: #3730a3; font-size: 12
 .ferr { color: #be123c; font-size: 12px; margin-top: 4px; font-weight: 600; }
 .inp { width: auto; min-width: 140px; }
 .pw { position: relative; }
+/* DateInput: dd/mm/yyyy text box with a calendar button; the hidden native box only opens the picker. */
+.dti { position: relative; }
+.dti > input[type='text'] { padding-right: 42px; }
+.dti .dti-native { position: absolute; right: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
 .f .pw input { padding-right: 48px; }
 .pw-eye { position: absolute; right: 4px; top: 4px; width: 36px; height: 36px; border: 0; border-radius: 10px; background: none; color: var(--mut); display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .pw-eye:hover { background: #eef2ff; color: var(--p1); }
@@ -512,16 +516,6 @@ tr.grp td { background: #eef2ff; font-weight: 800; color: #3730a3; font-size: 12
 .lg-sec { display: flex; align-items: center; justify-content: center; gap: 6px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, .08); font-size: 12px; font-weight: 600; color: rgba(167, 243, 208, .85); }
 @media (prefers-reduced-motion: reduce) { .lg-deco *, .lg2 .bub, .lg2 form, .lg2 .l > div, .lg2 form .btn.p:after { animation: none !important; } }
 .lg2 .lg-mb { display: none; }
-.lg2 form .mut { color: rgba(203, 213, 255, .66); }
-.lg2 form .f label { color: rgba(226, 232, 255, .85); }
-.lg2 form input { background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .14); color: #fff; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .25); transition: border-color .2s, background .2s, box-shadow .2s; }
-.lg2 form input:focus { background: rgba(255, 255, 255, .1); border-color: rgba(147, 197, 253, .7); box-shadow: 0 0 0 4px rgba(96, 165, 250, .18); outline: none; }
-.lg2 form input:-webkit-autofill { -webkit-text-fill-color: #fff; -webkit-box-shadow: 0 0 0 100px #16224f inset; caret-color: #fff; }
-.lg2 form .pw-eye { color: rgba(226, 232, 255, .7); }
-.lg2 form .tabs { background: rgba(0, 0, 0, .22); border: 1px solid rgba(255, 255, 255, .08); }
-.lg2 form .tabs button { color: rgba(226, 232, 255, .7); }
-.lg2 form .tabs button.on { background: rgba(255, 255, 255, .14); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 6px 16px -8px rgba(0, 0, 0, .6); }
-.lg2 form .btn.p { background: linear-gradient(135deg, #3b82f6, #6366f1); color: #fff; border: 1px solid rgba(255, 255, 255, .18); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 14px 30px -12px rgba(59, 130, 246, .7); }
 
 /* mobile: native-style bottom tab bar */
 .tabbar { display: none; }
