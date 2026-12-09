@@ -7,6 +7,7 @@ import { ago } from '../lib/format';
 import { applyUpdate, installApp, isIos, isStandalone, usePwa } from '../lib/pwa';
 import { Avatar } from './files';
 import { Icon } from './icons';
+import { ThemeToggle } from './ThemeToggle';
 import { Btn, Modal, useQ } from './ui';
 
 interface NavItem {
@@ -140,77 +141,114 @@ function Sidebar({ items, open, onNav, portal, section, rail, badges }: { items:
   const [fly, setFly] = useState<{ label: string; top: number } | null>(null);
   useEffect(() => setFly(null), [loc.pathname, rail]);
   const brand = useQ<{ name: string; logoUrl: string | null }>(['branding'], '/public/branding');
+  const settingsItem = items.find((i) => i.label === 'Settings');
+  const middleItems = items.filter((i) => i.label !== 'Settings');
+  const renderItem = (i: NavItem, inFoot = false) =>
+    i.children ? (
+      <div
+        key={i.label}
+        onMouseEnter={rail ? (e) => setFly({ label: i.label, top: e.currentTarget.getBoundingClientRect().top }) : undefined}
+        onMouseLeave={rail ? () => setFly(null) : undefined}
+      >
+        <button
+          type="button"
+          className={`nv ${rail && i.children.some((c) => loc.pathname.startsWith(c.to.split('?')[0])) ? 'on' : ''}`}
+          title={rail ? i.label : undefined}
+          aria-expanded={rail ? fly?.label === i.label : Boolean(exp[i.label])}
+          onClick={(e) =>
+            rail
+              ? setFly((f) => (f?.label === i.label ? null : { label: i.label, top: e.currentTarget.getBoundingClientRect().top }))
+              : setExp((x) => ({ ...x, [i.label]: !x[i.label] }))
+          }
+        >
+          <span className="ch">
+            <Icon n={i.icon} size="sm" />
+          </span>
+          <span className="nvl">{i.label}</span>
+          <Count n={i.children.filter((c) => !c.perm || can(c.perm, c.action ?? 'view')).reduce((a, c) => a + countOf(c.to), 0)} />
+          <Icon n="chev" size="sm" className="cvx" />
+        </button>
+        {(rail ? fly?.label === i.label : exp[i.label]) && (
+          <div
+            className={rail ? 'sub fly' : `sub ${inFoot ? 'side-foot-scroll' : ''}`}
+            style={rail ? { top: fly!.top } : undefined}
+          >
+            {rail && <b className="fly-h">{i.label}</b>}
+            {i.children
+              .filter((c) => !c.perm || can(c.perm, c.action ?? 'view'))
+              .map((c) => {
+                const active = isOn(c.to);
+                return (
+                  <Link
+                    key={c.to}
+                    to={c.to}
+                    className={active ? 'on' : ''}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={onNav}
+                  >
+                    {c.label}
+                    <Count n={countOf(c.to)} />
+                  </Link>
+                );
+              })}
+          </div>
+        )}
+      </div>
+    ) : (
+      <NavLink
+        key={i.to}
+        to={i.to!}
+        end
+        className={({ isActive }) => `nv ${isActive ? 'on' : ''}`}
+        onClick={onNav}
+        title={rail ? i.label : undefined}
+      >
+        <span className="ch">
+          <Icon n={i.icon} size="sm" />
+        </span>
+        <span className="nvl">{i.label}</span>
+        <Count n={countOf(i.badge ?? i.to)} />
+      </NavLink>
+    );
+
   return (
     <aside className={`side ${open ? 'open' : ''}`} aria-label="Main navigation">
-      <div className="brand">
-        <span className="logo">{brand.data?.logoUrl ? <img src={brand.data.logoUrl} alt="" /> : 'C'}</span>
-        <span>
-          Careall
-          <small>{portal ? (user?.organisation?.shortName ?? 'Client portal') : (section ?? 'Staff workspace')}</small>
-        </span>
+      <div className="side-head">
+        <div className="brand">
+          <span className="logo">
+            <img src={brand.data?.logoUrl || '/careall-logo.png'} alt="" width={36} height={36} />
+          </span>
+          <span>
+            Careall
+            <small>{portal ? (user?.organisation?.shortName ?? 'Client portal') : (section ?? 'Staff workspace')}</small>
+          </span>
+        </div>
       </div>
-      {/* Only the links scroll; the logo above and the switch card below stay in place. */}
-      <nav className="side-nav">
+      <nav className="side-nav" aria-label="Primary">
         {section && (
-          <Link to="/staff" className="nv" onClick={onNav} title="Back to main menu">
-            <span className="ch bg-p">
+          <Link to="/staff" className="nv" onClick={onNav} title={rail ? 'Back to main menu' : undefined}>
+            <span className="ch">
               <Icon n="left" size="sm" />
             </span>
             <span className="nvl">Back to main menu</span>
           </Link>
         )}
-      {items
-        .filter((i) => !i.perm || can(i.perm))
-        .map((i) =>
-          i.children ? (
-            <div
-              key={i.label}
-              onMouseEnter={rail ? (e) => setFly({ label: i.label, top: e.currentTarget.getBoundingClientRect().top }) : undefined}
-              onMouseLeave={rail ? () => setFly(null) : undefined}
-            >
-              <button
-                type="button"
-                className={`nv ${rail && i.children.some((c) => loc.pathname.startsWith(c.to.split('?')[0])) ? 'on' : ''}`}
-                title={rail ? i.label : undefined}
-                aria-expanded={rail ? fly?.label === i.label : Boolean(exp[i.label])}
-                onClick={(e) =>
-                  rail
-                    ? setFly((f) => (f?.label === i.label ? null : { label: i.label, top: e.currentTarget.getBoundingClientRect().top }))
-                    : setExp((x) => ({ ...x, [i.label]: !x[i.label] }))
-                }
-              >
-                <span className={`ch ${i.tone}`}>
-                  <Icon n={i.icon} size="sm" />
-                </span>
-                <span className="nvl">{i.label}</span>
-                <Count n={i.children.filter((c) => !c.perm || can(c.perm, c.action ?? 'view')).reduce((a, c) => a + countOf(c.to), 0)} />
-                <Icon n="chev" size="sm" className="cvx" />
-              </button>
-              {(rail ? fly?.label === i.label : exp[i.label]) && (
-                <div className={rail ? 'sub fly' : 'sub'} style={rail ? { top: fly!.top } : undefined}>
-                  {rail && <b className="fly-h">{i.label}</b>}
-                  {i.children
-                    .filter((c) => !c.perm || can(c.perm, c.action ?? 'view'))
-                    .map((c) => (
-                      <Link key={c.to} to={c.to} className={isOn(c.to) ? 'on' : ''} onClick={onNav}>
-                        {c.label}
-                        <Count n={countOf(c.to)} />
-                      </Link>
-                    ))}
-                </div>
-              )}
-            </div>
-          ) : (
-            <NavLink key={i.to} to={i.to!} end className={({ isActive }) => `nv ${isActive ? 'on' : ''}`} onClick={onNav} title={rail ? i.label : undefined}>
-              <span className={`ch ${i.tone}`}>
-                <Icon n={i.icon} size="sm" />
-              </span>
-              <span className="nvl">{i.label}</span>
-              <Count n={countOf(i.badge ?? i.to)} />
-            </NavLink>
-          ),
-        )}
+        {middleItems.filter((i) => !i.perm || can(i.perm)).map((i) => renderItem(i))}
       </nav>
+      <div className="side-foot">
+        {settingsItem && (!settingsItem.perm || can(settingsItem.perm)) && renderItem(settingsItem, true)}
+        <button
+          type="button"
+          className="nv danger"
+          title={rail ? 'Logout' : undefined}
+          onClick={() => logout(portal ? '/login?portal=client' : '/login')}
+        >
+          <span className="ch">
+            <Icon n="out" size="sm" />
+          </span>
+          <span className="nvl">Logout</span>
+        </button>
+      </div>
     </aside>
   );
 }
@@ -255,7 +293,7 @@ function Notifications() {
                 if (n.link) nav(n.link);
               }}
             >
-              <span className={`av sm ${n.readAt ? '' : 'bg-p'}`} style={n.readAt ? { background: '#E2E8F0', color: '#64748B' } : undefined}>
+              <span className={`av sm ${n.readAt ? '' : 'bg-p'}`} style={n.readAt ? { background: 'var(--surface-2)', color: 'var(--muted)' } : undefined}>
                 <Icon n="bell" size="sm" />
               </span>
               <div>
@@ -356,7 +394,7 @@ function InstallButton() {
   const inst = useInstall();
   if (!inst.quick) return null;
   return (
-    <button type="button" className="iconb" aria-label="Install app" title="Install Careall as an app" onClick={inst.start}>
+    <button type="button" className="iconb install-top" aria-label="Install app" title="Install Careall as an app" onClick={inst.start}>
       <Icon n="download" />
     </button>
   );
@@ -433,13 +471,26 @@ export function Shell({ portal }: { portal: boolean }) {
     setOpen(false);
     window.scrollTo({ top: 0 });
   }, [loc.pathname]);
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
   return (
     <div className={`app${hidden ? ' side-off' : ''}`}>
       <Sidebar items={items} open={open} onNav={() => setOpen(false)} portal={portal} section={inAccounting ? 'Accounting' : undefined} rail={hidden} badges={badges.data ?? {}} />
-      <div className={`scrim ${open ? 'open' : ''}`} onClick={() => setOpen(false)} />
+      <div className={`scrim ${open ? 'open' : ''}`} onClick={() => setOpen(false)} aria-hidden="true" />
       <div className="main">
         <header className="top">
-          <button className="iconb menu-b" aria-label="Open menu" onClick={() => setOpen(true)}>
+          <button type="button" className="iconb menu-b" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(true)}>
             <Icon n="menu" />
           </button>
           <button
@@ -455,6 +506,7 @@ export function Shell({ portal }: { portal: boolean }) {
           <BackButton home={portal ? '/portal' : '/staff'} />
           <span className="ttl">{titleFor(items, loc.pathname)}</span>
           <div style={{ flex: 1 }} />
+          <ThemeToggle />
           <InstallButton />
           <Notifications />
           <UserMenu />

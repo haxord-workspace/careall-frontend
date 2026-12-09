@@ -187,7 +187,7 @@ export function PlacementDetail() {
                 {p.partner ? ` / ${p.partner.name}` : ''}
               </p>
               <div className="acts" style={{ marginTop: 14 }}>
-                <span className="pill" style={{ background: 'rgba(255,255,255,.2)', color: '#fff' }}>{label(p.status)}</span>
+                <span className="pill in">{label(p.status)}</span>
                 <Link className="btn s sm" to={`/staff/candidates/${p.candidate.id}`}>Profile</Link>
                 {can('invoices', 'create') && p.invoices.every((i) => i.status === 'void') && live && (
                   <Btn small busy={invoice.isPending} icon="doc" onClick={() => invoice.mutate(undefined)}>
@@ -212,7 +212,7 @@ export function PlacementDetail() {
               </div>
             </section>
             {p.cancelReason && (
-              <div className="card" data-a style={{ background: '#FFF1F2', borderColor: '#FECDD3' }}>
+              <div className="card" data-a style={{ background: 'var(--danger-soft)', borderColor: 'var(--danger)', color: 'var(--danger)' }}>
                 <b>{label(p.status)}:</b> {p.cancelReason}
               </div>
             )}

@@ -52,6 +52,10 @@ const P: Record<string, string> = {
   chat: 'M21 11.5a8.4 8.4 0 01-9 8.4 8.8 8.8 0 01-4-.9L3 21l1.9-5A8.4 8.4 0 0112 3a8.4 8.4 0 019 8.5z',
   copy: 'M20 9h-9a2 2 0 00-2 2v9a2 2 0 002 2h9a2 2 0 002-2v-9a2 2 0 00-2-2M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1',
   unlock: 'M19 11H5a2 2 0 00-2 2v7a2 2 0 002 2h14a2 2 0 002-2v-7a2 2 0 00-2-2M7 11V7a5 5 0 019.9-1',
+  sun: 'M12 16a4 4 0 100-8 4 4 0 000 8M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41',
+  moon: 'M12 3a6 6 0 009 9 9 9 0 11-9-9z',
+  arrowRight: 'M5 12h14M12 5l7 7-7 7',
+  loader: 'M21 12a9 9 0 11-6.219-8.56',
 };
 
 export function Icon({ n, size, className = '' }: { n: keyof typeof P | string; size?: 'sm' | 'lg'; className?: string }) {

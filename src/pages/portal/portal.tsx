@@ -214,7 +214,7 @@ export function PortalSelection() {
                 {s.status === 'selected' && can('portal', 'delete') && <Btn small kind="d" onClick={() => setCancel(true)}>Cancel selection</Btn>}
               </div>
             </section>
-            {s.cancelReason && <div className="card" style={{ background: '#FFF1F2' }}><b>{label(s.status)}:</b> {s.cancelReason}</div>}
+            {s.cancelReason && <div className="card" style={{ background: 'var(--danger-soft)', borderColor: 'var(--danger)', color: 'var(--danger)' }}><b>{label(s.status)}:</b> {s.cancelReason}</div>}
             {(live || s.clientDocs?.visa || s.clientDocs?.agreement) && (
               <Card title="Your documents" actions={<span className="mut"><Icon n="lock" size="sm" /> Encrypted on upload</span>}>
                 <div className="docpair">

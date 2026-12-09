@@ -2,6 +2,7 @@ import { Fragment, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Card, Donut, Empty, Kpi, Loading, PageHead, SearchBox, useEnter, useQ, Paged, ShowMore, DateInput } from '../../components/ui';
+import { useChartColors } from '../../lib/chartColors';
 import { amt, date, money, today, yearStart } from '../../lib/format';
 import { DateRange, ExportButtons } from './accounting';
 
@@ -249,6 +250,7 @@ export function ClientWise() {
   const q = useQ<Array<{ organisationId: string; shortName: string; name: string; billed: string; received: string; outstanding: string; overdue: string; invoices: number }>>(['client-wise'], '/accounting/client-wise');
   const ref = useEnter(q.data);
   const nav = useNavigate();
+  const c = useChartColors();
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <PageHead title="Client-wise" sub="Billing and collection by organisation." />
@@ -263,12 +265,12 @@ export function ClientWise() {
                 <div style={{ width: '100%', height: 220 }}>
                   <ResponsiveContainer>
                     <BarChart data={q.data!.map((c) => ({ name: c.shortName, billed: Number(c.billed), received: Number(c.received) }))} margin={{ left: -10 }}>
-                      <CartesianGrid vertical={false} stroke="#EEF1F9" />
-                      <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                      <YAxis tick={{ fontSize: 11 }} />
-                      <Tooltip />
-                      <Bar dataKey="billed" name="Billed" fill="#4338CA" radius={[6, 6, 2, 2]} />
-                      <Bar dataKey="received" name="Received" fill="#059669" radius={[6, 6, 2, 2]} />
+                      <CartesianGrid vertical={false} stroke={c.border} />
+                      <XAxis dataKey="name" tick={{ fontSize: 11, fill: c.muted }} axisLine={{ stroke: c.border }} tickLine={false} />
+                      <YAxis tick={{ fontSize: 11, fill: c.muted }} axisLine={false} tickLine={false} />
+                      <Tooltip contentStyle={{ backgroundColor: c.card, borderColor: c.border, color: c.text, borderRadius: 12 }} itemStyle={{ color: c.text }} />
+                      <Bar dataKey="billed" name="Billed" fill={c.chart[0]} radius={[6, 6, 2, 2]} />
+                      <Bar dataKey="received" name="Received" fill={c.chart[2]} radius={[6, 6, 2, 2]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>

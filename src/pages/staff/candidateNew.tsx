@@ -258,7 +258,7 @@ export function PublishBox({ id, onDone }: { id: string; onDone: () => void }) {
       {!global && (
         <div className="toolbar">
           {dest.map((c) => (
-            <label key={c.id} className="check chip" style={{ background: ids.includes(c.id) ? '#EEF2FF' : '#fff' }}>
+            <label key={c.id} className={`check chip ${ids.includes(c.id) ? 'on' : ''}`}>
               <input type="checkbox" checked={ids.includes(c.id)} onChange={(e) => setIds(e.target.checked ? [...ids, c.id] : ids.filter((x) => x !== c.id))} />
               {c.name}
             </label>
