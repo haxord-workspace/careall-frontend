@@ -151,7 +151,7 @@ export function LoginForm({
           Forgot your password? Ask{' '}
           {portal === 'staff'
             ? 'the Careall super admin'
-            : 'your organisation admin or Careall'}{' '}
+            : 'your organisation admin'}{' '}
           to reset it.
         </p>
 
