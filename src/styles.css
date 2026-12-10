@@ -250,6 +250,11 @@ a { color: var(--primary); text-decoration: none; }
 .sub-dot { width: 6px; height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.30); flex: none; }
 .sub a:hover .sub-dot { background: rgba(255, 255, 255, 0.65); }
 .sub a.on .sub-dot { background: var(--sidebar-indicator); box-shadow: 0 0 0 4px rgba(96, 165, 250, 0.20); }
+.sub-ic { width: 16px !important; height: 16px !important; stroke-width: 2; flex: none; color: var(--sidebar-icon-fg); opacity: 0.8; transition: color 0.15s, opacity 0.15s; }
+.sub a:hover .sub-ic { color: #fff; opacity: 1; }
+.sub a.on .sub-ic { color: var(--sidebar-indicator); opacity: 1; }
+.sub.fly a .sub-ic { color: var(--muted); opacity: 1; }
+.sub.fly a.on .sub-ic { color: var(--primary); }
 @media (prefers-reduced-motion: reduce) {
   .nv, .nv .ch, .nv .cvx, .sub a { transition: none !important; }
 }

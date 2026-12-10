@@ -7,6 +7,7 @@ import { ago } from '../lib/format';
 import { applyUpdate, installApp, isIos, isStandalone, usePwa } from '../lib/pwa';
 import { Avatar } from './files';
 import { Icon } from './icons';
+import { subNavIcon } from './subNavIcons';
 import { ThemeToggle } from './ThemeToggle';
 import { Btn, Modal, useQ } from './ui';
 
@@ -179,6 +180,7 @@ function Sidebar({ items, open, onNav, portal, section, rail, badges, closeBtnRe
               .filter((c) => !c.perm || can(c.perm, c.action ?? 'view'))
               .map((c) => {
                 const active = isOn(c.to);
+                const iconName = subNavIcon(c.to, c.label);
                 return (
                   <Link
                     key={c.to}
@@ -187,7 +189,7 @@ function Sidebar({ items, open, onNav, portal, section, rail, badges, closeBtnRe
                     aria-current={active ? 'page' : undefined}
                     onClick={onNav}
                   >
-                    <span className="sub-dot" aria-hidden="true" />
+                    {iconName ? <Icon n={iconName} size="sm" className="sub-ic" /> : <span className="sub-dot" aria-hidden="true" />}
                     <span className="min-w-0 flex-1 truncate">{c.label}</span>
                     <Count n={countOf(c.to)} />
                   </Link>
