@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import companySeal from '../assets/company-seal.png';
 import { COMPANY_BANK_DETAILS } from '../config/companyBank';
 import { amt, date, label, money } from '../lib/format';
 import type { InvoiceData } from '../pages/staff/invoices';
@@ -43,7 +44,7 @@ export async function printInvoice(invoiceNo: string) {
  * Single reusable invoice "paper" component for staff, client portal, and print/PDF.
  * Always renders with light tokens regardless of app theme.
  */
-export function InvoiceDocument({ i, showSeal = true, sealSrc, showBankDetails = true }: InvoiceDocumentProps) {
+export function InvoiceDocument({ i, showSeal = true, sealSrc = companySeal, showBankDetails = true }: InvoiceDocumentProps) {
   const itemLines = i.lines.filter((l) => l.kind !== 'tax');
   const paymentHeadingId = useId();
   const [copied, setCopied] = useState<'account' | 'swift' | null>(null);
@@ -272,10 +273,12 @@ export function InvoiceDocument({ i, showSeal = true, sealSrc, showBankDetails =
           <img
             src={sealSrc}
             alt="Careall company seal"
+            width={128}
+            height={111}
             draggable={false}
             loading="eager"
             decoding="sync"
-            className="h-auto w-24 select-none sm:w-32 print:w-[34mm]"
+            className="h-auto w-24 shrink-0 select-none sm:w-32 print:w-[34mm]"
           />
         )}
       </footer>
