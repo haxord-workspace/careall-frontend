@@ -142,10 +142,10 @@ export function DayBook() {
               ) : (
                 <ShowMore items={all} step={100}>
                   {(rows) => (
-                    <div className="tw">
+                    <div className="tw fit">
                       <table className="dbk">
                         <thead>
-                          <tr><th style={{ width: 24 }} /><th>Date</th><th>Voucher no.</th><th>Type</th><th>Particulars</th><th className="num">In</th><th className="num">Out</th><th className="num">Amount</th></tr>
+                          <tr><th style={{ width: 24 }} /><th>Voucher</th><th>Type</th><th>Particulars</th><th className="num">In</th><th className="num">Out</th><th className="num">Amount</th></tr>
                         </thead>
                         <tbody>
                           {rows.map((e) => {
@@ -161,8 +161,7 @@ export function DayBook() {
                                   onKeyDown={(k) => (k.key === 'Enter' || k.key === ' ') && (k.preventDefault(), toggle(e.id))}
                                 >
                                   <td><span className="caret"><Icon n="right" size="sm" /></span></td>
-                                  <td style={{ whiteSpace: 'nowrap' }}>{date(e.date)}</td>
-                                  <td style={{ whiteSpace: 'nowrap', fontWeight: 700 }}>{e.entryNo}</td>
+                                  <td style={{ whiteSpace: 'nowrap' }}><b>{e.entryNo}</b><div className="mut" style={{ fontSize: 12 }}>{date(e.date)}</div></td>
                                   <td><span className={`pill ${PILL[vt?.tone ?? 'p']}`}>{e.typeName}</span></td>
                                   <td style={{ width: '100%', maxWidth: 0, minWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={e.narration}>
                                     {e.party ? <b>{e.party}</b> : null}{e.party && e.narration ? ' · ' : ''}<span className="mut">{e.narration}</span>
@@ -176,7 +175,7 @@ export function DayBook() {
                                     {e.lines.map((l, i) => (
                                       <tr key={`${e.id}${i}`} className="ln">
                                         <td />
-                                        <td colSpan={2} className="mut">{l.code}</td>
+                                        <td className="mut">{l.code}</td>
                                         <td colSpan={4} style={{ paddingLeft: Number(l.credit) > 0 ? 30 : 10 }}>
                                           {Number(l.credit) > 0 ? 'To ' : ''}{l.ledger}
                                           {l.candidate ? <span className="mut"> · {l.candidate}</span> : null}
@@ -187,7 +186,7 @@ export function DayBook() {
                                     ))}
                                     <tr className="ln">
                                       <td />
-                                      <td colSpan={7} style={{ textAlign: 'right' }}>
+                                      <td colSpan={6} style={{ textAlign: 'right' }}>
                                         <Btn small icon="eye" onClick={() => nav(`/staff/accounting/vouchers/${e.id}`)}>Open voucher</Btn>
                                       </td>
                                     </tr>
@@ -196,7 +195,7 @@ export function DayBook() {
                               </Fragment>
                             );
                           })}
-                          <tr className="tot"><td colSpan={5}>Total (debit = credit)</td><td className="num dbk-in">{amt(totIn)}</td><td className="num dbk-out">{amt(totOut)}</td><td className="num">{amt(q.data!.totals.debit)}</td></tr>
+                          <tr className="tot"><td colSpan={4}>Total (debit = credit)</td><td className="num dbk-in">{amt(totIn)}</td><td className="num dbk-out">{amt(totOut)}</td><td className="num">{amt(q.data!.totals.debit)}</td></tr>
                         </tbody>
                       </table>
                     </div>
@@ -254,16 +253,15 @@ export function Vouchers() {
             ) : (
               <Paged items={rows} size={50}>
                 {(rows) => (
-                  <div className="tw">
+                  <div className="tw fit">
                     <table>
                       <thead>
-                        <tr><th>Date</th><th>Number</th><th>Type</th><th>Narration</th><th>Status</th><th className="r">Amount</th></tr>
+                        <tr><th>Voucher</th><th>Type</th><th>Narration</th><th>Status</th><th className="r">Amount</th></tr>
                       </thead>
                       <tbody>
                         {rows.map((v) => (
                           <tr key={v.id} className="cl" onClick={() => nav(`/staff/accounting/vouchers/${v.id}`)}>
-                            <td>{date(v.date)}</td>
-                            <td><b>{v.entryNo}</b></td>
+                            <td style={{ whiteSpace: 'nowrap' }}><b>{v.entryNo}</b><div className="mut" style={{ fontSize: 12 }}>{date(v.date)}</div></td>
                             <td>{v.typeName}</td>
                             <td>{v.narration}{v.party ? <span className="mut"> · {v.party}</span> : null}</td>
                             <td><Pill s={v.status} /> {v.reversed && <span className="pill bd">Reversed</span>} {v.sourceType && !['voucher', 'opening'].includes(v.sourceType) && <span className="pill mu">Auto</span>}</td>
@@ -348,7 +346,7 @@ export function VoucherNew() {
       : type === 'contra' && !alterId
         ? !contra.from || !contra.to
         : lines.some((l) => (Number(l.debit) > 0 || Number(l.credit) > 0) && !l.accountId));
-  const canSave = Boolean(d.narration.trim()) && built.length >= 2 && !missingAccount && dr > 0 && Math.abs(dr - cr) <= 0.001;
+  const canSave = built.length >= 2 && !missingAccount && dr > 0 && Math.abs(dr - cr) <= 0.001;
 
   async function save(postIt: boolean) {
     if (!canSave) return;
@@ -376,77 +374,67 @@ export function VoucherNew() {
       {!alterId && (
         <Tabs value={ui} onChange={setType} items={[['receipt', 'Receipt'], ['payment', 'Payment'], ['contra', 'Contra'], ['journal', 'Journal']]} />
       )}
-      <Card>
-        <div className="fg">
+      {/* One compact card: header fields in a row, the lines, narration, then totals and post. */}
+      <div className="card vf">
+        <div className="vf-head">
           <Field label="Date"><DateInput value={d.date} onChange={(e) => setD({ ...d, date: e.target.value })} /></Field>
           <Field label="Reference (optional)"><input value={d.reference} placeholder="Cheque, receipt or bill no." onChange={(e) => setD({ ...d, reference: e.target.value })} /></Field>
-        </div>
-      </Card>
-      {simple && (
-        <Card title={recv ? 'Received' : 'Paid'}>
-          <div className="fg">
-            <Field label={recv ? 'Into (cash or bank)' : 'From (cash or bank)'} hint={kind ? `Saved as a ${kind} ${ui}.` : undefined}>
-              <Select value={cbId} onChange={setCbId} options={opts(cashBankAll)} placeholder="Choose cash or bank ledger" />
-            </Field>
-          </div>
-          <h4 style={{ margin: '16px 0 8px' }}>{recv ? 'Received from (credit)' : 'Paid for (debit)'}</h4>
-          {rows.map((r, i) => (
-            <div key={i} className="toolbar" style={{ marginBottom: 8 }}>
-              <Select className="inp" style={{ flex: 2 }} value={r.accountId} onChange={(v) => setRows(rows.map((x, j) => (j === i ? { ...x, accountId: v } : x)))} aria-label="Ledger" placeholder="Ledger" options={opts(other)} />
-              <input className="inp" inputMode="decimal" placeholder="Amount" value={r.amount} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
-              {rows.length > 1 && <Btn small kind="ghost" icon="trash" aria-label="Remove line" onClick={() => setRows(rows.filter((_, j) => j !== i))} />}
+          {simple && (
+            <div className="wide">
+              <Field label={recv ? 'Into (cash or bank)' : 'From (cash or bank)'} hint={kind ? `Saved as a ${kind} ${ui}.` : undefined}>
+                <Select value={cbId} onChange={setCbId} options={opts(cashBankAll)} placeholder="Choose cash or bank ledger" />
+              </Field>
             </div>
-          ))}
-          <Btn small kind="s" icon="plus" onClick={() => setRows([...rows, { accountId: '', amount: '', memo: '' }])}>Line</Btn>
-        </Card>
-      )}
-      {type === 'contra' && !alterId && (
-        <Card title="Transfer">
-          <div className="fg">
+          )}
+        </div>
+        {type === 'contra' && !alterId && (
+          <div className="vf-head vf-contra">
             <Field label="From"><Select value={contra.from} onChange={(x) => setContra({ ...contra, from: x })} options={opts(cashBankAll)} placeholder="Cash or bank" /></Field>
             <Field label="To"><Select value={contra.to} onChange={(x) => setContra({ ...contra, to: x })} options={opts(cashBankAll.filter((l) => l.id !== contra.from))} placeholder="Cash or bank" /></Field>
-            <Field label="Amount"><input inputMode="decimal" value={contra.amount} onChange={(e) => setContra({ ...contra, amount: e.target.value })} /></Field>
+            <Field label="Amount"><input inputMode="decimal" style={{ textAlign: 'right' }} value={contra.amount} onChange={(e) => setContra({ ...contra, amount: e.target.value })} /></Field>
           </div>
-        </Card>
-      )}
-      {(!simple && !(type === 'contra' && !alterId)) && (
-        <Card title="Lines">
-          <div className="tw">
-            <table>
-              <thead><tr><th>Ledger</th><th className="r">Debit</th><th className="r">Credit</th><th /></tr></thead>
-              <tbody>
-                {lines.map((l, i) => (
-                  <tr key={i}>
-                    <td style={{ minWidth: 220 }}>
-                      <Select className="inp" style={{ width: '100%' }} value={l.accountId} onChange={(v) => setLines(lines.map((x, j) => (j === i ? { ...x, accountId: v } : x)))} aria-label="Ledger" placeholder="Ledger" options={opts(type === 'journal' ? other : all)} />
-                    </td>
-                    <td><input className="inp" style={{ width: 120, textAlign: 'right' }} inputMode="decimal" value={l.debit} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, debit: e.target.value, credit: e.target.value ? '' : x.credit } : x)))} /></td>
-                    <td><input className="inp" style={{ width: 120, textAlign: 'right' }} inputMode="decimal" value={l.credit} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, credit: e.target.value, debit: e.target.value ? '' : x.debit } : x)))} /></td>
-                    <td>{lines.length > 2 && <Btn small kind="ghost" icon="trash" aria-label="Remove line" onClick={() => setLines(lines.filter((_, j) => j !== i))} />}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        )}
+        {simple && (
+          <div className="vf-lines">
+            <div className="vf-line vf-lh"><span>{recv ? 'Received from (credit)' : 'Paid for (debit)'}</span><span className="r">Amount</span><span /></div>
+            {rows.map((r, i) => (
+              <div key={i} className="vf-line">
+                <Select className="inp" value={r.accountId} onChange={(v) => setRows(rows.map((x, j) => (j === i ? { ...x, accountId: v } : x)))} aria-label="Ledger" placeholder="Ledger" options={opts(other)} />
+                <input className="inp" inputMode="decimal" placeholder="0.00" aria-label="Amount" style={{ textAlign: 'right' }} value={r.amount} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
+                {rows.length > 1 ? <Btn small kind="ghost" icon="trash" aria-label="Remove line" onClick={() => setRows(rows.filter((_, j) => j !== i))} /> : <span />}
+              </div>
+            ))}
+            <Btn small kind="s" icon="plus" onClick={() => setRows([...rows, { accountId: '', amount: '', memo: '' }])}>Line</Btn>
           </div>
-          <Btn small kind="s" icon="plus" onClick={() => setLines([...lines, { accountId: '', debit: '', credit: '', memo: '' }])}>Line</Btn>
-        </Card>
-      )}
-      <Card>
-        <Field label="Narration">
-          <textarea rows={2} value={d.narration} placeholder="What this voucher is for" onChange={(e) => setD({ ...d, narration: e.target.value })} />
+        )}
+        {(!simple && !(type === 'contra' && !alterId)) && (
+          <div className="vf-lines">
+            <div className="vf-line vf-jl vf-lh"><span>Ledger</span><span className="r">Debit</span><span className="r">Credit</span><span /></div>
+            {lines.map((l, i) => (
+              <div key={i} className="vf-line vf-jl">
+                <Select className="inp" value={l.accountId} onChange={(v) => setLines(lines.map((x, j) => (j === i ? { ...x, accountId: v } : x)))} aria-label="Ledger" placeholder="Ledger" options={opts(type === 'journal' ? other : all)} />
+                <input className="inp" style={{ textAlign: 'right' }} inputMode="decimal" placeholder="0.00" aria-label="Debit" value={l.debit} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, debit: e.target.value, credit: e.target.value ? '' : x.credit } : x)))} />
+                <input className="inp" style={{ textAlign: 'right' }} inputMode="decimal" placeholder="0.00" aria-label="Credit" value={l.credit} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, credit: e.target.value, debit: e.target.value ? '' : x.debit } : x)))} />
+                {lines.length > 2 ? <Btn small kind="ghost" icon="trash" aria-label="Remove line" onClick={() => setLines(lines.filter((_, j) => j !== i))} /> : <span />}
+              </div>
+            ))}
+            <Btn small kind="s" icon="plus" onClick={() => setLines([...lines, { accountId: '', debit: '', credit: '', memo: '' }])}>Line</Btn>
+          </div>
+        )}
+        <Field label="Narration (optional)">
+          <input value={d.narration} placeholder="What this voucher is for" onChange={(e) => setD({ ...d, narration: e.target.value })} />
         </Field>
-      </Card>
-      <div className="card" style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
-        <span>Debit <b>{amt(dr)}</b></span>
-        <span>Credit <b>{amt(cr)}</b></span>
-        {Math.abs(dr - cr) > 0.001 ? <span className="pill bd">Difference {amt(dr - cr)}</span> : dr > 0 ? <span className="pill ok">Balanced</span> : null}
-        {missingAccount && <span className="pill bd">Choose an account for every voucher line</span>}
-        {!d.narration.trim() && dr > 0 && <span className="pill wa">Add a narration</span>}
-        <div style={{ flex: 1 }} />
-        {!alterId && <Btn busy={busy} disabled={!canSave} onClick={() => save(false)}>Save draft</Btn>}
-        <Btn kind="p" icon="check" busy={busy} disabled={!canSave} onClick={() => save(true)}>
-          {alterId ? 'Reverse and post' : 'Post'}
-        </Btn>
+        <div className="vf-foot">
+          <span>Debit <b>{amt(dr)}</b></span>
+          <span>Credit <b>{amt(cr)}</b></span>
+          {Math.abs(dr - cr) > 0.001 ? <span className="pill bd">Difference {amt(dr - cr)}</span> : dr > 0 ? <span className="pill ok">Balanced</span> : null}
+          {missingAccount && dr > 0 && <span className="pill bd">Choose an account for every voucher line</span>}
+          <div style={{ flex: 1 }} />
+          {!alterId && <Btn busy={busy} disabled={!canSave} onClick={() => save(false)}>Save draft</Btn>}
+          <Btn kind="p" icon="check" busy={busy} disabled={!canSave} onClick={() => save(true)}>
+            {alterId ? 'Reverse and post' : 'Post'}
+          </Btn>
+        </div>
       </div>
     </div>
   );
@@ -475,7 +463,7 @@ export function VoucherDetail() {
           `Date: ${date(v.entryDate)}`,
           v.party ? `Party: ${v.party}` : null,
           v.reference ? `Reference: ${v.reference}` : null,
-          `Narration: ${v.narration}`,
+          v.narration ? `Narration: ${v.narration}` : null,
           '',
           ...v.lines.map((l: any) => `${l.accountName}: ${Number(l.debit) ? `${amt(l.debit)} Dr` : `${amt(l.credit)} Cr`}`),
           '',
@@ -484,7 +472,7 @@ export function VoucherDetail() {
         return (
           <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
             <div className="crumb" data-a><Link to="/staff/accounting/vouchers">Vouchers</Link> / {v.entryNo}</div>
-            <PageHead title={`${v.entryNo} · ${VTYPES[v.entryType]?.name}`} sub={`${date(v.entryDate)} · ${v.narration}${v.party ? ` · ${v.party}` : ''}`}>
+            <PageHead title={`${v.entryNo} · ${VTYPES[v.entryType]?.name}`} sub={`${date(v.entryDate)}${v.narration ? ` · ${v.narration}` : ''}${v.party ? ` · ${v.party}` : ''}`}>
               <Pill s={v.status} />
               {v.status === 'draft' && can('accounting', 'approve') && <Btn kind="g" icon="check" busy={postM.isPending} disabled={locked} onClick={() => postM.mutate(undefined)}>Post</Btn>}
               {v.status === 'draft' && can('accounting', 'delete') && manual && <Btn kind="d" icon="trash" disabled={locked} onClick={() => delM.mutate(undefined)}>Delete draft</Btn>}
@@ -508,7 +496,7 @@ export function VoucherDetail() {
             )}
             {!manual && <p className="mut" data-a>Posted automatically from {label(v.sourceType)}. Change it from the {label(v.sourceType)} itself.</p>}
             <Card flat>
-              <div className="tw">
+              <div className="tw fit">
                 <table>
                   <thead><tr><th>#</th><th>Ledger</th><th>Memo</th><th className="r">Debit</th><th className="r">Credit</th></tr></thead>
                   <tbody>
@@ -570,7 +558,7 @@ export function Ledgers() {
             shown.length === 0 ? (
               <Empty icon="search" title="No ledger matches" />
             ) : (
-              <div className="tw">
+              <div className="tw fit">
                 <table>
                   <thead><tr><th>Code</th><th>Ledger name</th><th>Under</th><th className="r">Opening</th><th className="r">Balance</th><th /></tr></thead>
                   <tbody>
@@ -824,7 +812,7 @@ export function Unders() {
             shown.length === 0 ? (
               <Empty icon="tag" title="No unders found" />
             ) : (
-              <div className="tw">
+              <div className="tw fit">
                 <table>
                   <thead><tr><th>Under</th><th>Sits under</th><th className="r">Ledgers</th><th /></tr></thead>
                   <tbody>
@@ -949,22 +937,21 @@ export function LedgerStatement() {
             <Card flat>
               <ShowMore items={s.lines} step={100}>
                 {(rows) => (
-                  <div className="tw">
+                  <div className="tw fit">
                     <table>
-                      <thead><tr><th>Date</th><th>Voucher</th><th>Particulars</th><th className="r">Debit</th><th className="r">Credit</th><th className="r">Balance</th></tr></thead>
+                      <thead><tr><th>Voucher</th><th>Particulars</th><th className="r">Debit</th><th className="r">Credit</th><th className="r">Balance</th></tr></thead>
                       <tbody>
-                        <tr className="grp"><td colSpan={5}>Opening balance</td><td className="r">{amt(s.opening)}</td></tr>
+                        <tr className="grp"><td colSpan={4}>Opening balance</td><td className="r">{amt(s.opening)}</td></tr>
                         {rows.map((l: any, i: number) => (
                           <tr key={i} className="cl" onClick={() => nav(`/staff/accounting/vouchers/${l.entryId}`)}>
-                            <td>{date(l.date)}</td>
-                            <td>{l.entryNo}<div className="mut" style={{ fontSize: 11 }}>{l.typeName}</div></td>
+                            <td style={{ whiteSpace: 'nowrap' }}><b>{l.entryNo}</b><div className="mut" style={{ fontSize: 12 }}>{date(l.date)} · {l.typeName}</div></td>
                             <td>{l.against}<div className="mut" style={{ fontSize: 12 }}>{l.narration}</div></td>
                             <td className="r">{Number(l.debit) ? amt(l.debit) : ''}</td>
                             <td className="r">{Number(l.credit) ? amt(l.credit) : ''}</td>
                             <td className="r">{amt(l.balance)}</td>
                           </tr>
                         ))}
-                        <tr className="tot"><td colSpan={3}>Closing balance</td><td className="r">{amt(s.totalDebit)}</td><td className="r">{amt(s.totalCredit)}</td><td className="r">{amt(s.closing)}</td></tr>
+                        <tr className="tot"><td colSpan={2}>Closing balance</td><td className="r">{amt(s.totalDebit)}</td><td className="r">{amt(s.totalCredit)}</td><td className="r">{amt(s.closing)}</td></tr>
                       </tbody>
                     </table>
                   </div>
@@ -1056,24 +1043,24 @@ export function Bills() {
               bills.data!.length === 0 ? <Empty icon="doc" title="No bills" /> : (
                 <Paged items={bills.data!} size={25}>
                   {(rows) => (
-                    <div className="tw">
+                    <div className="tw fit">
                       <table>
-                        <thead><tr><th>Bill</th><th>Vendor</th><th>Expense</th><th>Candidate</th><th>Due</th><th>Status</th><th className="r">Amount</th><th>Document</th><th /></tr></thead>
+                        <thead><tr><th>Bill</th><th>Expense</th><th>Due</th><th>Status</th><th className="r">Amount</th><th /></tr></thead>
                         <tbody>
                           {rows.map((b) => (
                             <tr key={b.id}>
-                              <td><b>{b.billNo}</b><div className="mut" style={{ fontSize: 11 }}>{b.entryNo}{b.paymentEntryNo ? ` · ${b.paymentEntryNo}` : ''}</div></td>
-                              <td>{b.vendor}</td>
-                              <td>{b.expenseLedger}</td>
-                              <td>{b.candidateName ?? '–'}</td>
-                              <td>{date(b.dueDate)}</td>
+                              <td><b>{b.billNo}</b> · {b.vendor}<div className="mut" style={{ fontSize: 12 }}>{b.entryNo}{b.paymentEntryNo ? ` · ${b.paymentEntryNo}` : ''}</div></td>
+                              <td>{b.expenseLedger}{b.candidateName ? <div className="mut" style={{ fontSize: 12 }}>{b.candidateName}</div> : null}</td>
+                              <td style={{ whiteSpace: 'nowrap' }}>{date(b.dueDate)}</td>
                               <td><Pill s={b.overdue ? 'overdue' : b.status} /></td>
                               <td className="r">{amt(b.amount)}</td>
-                              <td>{b.attachmentFileId ? <Btn small kind="ghost" icon="eye" onClick={() => setDoc(b)}>View</Btn> : <span className="mut">–</span>}</td>
                               <td>
+                                <div className="acts" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap', gap: 6 }}>
+                                {b.attachmentFileId && <Btn small kind="ghost" icon="eye" aria-label={`Document of ${b.billNo}`} title="View document" onClick={() => setDoc(b)} />}
                                 {b.status === 'open' && can('accounting', 'create') && <Btn small kind="g" onClick={() => setPay(b)}>Pay</Btn>}
                                 {b.status === 'open' && can('accounting', 'delete') && <Btn small kind="ghost" onClick={() => setVoidB(b)}>Void</Btn>}
                                 <Btn small kind="ghost" icon="clock" aria-label={`History of ${b.billNo}`} onClick={() => setHist(b)} />
+                                </div>
                               </td>
                             </tr>
                           ))}
@@ -1091,7 +1078,7 @@ export function Bills() {
               vendors.data!.length === 0 ? <Empty icon="briefcase" title="No vendors" /> : (
                 <Paged items={vendors.data!} size={25}>
                   {(rows) => (
-                    <div className="tw">
+                    <div className="tw fit">
                       <table>
                         <thead><tr><th>Vendor</th><th>Service</th><th>Phone</th><th>Email</th><th>Status</th><th /></tr></thead>
                         <tbody>
@@ -1219,7 +1206,7 @@ export function Reconciliation() {
             list.data!.length === 0 ? <Empty icon="bank" title="No reconciliations yet" /> : (
               <Paged items={list.data!} size={25}>
                 {(rows) => (
-                  <div className="tw">
+                  <div className="tw fit">
                     <table>
                       <thead><tr><th>Bank</th><th>Statement date</th><th className="r">Statement</th><th className="r">Book</th><th className="r">Difference</th><th>Status</th></tr></thead>
                       <tbody>
@@ -1264,7 +1251,7 @@ function ReconDetail({ id, onBack }: { id: string; onBack: () => void }) {
               <Kpi icon={Number(r.difference) === 0 ? 'check' : 'alert'} tone={Number(r.difference) === 0 ? 'g' : 'r'} value={amt(r.difference)} label="Difference" />
             </div>
             <Card flat>
-              <div className="tw">
+              <div className="tw fit">
                 <table>
                   <thead><tr><th>On statement</th><th>Date</th><th>Voucher</th><th>Narration</th><th className="r">Deposit</th><th className="r">Payment</th></tr></thead>
                   <tbody>

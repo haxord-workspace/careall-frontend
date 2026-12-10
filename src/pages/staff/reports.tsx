@@ -21,7 +21,7 @@ export function TrialBalance() {
           <>
             {Number(q.data!.difference) !== 0 && <div className="card pill bd" style={{ borderRadius: 16 }}>Opening balances differ by {amt(q.data!.difference)}. Fix the opening balances in Ledgers.</div>}
             <Card flat>
-              <div className="tw">
+              <div className="tw fit">
                 <table>
                   <thead><tr><th>Code</th><th>Ledger</th><th>Group</th><th className="r">Debit</th><th className="r">Credit</th></tr></thead>
                   <tbody>
@@ -48,7 +48,7 @@ function Section({ title, total, groups }: { title: string; total: string; group
   const nav = useNavigate();
   return (
     <Card title={title} actions={<b>{money(total)}</b>} flat>
-      <div className="tw">
+      <div className="tw fit">
         <table>
           <tbody>
             {groups.length === 0 && <tr><td className="mut">Nothing in this period</td></tr>}
@@ -124,10 +124,10 @@ export function BalanceSheet() {
               {Number(b.difference) !== 0 && <div className="card pill bd" style={{ borderRadius: 16 }}>Out of balance by {amt(b.difference)} (opening balances). Correct them in Ledgers.</div>}
               <div className="g2">
                 <Card title="Assets" actions={<b>{money(b.assets.total)}</b>} flat>
-                  <div className="tw"><table><tbody>{list(b.assets.ledgers)}<tr className="tot"><td>Total assets</td><td className="r">{amt(b.assets.total)}</td></tr></tbody></table></div>
+                  <div className="tw fit"><table><tbody>{list(b.assets.ledgers)}<tr className="tot"><td>Total assets</td><td className="r">{amt(b.assets.total)}</td></tr></tbody></table></div>
                 </Card>
                 <Card title="Liabilities and equity" actions={<b>{money(b.totalLiabilitiesAndEquity)}</b>} flat>
-                  <div className="tw">
+                  <div className="tw fit">
                     <table>
                       <tbody>
                         <tr className="grp"><td>Liabilities</td><td className="r">{amt(b.liabilities.total)}</td></tr>
@@ -177,7 +177,7 @@ export function CandidateWise() {
               {rows.length === 0 ? <Empty icon="book" title="No candidate accounts yet" /> : (
                 <Paged items={rows} size={25}>
                   {(rows) => (
-                    <div className="tw">
+                    <div className="tw fit">
                       <table>
                         <thead><tr><th>Candidate</th><th>Client</th><th className="r">Billed</th><th className="r">Tax</th><th className="r">Costs</th><th className="r">Received</th><th className="r">Outstanding</th><th className="r">Profit</th></tr></thead>
                         <tbody>
@@ -221,7 +221,7 @@ function CandidateAccount({ id, onBack }: { id: string; onBack: () => void }) {
             {q.data!.lines.length === 0 ? <Empty icon="book" title="No postings for this candidate" /> : (
               <ShowMore items={q.data!.lines} step={100}>
                 {(rows) => (
-                  <div className="tw">
+                  <div className="tw fit">
                     <table>
                       <thead><tr><th>Date</th><th>Voucher</th><th>Ledger</th><th>Narration</th><th className="r">Debit</th><th className="r">Credit</th></tr></thead>
                       <tbody>
@@ -277,7 +277,7 @@ export function ClientWise() {
             <Card flat>
               <Paged items={q.data!} size={25}>
                 {(rows) => (
-                  <div className="tw">
+                  <div className="tw fit">
                     <table>
                       <thead><tr><th>Client</th><th className="r">Invoices</th><th className="r">Billed</th><th className="r">Received</th><th className="r">Outstanding</th><th className="r">Overdue</th></tr></thead>
                       <tbody>
