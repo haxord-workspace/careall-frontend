@@ -47,24 +47,41 @@ export function Dashboard() {
   const hour = new Date().getHours();
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-      <section className="hero" data-a>
-        <h1>
+      <section
+        className="relative overflow-hidden rounded-2xl border border-[color:var(--hero-border)] bg-[color:var(--hero-base)] bg-[image:var(--hero-bg)] p-5 text-[color:var(--hero-fg)] shadow-[0_8px_24px_-12px_rgba(30,64,175,0.35)] sm:p-6 lg:p-7 dark:shadow-none print:bg-white print:bg-none print:text-black"
+        data-a
+      >
+        <h1 className="text-2xl font-semibold tracking-tight text-[color:var(--hero-fg)] sm:text-3xl print:text-black">
           Good {hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, {user?.fullName.split(' ')[0]}
         </h1>
-        <p>Here is what is happening across candidates, processing and accounts today.</p>
-        <div className="acts" style={{ marginTop: 16 }}>
+        <p className="mt-1.5 max-w-2xl text-sm text-[color:var(--hero-fg-muted)] sm:text-base print:text-black">
+          Here is what is happening across candidates, processing and accounts today.
+        </p>
+        <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
           {can('candidates', 'create') && (
-            <button type="button" className="btn p" onClick={() => nav('/staff/candidates/new')}>
+            <button
+              type="button"
+              onClick={() => nav('/staff/candidates/new')}
+              className="col-span-2 inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-[#1D4ED8] transition-colors duration-150 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--hero-base)] disabled:cursor-not-allowed disabled:opacity-65 sm:col-span-1 dark:text-[#0F2A63]"
+            >
               <Icon n="plus" size="sm" /> Add candidate
             </button>
           )}
           {can('lmis') && (
-            <button type="button" className="btn" onClick={() => nav('/staff/processing')}>
+            <button
+              type="button"
+              onClick={() => nav('/staff/processing')}
+              className="inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 text-sm font-semibold text-white transition-colors duration-150 hover:bg-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--hero-base)] disabled:cursor-not-allowed disabled:opacity-65"
+            >
               <Icon n="plane" size="sm" /> LMIS board
             </button>
           )}
           {can('accounting') && (
-            <button type="button" className="btn" onClick={() => nav('/staff/accounting/day-book')}>
+            <button
+              type="button"
+              onClick={() => nav('/staff/accounting/day-book')}
+              className="inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 text-sm font-semibold text-white transition-colors duration-150 hover:bg-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--hero-base)] disabled:cursor-not-allowed disabled:opacity-65"
+            >
               <Icon n="book" size="sm" /> Day book
             </button>
           )}
