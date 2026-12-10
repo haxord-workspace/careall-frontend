@@ -187,7 +187,8 @@ function Sidebar({ items, open, onNav, portal, section, rail, badges }: { items:
                     aria-current={active ? 'page' : undefined}
                     onClick={onNav}
                   >
-                    {c.label}
+                    <span className="sub-dot" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate">{c.label}</span>
                     <Count n={countOf(c.to)} />
                   </Link>
                 );
