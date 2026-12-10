@@ -33,9 +33,9 @@ export function LoginForm({
   return (
     <form
       onSubmit={onSubmit}
-      className="login-rise mx-auto w-full max-w-[460px] rounded-3xl border border-border bg-card p-5 shadow-[0_10px_40px_-12px_rgba(15,23,42,0.12)] sm:p-8 md:max-w-lg lg:mx-0 lg:max-w-[460px] lg:justify-self-end lg:p-10 dark:shadow-none"
+      className="login-rise mx-auto w-full max-w-[460px] rounded-3xl border border-border bg-card p-5 shadow-[0_10px_40px_-12px_rgba(15,23,42,0.12)] sm:p-6 md:max-w-lg lg:mx-0 lg:max-w-[460px] lg:justify-self-end lg:p-6 lg:[@media(min-height:900px)]:p-7 [@media(max-height:760px)]:p-5 dark:shadow-none"
     >
-      <div className="space-y-5">
+      <div className="space-y-4">
         {/* Card header */}
         <div className="space-y-1.5">
           <div className="flex items-center gap-2">
@@ -44,7 +44,7 @@ export function LoginForm({
               Careall Workspace
             </span>
           </div>
-          <h2 className="text-2xl font-bold tracking-tight text-text sm:text-[1.75rem]">
+          <h2 className="text-2xl font-bold tracking-tight text-text [@media(max-height:760px)]:text-xl">
             Sign in
           </h2>
           <p className="text-sm text-muted">
@@ -58,7 +58,7 @@ export function LoginForm({
         <RoleSwitch value={portal} onChange={onPortalChange} />
 
         {/* Username */}
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-1.5">
           <label htmlFor={usernameId} className="text-sm font-medium text-text">
             Username
           </label>
@@ -76,13 +76,13 @@ export function LoginForm({
               required
               aria-invalid={Boolean(error)}
               aria-describedby={error ? errorId : undefined}
-              className="login-input h-12 w-full rounded-xl border border-border bg-login-bg pl-10 pr-4 text-base text-text outline-none transition-[border-color,box-shadow,background-color] duration-150 placeholder:text-muted/70 focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 sm:text-sm dark:bg-surface-2"
+              className="login-input h-11 w-full rounded-xl border border-border bg-login-bg pl-10 pr-4 text-base text-text outline-none transition-[border-color,box-shadow,background-color] duration-150 placeholder:text-muted/70 focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 sm:text-sm [@media(max-height:760px)]:h-10 dark:bg-surface-2"
             />
           </div>
         </div>
 
         {/* Password */}
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-1.5">
           <label htmlFor={passwordId} className="text-sm font-medium text-text">
             Password
           </label>
@@ -100,7 +100,7 @@ export function LoginForm({
               required
               aria-invalid={Boolean(error)}
               aria-describedby={error ? errorId : undefined}
-              className="login-input h-12 w-full rounded-xl border border-border bg-login-bg pl-10 pr-12 text-base text-text outline-none transition-[border-color,box-shadow,background-color] duration-150 placeholder:text-muted/70 focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 sm:text-sm dark:bg-surface-2"
+              className="login-input h-11 w-full rounded-xl border border-border bg-login-bg pl-10 pr-12 text-base text-text outline-none transition-[border-color,box-shadow,background-color] duration-150 placeholder:text-muted/70 focus:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 sm:text-sm [@media(max-height:760px)]:h-10 dark:bg-surface-2"
             />
             <button
               type="button"
@@ -131,7 +131,7 @@ export function LoginForm({
         <button
           type="submit"
           disabled={busy}
-          className="inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary px-4 text-base font-semibold text-primary-foreground transition-colors duration-150 hover:bg-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:opacity-65 sm:text-sm dark:bg-primary-hover dark:hover:bg-primary"
+          className="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary px-4 text-base font-semibold text-primary-foreground transition-colors duration-150 hover:bg-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:opacity-65 sm:text-sm dark:bg-primary-hover dark:hover:bg-primary"
         >
           {busy ? (
             <>

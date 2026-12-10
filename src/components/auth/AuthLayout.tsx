@@ -14,9 +14,9 @@ interface AuthLayoutProps {
  */
 export function AuthLayout({ brandPanel, formCard }: AuthLayoutProps) {
   return (
-    <div className="flex min-h-dvh w-full flex-col overflow-x-hidden bg-login-bg text-text">
+    <div className="grid h-dvh w-full grid-rows-[auto_minmax(0,1fr)_auto] overflow-x-hidden bg-login-bg text-text [@media(max-height:599px)]:h-auto [@media(max-height:599px)]:min-h-dvh [@media(max-height:599px)]:overflow-y-auto">
       {/* Row 1: Header */}
-      <header className="mx-auto flex w-full max-w-7xl items-center justify-between px-4 py-4 sm:px-6 sm:py-6 lg:px-10">
+      <header className="mx-auto flex w-full max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-10 lg:py-4">
         <div className="flex items-center gap-3.5">
           <BrandLogo />
           <span className="hidden h-8 w-px bg-border md:inline-block" aria-hidden="true" />
@@ -29,10 +29,10 @@ export function AuthLayout({ brandPanel, formCard }: AuthLayoutProps) {
       </header>
 
       {/* Row 2: Main */}
-      <main className="mx-auto flex w-full max-w-7xl flex-1 items-center px-4 py-6 sm:px-6 md:py-8 lg:px-10 lg:py-12">
+      <main className="mx-auto flex w-full min-h-0 max-w-7xl flex-1 items-center overflow-y-auto px-4 py-2 sm:px-6 lg:px-10 lg:py-4">
         <div className="w-full">
           {/* Mobile-only compact agency subtitle + location pill */}
-          <div className="mb-6 flex flex-col items-center gap-2.5 text-center md:hidden">
+          <div className="mb-4 flex flex-col items-center gap-2 text-center md:hidden">
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
               Foreign Employment Agency
             </p>
@@ -50,7 +50,7 @@ export function AuthLayout({ brandPanel, formCard }: AuthLayoutProps) {
       </main>
 
       {/* Row 3: Footer */}
-      <footer className="mx-auto w-full max-w-7xl px-4 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-center text-xs font-medium text-muted sm:px-6 sm:py-6 md:text-left lg:px-10">
+      <footer className="mx-auto w-full max-w-7xl px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-center text-xs font-medium text-muted sm:px-6 lg:px-10 md:text-left">
         Addis Ababa · Ethiopia
       </footer>
     </div>

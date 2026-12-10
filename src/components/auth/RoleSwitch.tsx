@@ -38,7 +38,7 @@ export function RoleSwitch({ value, onChange }: RoleSwitchProps) {
     <div
       role="tablist"
       aria-label="Workspace role"
-      className="relative grid w-full grid-cols-2 rounded-xl border border-border bg-login-bg p-1 dark:bg-surface-2"
+      className="relative grid h-10 w-full grid-cols-2 rounded-xl border border-border bg-login-bg p-1 dark:bg-surface-2"
     >
       {/* Sliding active indicator */}
       <span
@@ -59,7 +59,7 @@ export function RoleSwitch({ value, onChange }: RoleSwitchProps) {
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(opt.value)}
             onKeyDown={(e) => onKeyDown(e, idx)}
-            className={`relative z-10 min-h-[40px] cursor-pointer rounded-[10px] px-3 text-sm font-semibold transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 ${
+            className={`relative z-10 flex h-full cursor-pointer items-center justify-center rounded-[10px] px-3 text-sm font-semibold transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 ${
               selected ? 'text-primary-foreground' : 'text-muted hover:text-text'
             }`}
           >

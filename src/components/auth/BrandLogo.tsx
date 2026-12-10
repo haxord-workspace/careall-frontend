@@ -43,7 +43,7 @@ export function BrandLogo({
       height={792}
       decoding="async"
       onError={() => setFailed(true)}
-      className={`brand-logo-img h-10 w-auto select-none object-contain sm:h-14 lg:h-16 ${className}`}
+      className={`brand-logo-img h-10 w-auto select-none object-contain sm:h-12 [@media(min-height:900px)]:lg:h-14 [@media(max-height:760px)]:h-10 ${className}`}
     />
   );
 }
