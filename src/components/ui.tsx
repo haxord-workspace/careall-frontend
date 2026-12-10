@@ -136,12 +136,12 @@ export function Card({ title, actions, children, flat, className = '' }: { title
 export function Kpi({ icon, tone: _t, value, label }: { icon: string; tone?: string; value: string | number; label: string; plain?: boolean }) {
   return (
     <div className="kpi" data-a>
-      <div className="ci">
-        <Icon n={icon} />
-      </div>
       <div style={{ minWidth: 0 }}>
         <b>{String(value)}</b>
         <span>{label}</span>
+      </div>
+      <div className="ci">
+        <Icon n={icon} />
       </div>
     </div>
   );

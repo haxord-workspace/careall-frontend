@@ -378,8 +378,8 @@ function UserMenu() {
       <button className="usr" onClick={() => setOpen((o) => !o)} aria-label="Account menu">
         <Avatar name={user.fullName} />
         <span className="nm" style={{ textAlign: 'left', lineHeight: 1.2 }}>
-          <b style={{ display: 'block', fontSize: 13 }}>{user.fullName}</b>
-          <span className="mut" style={{ fontSize: 11.5 }}>{user.role.name}</span>
+          <b style={{ display: 'block', fontSize: 14 }}>{user.fullName}</b>
+          <span className="mut" style={{ fontSize: 11 }}>{user.role.name}</span>
         </span>
       </button>
       {open && (
