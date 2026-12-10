@@ -23,12 +23,12 @@ function serviceWorker(): Plugin {
   };
 }
 
-// In development the API runs on :4000; the proxy keeps the refresh cookie same-origin.
+// In development, proxy /api through Vite so requests stay same-origin and avoid CORS.
 export default defineConfig({
   plugins: [react(), tailwindcss(), serviceWorker()],
   server: {
     port: 5173,
-    proxy: { '/api': { target: 'http://127.0.0.1:4000', changeOrigin: false } },
+    proxy: { '/api': { target: 'https://careall-backend.onrender.com', changeOrigin: true, cookieDomainRewrite: '' } },
   },
   build: {
     sourcemap: false,

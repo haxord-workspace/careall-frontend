@@ -28,6 +28,13 @@ interface BoardRow {
   expectedTravelDate: string | null;
 }
 
+function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
 export function ProcessingBoard() {
   const [q, setQ] = useState('');
   const [view, setView] = useState<'board' | 'list'>('board');
@@ -40,9 +47,13 @@ export function ProcessingBoard() {
   return (
     <div ref={anim} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <PageHead title="LMIS board" sub="Every selected candidate, by processing stage. LMIS statuses are recorded by hand with the date shown on LMIS." />
-      <div className="toolbar" data-a>
-        <SearchBox value={q} onChange={setQ} placeholder="Candidate, ref or client" />
-        <Tabs value={view} onChange={setView} items={[['board', 'Board'], ['list', 'List']]} />
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" data-a>
+        <div className="w-full sm:flex-1 sm:max-w-md">
+          <SearchBox value={q} onChange={setQ} placeholder="Candidate, ref or client" />
+        </div>
+        <div className="w-full sm:w-auto [&_.tabs]:w-full sm:[&_.tabs]:w-max [&_.tabs_button]:flex-1 sm:[&_.tabs_button]:flex-none">
+          <Tabs value={view} onChange={setView} items={[['board', 'Board'], ['list', 'List']]} />
+        </div>
       </div>
       <Loading q={list}>
         {() =>
@@ -51,27 +62,73 @@ export function ProcessingBoard() {
               <Empty icon="plane" title="No candidates in processing">When a client selects a candidate, the candidate appears here.</Empty>
             </Card>
           ) : view === 'board' ? (
-            <div className="board" data-a>
+            <div
+              role="region"
+              aria-label="LMIS board"
+              tabIndex={0}
+              className="-mx-4 flex min-h-[480px] snap-x snap-mandatory items-stretch gap-4 overflow-x-auto px-4 pb-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:mx-0 sm:px-0 lg:h-[calc(100dvh-var(--header-h)-17rem)] lg:snap-none"
+              data-a
+            >
               {stages.map((s) => {
                 const items = list.data!.filter((r) => r.stage === s.code);
+                const headingId = `lane-head-${s.code}`;
                 return (
-                  <div key={s.code} className="col">
-                    <h3>
-                      {s.name} <span>{items.length}</span>
-                    </h3>
-                    {items.map((r) => (
-                      <div key={r.id} className="kc" onClick={() => nav(`/staff/processing/${r.id}`)}>
-                        <b>{r.fullName}</b>
-                        <span className="mut" style={{ fontSize: 12 }}>
-                          {r.refNo} · {r.organisation}
-                        </span>
-                        <div className="toolbar" style={{ gap: 6 }}>
-                          {r.lmisStatus ? <span className="pill vi">{label(r.lmisStatus)}</span> : <span className="pill mu">No LMIS yet</span>}
-                          {!r.hasVisa && <span className="pill wa">Visa due</span>}
+                  <section
+                    key={s.code}
+                    aria-labelledby={headingId}
+                    className="flex h-full w-[86vw] max-w-[320px] shrink-0 snap-start flex-col rounded-2xl border border-border bg-surface-2/60 sm:w-72 xl:w-80 dark:bg-surface-2/40"
+                  >
+                    <header className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+                      <h3 id={headingId} className="truncate text-sm font-semibold text-text">
+                        {s.name}
+                      </h3>
+                      <span
+                        className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-2 text-xs font-medium tabular-nums ${
+                          items.length > 0
+                            ? 'bg-primary/10 text-primary'
+                            : 'border border-border bg-card text-muted'
+                        }`}
+                      >
+                        {items.length}
+                      </span>
+                    </header>
+                    <div className="flex-1 space-y-3 overflow-y-auto p-3">
+                      {items.length === 0 ? (
+                        <div className="flex h-full min-h-[160px] items-center justify-center rounded-xl border border-dashed border-border p-4">
+                          <Icon n="plane" className="h-5 w-5 text-muted/60" />
                         </div>
-                      </div>
-                    ))}
-                  </div>
+                      ) : (
+                        items.map((r) => (
+                          <button
+                            key={r.id}
+                            type="button"
+                            onClick={() => nav(`/staff/processing/${r.id}`)}
+                            className="w-full cursor-pointer rounded-xl border border-border bg-card p-3 text-left shadow-none transition-colors duration-150 hover:border-primary/40 hover:shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:shadow-none"
+                          >
+                            <div className="flex items-start gap-2.5">
+                              <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
+                                {initialsOf(r.fullName)}
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <div className="truncate text-sm font-semibold text-text">{r.fullName}</div>
+                                <div className="truncate text-xs text-muted">
+                                  {r.refNo} · {r.organisation}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="mt-2.5 flex flex-wrap gap-1.5">
+                              {r.lmisStatus ? (
+                                <span className="pill in">{label(r.lmisStatus)}</span>
+                              ) : (
+                                <span className="pill mu">No LMIS yet</span>
+                              )}
+                              {!r.hasVisa && <span className="pill wa">Visa due</span>}
+                            </div>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  </section>
                 );
               })}
             </div>
@@ -187,7 +244,7 @@ export function PlacementDetail() {
                 {p.partner ? ` / ${p.partner.name}` : ''}
               </p>
               <div className="acts" style={{ marginTop: 14 }}>
-                <span className="pill" style={{ background: 'rgba(255,255,255,.2)', color: '#fff' }}>{label(p.status)}</span>
+                <span className="pill in">{label(p.status)}</span>
                 <Link className="btn s sm" to={`/staff/candidates/${p.candidate.id}`}>Profile</Link>
                 {can('invoices', 'create') && p.invoices.every((i) => i.status === 'void') && live && (
                   <Btn small busy={invoice.isPending} icon="doc" onClick={() => invoice.mutate(undefined)}>
@@ -212,7 +269,7 @@ export function PlacementDetail() {
               </div>
             </section>
             {p.cancelReason && (
-              <div className="card" data-a style={{ background: '#FFF1F2', borderColor: '#FECDD3' }}>
+              <div className="card" data-a style={{ background: 'var(--danger-soft)', borderColor: 'var(--danger)', color: 'var(--danger)' }}>
                 <b>{label(p.status)}:</b> {p.cancelReason}
               </div>
             )}
