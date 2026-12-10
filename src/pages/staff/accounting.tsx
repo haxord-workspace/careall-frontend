@@ -348,7 +348,7 @@ export function VoucherNew() {
       : type === 'contra' && !alterId
         ? !contra.from || !contra.to
         : lines.some((l) => (Number(l.debit) > 0 || Number(l.credit) > 0) && !l.accountId));
-  const canSave = Boolean(d.narration.trim()) && built.length >= 2 && !missingAccount && dr > 0 && Math.abs(dr - cr) <= 0.001;
+  const canSave = built.length >= 2 && !missingAccount && dr > 0 && Math.abs(dr - cr) <= 0.001;
 
   async function save(postIt: boolean) {
     if (!canSave) return;
@@ -432,7 +432,7 @@ export function VoucherNew() {
         </Card>
       )}
       <Card>
-        <Field label="Narration">
+        <Field label="Narration (optional)">
           <textarea rows={2} value={d.narration} placeholder="What this voucher is for" onChange={(e) => setD({ ...d, narration: e.target.value })} />
         </Field>
       </Card>
@@ -441,7 +441,6 @@ export function VoucherNew() {
         <span>Credit <b>{amt(cr)}</b></span>
         {Math.abs(dr - cr) > 0.001 ? <span className="pill bd">Difference {amt(dr - cr)}</span> : dr > 0 ? <span className="pill ok">Balanced</span> : null}
         {missingAccount && <span className="pill bd">Choose an account for every voucher line</span>}
-        {!d.narration.trim() && dr > 0 && <span className="pill wa">Add a narration</span>}
         <div style={{ flex: 1 }} />
         {!alterId && <Btn busy={busy} disabled={!canSave} onClick={() => save(false)}>Save draft</Btn>}
         <Btn kind="p" icon="check" busy={busy} disabled={!canSave} onClick={() => save(true)}>
@@ -475,7 +474,7 @@ export function VoucherDetail() {
           `Date: ${date(v.entryDate)}`,
           v.party ? `Party: ${v.party}` : null,
           v.reference ? `Reference: ${v.reference}` : null,
-          `Narration: ${v.narration}`,
+          v.narration ? `Narration: ${v.narration}` : null,
           '',
           ...v.lines.map((l: any) => `${l.accountName}: ${Number(l.debit) ? `${amt(l.debit)} Dr` : `${amt(l.credit)} Cr`}`),
           '',
@@ -484,7 +483,7 @@ export function VoucherDetail() {
         return (
           <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
             <div className="crumb" data-a><Link to="/staff/accounting/vouchers">Vouchers</Link> / {v.entryNo}</div>
-            <PageHead title={`${v.entryNo} · ${VTYPES[v.entryType]?.name}`} sub={`${date(v.entryDate)} · ${v.narration}${v.party ? ` · ${v.party}` : ''}`}>
+            <PageHead title={`${v.entryNo} · ${VTYPES[v.entryType]?.name}`} sub={`${date(v.entryDate)}${v.narration ? ` · ${v.narration}` : ''}${v.party ? ` · ${v.party}` : ''}`}>
               <Pill s={v.status} />
               {v.status === 'draft' && can('accounting', 'approve') && <Btn kind="g" icon="check" busy={postM.isPending} disabled={locked} onClick={() => postM.mutate(undefined)}>Post</Btn>}
               {v.status === 'draft' && can('accounting', 'delete') && manual && <Btn kind="d" icon="trash" disabled={locked} onClick={() => delM.mutate(undefined)}>Delete draft</Btn>}
