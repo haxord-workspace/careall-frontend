@@ -768,3 +768,15 @@ tbody tr.cl:focus, .vrow:focus, .dd .it:focus { outline: 2px solid var(--ring); 
 @media (prefers-reduced-motion: reduce) {
   .login-rise, .theme-icon-swap { animation: none !important; }
 }
+.theme-switching,
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
+}
+.brand-logo-img {
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.18));
+}
+[data-theme='dark'] .brand-logo-img {
+  filter: none;
+}

@@ -33,7 +33,7 @@ export function LoginForm({
   return (
     <form
       onSubmit={onSubmit}
-      className="login-rise mx-auto w-full max-w-[460px] rounded-3xl border border-border bg-card p-5 shadow-[0_10px_40px_-12px_rgba(15,23,42,0.12)] transition-colors duration-200 sm:p-8 md:max-w-lg lg:mx-0 lg:max-w-[460px] lg:justify-self-end lg:p-10 dark:shadow-none"
+      className="login-rise mx-auto w-full max-w-[460px] rounded-3xl border border-border bg-card p-5 shadow-[0_10px_40px_-12px_rgba(15,23,42,0.12)] sm:p-8 md:max-w-lg lg:mx-0 lg:max-w-[460px] lg:justify-self-end lg:p-10 dark:shadow-none"
     >
       <div className="space-y-5">
         {/* Card header */}

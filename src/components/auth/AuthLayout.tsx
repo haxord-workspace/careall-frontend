@@ -14,7 +14,7 @@ interface AuthLayoutProps {
  */
 export function AuthLayout({ brandPanel, formCard }: AuthLayoutProps) {
   return (
-    <div className="flex min-h-dvh w-full flex-col overflow-x-hidden bg-login-bg text-text transition-colors duration-200">
+    <div className="flex min-h-dvh w-full flex-col overflow-x-hidden bg-login-bg text-text">
       {/* Row 1: Header */}
       <header className="mx-auto flex w-full max-w-7xl items-center justify-between px-4 py-4 sm:px-6 sm:py-6 lg:px-10">
         <div className="flex items-center gap-3.5">

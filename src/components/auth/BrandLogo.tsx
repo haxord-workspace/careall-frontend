@@ -36,27 +36,15 @@ export function BrandLogo({
   }
 
   return (
-    <>
-      <img
-        src={lightSrc}
-        alt="Careall Foreign Employment Agency"
-        width={1024}
-        height={792}
-        decoding="async"
-        onError={() => setFailed(true)}
-        style={{ filter: 'drop-shadow(0 1px 1px rgb(0 0 0 / 0.18))' }}
-        className={`h-10 w-auto select-none object-contain sm:h-14 lg:h-16 dark:hidden ${className}`}
-      />
-      <img
-        src={darkSrc}
-        alt="Careall Foreign Employment Agency"
-        width={1024}
-        height={792}
-        decoding="async"
-        onError={() => setFailed(true)}
-        className={`hidden h-10 w-auto select-none object-contain sm:h-14 lg:h-16 dark:block ${className}`}
-      />
-    </>
+    <img
+      src={lightSrc}
+      alt="Careall Foreign Employment Agency"
+      width={1024}
+      height={792}
+      decoding="async"
+      onError={() => setFailed(true)}
+      className={`brand-logo-img h-10 w-auto select-none object-contain sm:h-14 lg:h-16 ${className}`}
+    />
   );
 }
 

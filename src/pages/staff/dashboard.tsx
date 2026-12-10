@@ -75,7 +75,7 @@ export function Dashboard() {
                         <XAxis dataKey="name" tick={{ fontSize: 11, fill: c.muted }} axisLine={{ stroke: c.border }} tickLine={false} interval={0} angle={-28} textAnchor="end" height={78} />
                         <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: c.muted }} axisLine={false} tickLine={false} />
                         <Tooltip contentStyle={{ backgroundColor: c.card, borderColor: c.border, color: c.text, borderRadius: 12 }} itemStyle={{ color: c.text }} />
-                        <Bar dataKey="n" name="Candidates" fill={c.chart[0]} radius={[6, 6, 2, 2]} />
+                        <Bar dataKey="n" name="Candidates" fill={c.chart[0]} radius={[6, 6, 2, 2]} isAnimationActive={false} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
@@ -105,8 +105,8 @@ export function Dashboard() {
                         <XAxis dataKey="m" tick={{ fontSize: 11, fill: c.muted }} axisLine={{ stroke: c.border }} tickLine={false} tickFormatter={(m: string) => new Date(`${m}-01`).toLocaleString('en', { month: 'short' })} />
                         <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: c.muted }} axisLine={false} tickLine={false} />
                         <Tooltip contentStyle={{ backgroundColor: c.card, borderColor: c.border, color: c.text, borderRadius: 12 }} itemStyle={{ color: c.text }} />
-                        <Bar dataKey="selected" name="Selected" fill={c.chart[1]} radius={[6, 6, 2, 2]} />
-                        <Bar dataKey="departed" name="Departed" fill={c.chart[2]} radius={[6, 6, 2, 2]} />
+                        <Bar dataKey="selected" name="Selected" fill={c.chart[1]} radius={[6, 6, 2, 2]} isAnimationActive={false} />
+                        <Bar dataKey="departed" name="Departed" fill={c.chart[2]} radius={[6, 6, 2, 2]} isAnimationActive={false} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>

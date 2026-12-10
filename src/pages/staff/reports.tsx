@@ -269,8 +269,8 @@ export function ClientWise() {
                       <XAxis dataKey="name" tick={{ fontSize: 11, fill: c.muted }} axisLine={{ stroke: c.border }} tickLine={false} />
                       <YAxis tick={{ fontSize: 11, fill: c.muted }} axisLine={false} tickLine={false} />
                       <Tooltip contentStyle={{ backgroundColor: c.card, borderColor: c.border, color: c.text, borderRadius: 12 }} itemStyle={{ color: c.text }} />
-                      <Bar dataKey="billed" name="Billed" fill={c.chart[0]} radius={[6, 6, 2, 2]} />
-                      <Bar dataKey="received" name="Received" fill={c.chart[2]} radius={[6, 6, 2, 2]} />
+                      <Bar dataKey="billed" name="Billed" fill={c.chart[0]} radius={[6, 6, 2, 2]} isAnimationActive={false} />
+                      <Bar dataKey="received" name="Received" fill={c.chart[2]} radius={[6, 6, 2, 2]} isAnimationActive={false} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
