@@ -339,7 +339,7 @@ export function CandidateDetail() {
               </div>
             </section>
             {c.rejectionReason && (
-              <div className="card" data-a style={{ borderColor: '#FECDD3', background: '#FFF1F2' }}>
+              <div className="card" data-a style={{ borderColor: 'var(--danger)', background: 'var(--danger-soft)', color: 'var(--danger)' }}>
                 <b>Rejected:</b> {c.rejectionReason}
               </div>
             )}

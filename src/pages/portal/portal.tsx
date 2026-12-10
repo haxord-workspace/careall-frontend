@@ -7,6 +7,7 @@ import { DocPanel } from '../../components/docpanel';
 import { PrivateRequestDetail, REQUEST_DOCS, type PrivateRequest } from '../../components/privateRequest';
 import { FileButton, FileDrop, LogoImg, SecureImg, SecureVideo } from '../../components/files';
 import { Icon } from '../../components/icons';
+import { printInvoice } from '../../components/InvoiceDocument';
 import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, useDebounced, useEnter, useM, useQ, useToast, Paged, Pager, DateInput } from '../../components/ui';
 import { patch, post, put } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
@@ -214,7 +215,7 @@ export function PortalSelection() {
                 {s.status === 'selected' && can('portal', 'delete') && <Btn small kind="d" onClick={() => setCancel(true)}>Cancel selection</Btn>}
               </div>
             </section>
-            {s.cancelReason && <div className="card" style={{ background: '#FFF1F2' }}><b>{label(s.status)}:</b> {s.cancelReason}</div>}
+            {s.cancelReason && <div className="card" style={{ background: 'var(--danger-soft)', borderColor: 'var(--danger)', color: 'var(--danger)' }}><b>{label(s.status)}:</b> {s.cancelReason}</div>}
             {(live || s.clientDocs?.visa || s.clientDocs?.agreement) && (
               <Card title="Your documents" actions={<span className="mut"><Icon n="lock" size="sm" /> Encrypted on upload</span>}>
                 <div className="docpair">
@@ -348,7 +349,7 @@ export function PortalInvoice() {
             <div className="acts noprint">
               <Link className="btn" to="/portal/invoices"><Icon n="left" size="sm" /> Invoices</Link>
               {open && !i.clientPaidAt && <Btn kind="g" icon="check" onClick={() => setPaying(true)}>Mark as paid</Btn>}
-              <Btn icon="print" onClick={() => window.print()}>Print or save PDF</Btn>
+              <Btn icon="print" onClick={() => printInvoice(i.invoiceNo)}>Print or save PDF</Btn>
             </div>
             {open && i.clientPaidAt && (
               <div className="cvf-pos noprint" style={{ borderRadius: 12 }}>

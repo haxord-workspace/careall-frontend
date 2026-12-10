@@ -8,6 +8,7 @@ import { ToastProvider } from './components/ui';
 import { AuthProvider } from './lib/auth';
 import { installKeyNav } from './lib/keynav';
 import { registerPwa } from './lib/pwa';
+import { ThemeProvider } from './lib/theme';
 import './styles.css';
 
 registerPwa();
@@ -21,15 +22,17 @@ const qc = new QueryClient({
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <QueryClientProvider client={qc}>
-      <BrowserRouter>
-        <ToastProvider>
-          <AuthProvider>
-            <App />
-            <UpdateBar />
-          </AuthProvider>
-        </ToastProvider>
-      </BrowserRouter>
-    </QueryClientProvider>
+    <ThemeProvider>
+      <QueryClientProvider client={qc}>
+        <BrowserRouter>
+          <ToastProvider>
+            <AuthProvider>
+              <App />
+              <UpdateBar />
+            </AuthProvider>
+          </ToastProvider>
+        </BrowserRouter>
+      </QueryClientProvider>
+    </ThemeProvider>
   </StrictMode>,
 );

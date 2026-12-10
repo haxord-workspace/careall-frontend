@@ -68,7 +68,7 @@ export function NotificationsPage() {
               <>
                 {q.data!.items.map((n) => (
                   <div key={n.id} className={`line-it notif ${n.readAt ? '' : 'unread'}`} style={{ alignItems: 'flex-start', cursor: n.link ? 'pointer' : 'default' }} onClick={() => open(n)}>
-                    <span className={`av sm ${n.readAt ? '' : 'bg-p'}`} style={n.readAt ? { background: '#E2E8F0', color: '#64748B' } : undefined}>
+                    <span className={`av sm ${n.readAt ? '' : 'bg-p'}`} style={n.readAt ? { background: 'var(--surface-2)', color: 'var(--muted)' } : undefined}>
                       <Icon n="bell" size="sm" />
                     </span>
                     <div style={{ flex: 1, minWidth: 0 }}>
