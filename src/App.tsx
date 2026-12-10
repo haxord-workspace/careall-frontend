@@ -77,7 +77,9 @@ export function App() {
         <Route path="accounting/vouchers" element={<Vouchers />} />
         <Route path="accounting/vouchers/new" element={<VoucherNew />} />
         <Route path="accounting/vouchers/:id" element={<VoucherDetail />} />
-        <Route path="accounting/cash-bank" element={<CashBank />} />
+        <Route path="accounting/cash" element={<CashBank kind="cash" />} />
+        <Route path="accounting/bank" element={<CashBank kind="bank" />} />
+        <Route path="accounting/cash-bank" element={<Navigate to="/staff/accounting/cash" replace />} />
         <Route path="accounting/ledgers" element={<Ledgers />} />
         <Route path="accounting/ledgers/:id" element={<LedgerStatement />} />
         <Route path="accounting/unders" element={<Unders />} />
