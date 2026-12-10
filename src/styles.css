@@ -659,3 +659,29 @@ tbody tr.cl:focus, .vrow:focus, .dd .it:focus { outline: 2px solid #6366f1; outl
 .urow-who b { display: block; overflow-wrap: anywhere; }
 .urow-who .mut { font-size: 12px; overflow-wrap: anywhere; }
 .urow-acts { display: flex; flex-wrap: wrap; gap: 6px; padding-left: 44px; }
+
+/* Accounting tables fit the page: tighter cells, headers and text may wrap; numbers, dates and buttons stay on one line. */
+.tw.fit th { white-space: normal; padding: 10px 10px; }
+.tw.fit td { padding: 9px 10px; font-size: 13.5px; overflow-wrap: anywhere; }
+.tw.fit td.r, .tw.fit th.r, .tw.fit .num, .tw.fit .pill { white-space: nowrap; overflow-wrap: normal; }
+.tw.fit .dbk td, .tw.fit .dbk th { padding: 8px 10px; }
+
+/* Voucher form: one compact card. */
+.vf { display: flex; flex-direction: column; gap: 14px; }
+.vf .f input, .vf .inp, .vf .f select { height: 40px; }
+.vf .inp { min-width: 0; width: 100%; }
+.vf-head { display: grid; grid-template-columns: 170px minmax(150px, 230px) minmax(0, 1fr); gap: 12px; align-items: start; }
+.vf-head.vf-contra { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 160px; }
+.vf-lines { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.vf-line { display: grid; grid-template-columns: minmax(0, 1fr) 160px 36px; gap: 8px; align-items: center; width: 100%; }
+.vf-line.vf-jl { grid-template-columns: minmax(0, 1fr) 140px 140px 36px; }
+.vf-lh { font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--mut); }
+.vf-lh .r { text-align: right; }
+.vf-foot { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--line); }
+@media (max-width: 640px) {
+  .vf-head { grid-template-columns: 1fr 1fr; }
+  .vf-head .wide, .vf-head.vf-contra > :nth-child(-n+2) { grid-column: 1 / -1; }
+  .vf-head.vf-contra { grid-template-columns: 1fr; }
+  .vf-line { grid-template-columns: minmax(0, 1fr) 110px 32px; }
+  .vf-line.vf-jl { grid-template-columns: minmax(0, 1fr) 84px 84px 32px; }
+}

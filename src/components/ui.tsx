@@ -103,30 +103,6 @@ export function useEnter(dep: unknown = null) {
   return ref;
 }
 
-/** Counts a number up when it first appears. */
-function CountUp({ value }: { value: string }) {
-  const ref = useRef<HTMLElement>(null);
-  const m = /^([^\d-]*)(-?[\d,]+(?:\.\d+)?)(.*)$/.exec(value);
-  useEffect(() => {
-    if (!m || !ref.current || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const target = Number(m[2].replace(/,/g, ''));
-    const dec = (m[2].split('.')[1] ?? '').length;
-    const o = { v: 0 };
-    const tw = gsap.to(o, {
-      v: target,
-      duration: 0.9,
-      ease: 'power2.out',
-      onUpdate: () => {
-        if (ref.current) ref.current.textContent = `${m[1]}${o.v.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec })}${m[3]}`;
-      },
-    });
-    return () => {
-      tw.kill();
-    };
-  }, [value]);
-  return <b ref={ref}>{value}</b>;
-}
-
 // ---------- building blocks ----------
 
 export function PageHead({ title, sub, children, crumb }: { title: string; sub?: ReactNode; children?: ReactNode; crumb?: ReactNode }) {
@@ -156,14 +132,15 @@ export function Card({ title, actions, children, flat, className = '' }: { title
   );
 }
 
-export function Kpi({ icon, tone: t, value, label, plain }: { icon: string; tone: string; value: string | number; label: string; plain?: boolean }) {
+/** A figure card. Numbers show as they are (no counting-up animation anywhere). `plain` is kept for older callers. */
+export function Kpi({ icon, tone: t, value, label }: { icon: string; tone: string; value: string | number; label: string; plain?: boolean }) {
   return (
     <div className="kpi" data-a>
       <div className={`ci bg-${t}`}>
         <Icon n={icon} />
       </div>
       <div>
-        {plain ? <b>{String(value)}</b> : <CountUp value={String(value)} />}
+        <b>{String(value)}</b>
         <span>{label}</span>
       </div>
     </div>
