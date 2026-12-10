@@ -1,11 +1,15 @@
+import { useId, useState } from 'react';
+import { COMPANY_BANK_DETAILS } from '../config/companyBank';
 import { amt, date, label, money } from '../lib/format';
 import type { InvoiceData } from '../pages/staff/invoices';
+import { Icon } from './icons';
 import { Pill } from './ui';
 
 interface InvoiceDocumentProps {
   i: InvoiceData;
   showSeal?: boolean;
   sealSrc?: string;
+  showBankDetails?: boolean;
 }
 
 /**
@@ -39,8 +43,20 @@ export async function printInvoice(invoiceNo: string) {
  * Single reusable invoice "paper" component for staff, client portal, and print/PDF.
  * Always renders with light tokens regardless of app theme.
  */
-export function InvoiceDocument({ i, showSeal = true, sealSrc }: InvoiceDocumentProps) {
+export function InvoiceDocument({ i, showSeal = true, sealSrc, showBankDetails = true }: InvoiceDocumentProps) {
   const itemLines = i.lines.filter((l) => l.kind !== 'tax');
+  const paymentHeadingId = useId();
+  const [copied, setCopied] = useState<'account' | 'swift' | null>(null);
+
+  async function copyValue(key: 'account' | 'swift', value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(key);
+      window.setTimeout(() => setCopied((cur) => (cur === key ? null : cur)), 1500);
+    } catch {
+      // ignore clipboard errors
+    }
+  }
 
   return (
     <article
@@ -171,6 +187,81 @@ export function InvoiceDocument({ i, showSeal = true, sealSrc }: InvoiceDocument
         </p>
       )}
       {i.notes && <p className="avoid-break mt-4 text-sm leading-relaxed text-muted">{i.notes}</p>}
+
+      {/* Payment details (bank transfer) */}
+      {showBankDetails && (
+        <section
+          aria-labelledby={paymentHeadingId}
+          className="avoid-break mt-8 rounded-xl border border-border bg-surface-2/60 p-4 sm:p-5"
+        >
+          <div className="flex items-center gap-2">
+            <Icon n="bank" className="h-4 w-4 text-primary" />
+            <h2
+              id={paymentHeadingId}
+              className="text-[11px] font-semibold uppercase tracking-wider text-muted"
+            >
+              Payment details
+            </h2>
+          </div>
+
+          <dl className="mt-3 grid gap-x-8 gap-y-3 sm:grid-cols-2 print:grid-cols-2">
+            <div>
+              <dt className="text-xs text-muted">Account Holder Name</dt>
+              <dd className="mt-0.5 break-words text-sm font-semibold text-text">
+                {COMPANY_BANK_DETAILS.accountHolderName}
+              </dd>
+            </div>
+
+            <div>
+              <dt className="text-xs text-muted">Bank Name</dt>
+              <dd className="mt-0.5 break-words text-sm font-semibold text-text">
+                {COMPANY_BANK_DETAILS.bankName}
+              </dd>
+            </div>
+
+            <div>
+              <dt className="text-xs text-muted">Account Number</dt>
+              <dd className="mt-0.5 flex items-center gap-1.5 text-sm font-semibold text-text">
+                <span className="whitespace-nowrap tabular-nums tracking-wide">
+                  {COMPANY_BANK_DETAILS.accountNumber}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => copyValue('account', COMPANY_BANK_DETAILS.accountNumber)}
+                  aria-label="Copy account number"
+                  className="print:hidden inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted transition-colors hover:bg-card hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  <Icon n={copied === 'account' ? 'check' : 'copy'} className="h-3.5 w-3.5" />
+                </button>
+              </dd>
+            </div>
+
+            <div>
+              <dt className="text-xs text-muted">Branch Name</dt>
+              <dd className="mt-0.5 break-words text-sm font-semibold text-text">
+                {COMPANY_BANK_DETAILS.branchName}
+              </dd>
+            </div>
+
+            <div>
+              <dt className="text-xs text-muted">SWIFT Code</dt>
+              <dd className="mt-0.5 flex items-center gap-1.5 text-sm font-semibold text-text">
+                <span className="whitespace-nowrap tabular-nums tracking-wide">
+                  {COMPANY_BANK_DETAILS.swiftCode}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => copyValue('swift', COMPANY_BANK_DETAILS.swiftCode)}
+                  aria-label="Copy SWIFT code"
+                  className="print:hidden inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted transition-colors hover:bg-card hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  <Icon n={copied === 'swift' ? 'check' : 'copy'} className="h-3.5 w-3.5" />
+                </button>
+              </dd>
+            </div>
+          </dl>
+        </section>
+      )}
 
       {/* Footer note + optional company seal */}
       <footer className="avoid-break mt-10 flex items-end justify-between gap-6">
