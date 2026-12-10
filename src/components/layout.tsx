@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { post } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -124,7 +124,7 @@ function Count({ n }: { n: number }) {
   );
 }
 
-function Sidebar({ items, open, onNav, portal, section, rail, badges }: { items: NavItem[]; open: boolean; onNav: () => void; portal: boolean; section?: string; rail: boolean; badges: Record<string, number> }) {
+function Sidebar({ items, open, onNav, portal, section, rail, badges, closeBtnRef }: { items: NavItem[]; open: boolean; onNav: () => void; portal: boolean; section?: string; rail: boolean; badges: Record<string, number>; closeBtnRef: RefObject<HTMLButtonElement | null> }) {
   const countOf = (key?: string) => (key ? (badges[key] ?? 0) : 0);
   const { can, user, logout } = useAuth();
   const loc = useLocation();
@@ -229,6 +229,15 @@ function Sidebar({ items, open, onNav, portal, section, rail, badges }: { items:
             Careall
             <small>{portal ? (user?.organisation?.shortName ?? 'Client portal') : (section ?? 'Staff workspace')}</small>
           </span>
+          <button
+            ref={closeBtnRef}
+            type="button"
+            className="drawer-close"
+            aria-label="Close menu"
+            onClick={onNav}
+          >
+            <Icon n="x" />
+          </button>
         </div>
       </div>
       <nav className="side-nav" aria-label="Primary">
@@ -440,6 +449,9 @@ function titleFor(items: NavItem[], path: string): string {
 
 export function Shell({ portal }: { portal: boolean }) {
   const [open, setOpen] = useState(false);
+  const menuBtnRef = useRef<HTMLButtonElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const wasOpenRef = useRef(false);
   // Desktop: the sidebar can be hidden for more room. Only this UI flag is kept.
   const [hidden, setHidden] = useState(() => localStorage.getItem('careall.sidebar') === 'hidden');
   const toggleSide = () =>
@@ -479,25 +491,43 @@ export function Shell({ portal }: { portal: boolean }) {
     window.scrollTo({ top: 0 });
   }, [loc.pathname]);
   useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const onResize = () => {
+      if (mq.matches) setOpen(false);
+    };
+    mq.addEventListener('change', onResize);
+    return () => mq.removeEventListener('change', onResize);
+  }, []);
+  useEffect(() => {
+    if (open) {
+      wasOpenRef.current = true;
+      closeBtnRef.current?.focus();
+    } else if (wasOpenRef.current) {
+      wasOpenRef.current = false;
+      menuBtnRef.current?.focus();
+    }
     if (!open) return;
-    const prev = document.body.style.overflow;
+    const prevBody = document.body.style.overflow;
+    const prevHtml = document.documentElement.style.overflow;
     document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
     };
     window.addEventListener('keydown', onKey);
     return () => {
-      document.body.style.overflow = prev;
+      document.body.style.overflow = prevBody;
+      document.documentElement.style.overflow = prevHtml;
       window.removeEventListener('keydown', onKey);
     };
   }, [open]);
   return (
     <div className={`app${hidden ? ' side-off' : ''}`}>
-      <Sidebar items={items} open={open} onNav={() => setOpen(false)} portal={portal} section={inAccounting ? 'Accounting' : undefined} rail={hidden} badges={badges.data ?? {}} />
+      <Sidebar items={items} open={open} onNav={() => setOpen(false)} portal={portal} section={inAccounting ? 'Accounting' : undefined} rail={hidden} badges={badges.data ?? {}} closeBtnRef={closeBtnRef} />
       <div className={`scrim ${open ? 'open' : ''}`} onClick={() => setOpen(false)} aria-hidden="true" />
       <div className="main">
         <header className="top">
-          <button type="button" className="iconb menu-b" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(true)}>
+          <button ref={menuBtnRef} type="button" className="iconb menu-b" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(true)}>
             <Icon n="menu" />
           </button>
           <button
