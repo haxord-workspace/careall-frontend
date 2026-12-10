@@ -140,7 +140,8 @@ function Sidebar({ items, open, onNav, portal, section, rail, badges }: { items:
   // Icon rail (desktop, collapsed): a section's sub-links open in a flyout beside it.
   const [fly, setFly] = useState<{ label: string; top: number } | null>(null);
   useEffect(() => setFly(null), [loc.pathname, rail]);
-  const brand = useQ<{ name: string; logoUrl: string | null }>(['branding'], '/public/branding');
+  // Keep public/branding query warm for settings/CVs; sidebar always renders the official transparent Careall brand mark.
+  useQ<{ name: string; logoUrl: string | null }>(['branding'], '/public/branding');
   const settingsItem = items.find((i) => i.label === 'Settings');
   const middleItems = items.filter((i) => i.label !== 'Settings');
   const renderItem = (i: NavItem, inFoot = false) =>
@@ -215,9 +216,14 @@ function Sidebar({ items, open, onNav, portal, section, rail, badges }: { items:
     <aside className={`side ${open ? 'open' : ''}`} aria-label="Main navigation">
       <div className="side-head">
         <div className="brand">
-          <span className="logo">
-            <img src={brand.data?.logoUrl || '/careall-logo.png'} alt="" width={36} height={36} />
-          </span>
+          <img
+            src="/careall-logo.png"
+            alt="Careall"
+            width={1024}
+            height={792}
+            decoding="async"
+            className="side-logo-img brand-logo-img select-none"
+          />
           <span>
             Careall
             <small>{portal ? (user?.organisation?.shortName ?? 'Client portal') : (section ?? 'Staff workspace')}</small>
