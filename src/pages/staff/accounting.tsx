@@ -477,7 +477,7 @@ export function VoucherDetail() {
             </PageHead>
             {manual && <LockNotice type="voucher" id={v.id} c={ctl.data} />}
             {(v.reversedBy || v.reversalOfId || v.amendedFromId || v.amendedBy) && (
-              <div className="card" data-a style={{ background: '#FFFBEB', borderColor: '#FDE68A' }}>
+              <div className="card" data-a style={{ background: 'var(--warning-soft)', borderColor: 'var(--warning)', color: 'var(--warning)' }}>
                 {v.reversedBy && <div>Reversed by <Link to={`/staff/accounting/vouchers/${v.reversedBy.id}`}>{v.reversedBy.entryNo}</Link></div>}
                 {v.reversalOfId && <div>This reverses <Link to={`/staff/accounting/vouchers/${v.reversalOfId}`}>{v.reference}</Link></div>}
                 {v.amendedFromId && <div>Corrected version of <Link to={`/staff/accounting/vouchers/${v.amendedFromId}`}>the original voucher</Link></div>}
@@ -911,7 +911,7 @@ export function LedgerStatement() {
                 <h3 style={{ margin: 0 }}>Statement of account</h3>
                 <div>{date(from)} to {date(to)}</div>
               </div>
-              <div style={{ gridColumn: '1 / -1', borderTop: '1px solid #ddd', paddingTop: 8 }}>
+              <div style={{ gridColumn: '1 / -1', borderTop: '1px solid var(--border)', paddingTop: 8 }}>
                 <b>{L.name}</b> <span className="mut">({L.code})</span>
                 {L.contactName && <div>{L.contactName}</div>}
                 {L.address && <div style={{ whiteSpace: 'pre-line' }}>{L.address}</div>}

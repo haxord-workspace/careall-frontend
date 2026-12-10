@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { HistoryCard, LockNotice, useControls } from '../../components/controls';
 import { FileDrop } from '../../components/files';
+import { InvoiceDocument, printInvoice } from '../../components/InvoiceDocument';
 import { ShareButton } from '../../components/share';
 import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ, Paged, DateInput } from '../../components/ui';
 import { patch, post } from '../../lib/api';
@@ -258,65 +259,7 @@ export interface InvoiceData {
 
 /** The printable invoice. Same layout for staff and clients. */
 export function InvoiceView({ i }: { i: InvoiceData }) {
-  return (
-    <div className="inv" data-a>
-      <div className="ih">
-        <div>
-          <div className="brand" style={{ padding: 0, color: 'var(--ink)' }}>
-            <span className="logo">C</span>
-            <span>
-              {i.company.name}
-              <small style={{ color: 'var(--mut)' }}>{i.company.address}</small>
-            </span>
-          </div>
-        </div>
-        <div style={{ textAlign: 'right' }}>
-          <h2 style={{ fontSize: 26, fontWeight: 800, color: 'var(--p1)' }}>INVOICE</h2>
-          <b>{i.invoiceNo}</b>
-          <div className="mut">Issued {date(i.issueDate)} · Due {date(i.dueDate)}</div>
-          <Pill s={i.displayStatus} />
-        </div>
-      </div>
-      <div className="g2" style={{ marginTop: 18 }}>
-        <div>
-          <div className="mut" style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase' }}>Bill to</div>
-          <b>{i.organisation.name}</b>
-          {i.partner && <div>{i.partner}</div>}
-          {i.customerDetails && <div style={{ whiteSpace: 'pre-line' }}>{i.customerDetails}</div>}
-          <div className="mut">{[i.organisation.contactName, i.organisation.contactEmail, i.organisation.contactPhone].filter(Boolean).join(' · ')}</div>
-        </div>
-        {i.candidate && (
-          <div>
-            <div className="mut" style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase' }}>Candidate</div>
-            <b>{i.candidate.fullName}</b>
-            <div className="mut">{i.candidate.refNo}</div>
-          </div>
-        )}
-      </div>
-      <div className="tw" style={{ marginTop: 18 }}>
-        <table>
-          <thead>
-            <tr><th>#</th><th>Description</th><th className="r">Amount ({i.currency})</th></tr>
-          </thead>
-          <tbody>
-            {i.lines.filter((l) => l.kind !== 'tax').map((l) => (
-              <tr key={l.id}><td>{l.lineNo}</td><td>{l.description}</td><td className="r">{amt(l.amount)}</td></tr>
-            ))}
-            <tr><td /><td className="r mut">Subtotal</td><td className="r">{amt(i.subtotal)}</td></tr>
-            <tr><td /><td className="r mut">Tax {i.taxRate}%</td><td className="r">{amt(i.taxAmount)}</td></tr>
-            <tr className="tot"><td /><td className="r">Total</td><td className="r">{money(i.total, i.currency)}</td></tr>
-          </tbody>
-        </table>
-      </div>
-      {i.payment && (
-        <p style={{ marginTop: 14 }} className="pill ok">
-          Paid in full on {date(i.payment.paidOn)} by {label(i.payment.method)} {i.payment.reference ? `(ref ${i.payment.reference})` : ''}
-        </p>
-      )}
-      {i.notes && <p className="mut" style={{ marginTop: 14 }}>{i.notes}</p>}
-      <p className="mut" style={{ marginTop: 18, fontSize: 12, textAlign: 'center' }}>Payment in full only. Please quote {i.invoiceNo} with your transfer.</p>
-    </div>
-  );
+  return <InvoiceDocument i={i} />;
 }
 
 export function InvoiceDetail() {
@@ -352,51 +295,130 @@ export function InvoiceDetail() {
           i.company.name,
         ].filter((x) => x !== null).join('\n');
         return (
-          <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-            <div className="crumb noprint" data-a>
-              <Link to="/staff/accounting/invoices">Invoices</Link> / {i.invoiceNo}
-            </div>
-            <div className="acts noprint" data-a>
-              {editable && can('invoices', 'edit') && <Btn icon="edit" disabled={locked} onClick={() => setModal('edit')}>{i.status === 'draft' ? 'Edit draft' : 'Edit invoice'}</Btn>}
-              {i.status === 'draft' && can('invoices', 'edit') && <Btn kind="p" icon="right" busy={send.isPending} onClick={() => send.mutate(undefined)}>Send to client</Btn>}
-              {i.status === 'sent' && can('invoices', 'edit') && <Btn kind="g" icon="money" onClick={() => setModal('pay')}>Record payment</Btn>}
-              {editable && can('invoices', 'delete') && <Btn kind="d" icon="x" disabled={locked} onClick={() => setModal('void')}>Void</Btn>}
-              <Btn icon="print" onClick={() => window.print()}>Print or save PDF</Btn>
+          <div ref={ref} className="mx-auto flex w-full max-w-[1400px] flex-col gap-5 print:block">
+            <nav aria-label="Breadcrumb" className="noprint text-sm" data-a>
+              <Link to="/staff/accounting/invoices" className="font-medium text-primary hover:underline">
+                Invoices
+              </Link>
+              <span className="mx-2 text-muted">/</span>
+              <span className="tabular-nums text-muted">{i.invoiceNo}</span>
+            </nav>
+
+            <div className="noprint grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center" data-a>
+              {editable && can('invoices', 'edit') && (
+                <Btn
+                  icon="edit"
+                  disabled={locked}
+                  onClick={() => setModal('edit')}
+                  className="h-11 sm:h-10"
+                >
+                  {i.status === 'draft' ? 'Edit draft' : 'Edit invoice'}
+                </Btn>
+              )}
+              {i.status === 'draft' && can('invoices', 'edit') && (
+                <Btn
+                  kind="p"
+                  icon="right"
+                  busy={send.isPending}
+                  onClick={() => send.mutate(undefined)}
+                  className="col-span-2 h-11 sm:col-span-1 sm:h-10"
+                >
+                  Send to client
+                </Btn>
+              )}
+              {i.status === 'sent' && can('invoices', 'edit') && (
+                <Btn
+                  kind="p"
+                  icon="money"
+                  onClick={() => setModal('pay')}
+                  className="col-span-2 h-11 sm:col-span-1 sm:h-10"
+                >
+                  Record payment
+                </Btn>
+              )}
+              {editable && can('invoices', 'delete') && (
+                <Btn
+                  icon="x"
+                  disabled={locked}
+                  onClick={() => setModal('void')}
+                  className="h-11 border-danger/40 text-danger hover:bg-danger-soft sm:h-10"
+                >
+                  Void
+                </Btn>
+              )}
+              <Btn icon="print" onClick={() => printInvoice(i.invoiceNo)} className="h-11 sm:h-10">
+                Print or save PDF
+              </Btn>
               <ShareButton small={false} title={`Invoice ${i.invoiceNo}`} text={shareText} />
-              {i.placementId && <Link className="btn s" to={`/staff/processing/${i.placementId}`}>Placement</Link>}
+              {i.placementId && (
+                <Link className="btn h-11 sm:h-10" to={`/staff/processing/${i.placementId}`}>
+                  Placement
+                </Link>
+              )}
             </div>
+
             {i.status === 'sent' && i.clientPaidAt && (
-              <div className="cvf-pos noprint" style={{ borderRadius: 12, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }} data-a>
-                <span style={{ flex: 1, minWidth: 220 }}>
+              <div className="noprint flex flex-wrap items-center gap-3 rounded-xl border border-success/30 bg-success-soft px-4 py-3 text-sm text-success" data-a>
+                <span className="min-w-[220px] flex-1">
                   <b>The client says this invoice is paid</b> · paid on {date(i.clientPaidOn ?? '')}
                   {i.clientPaidRef ? ` · ref ${i.clientPaidRef}` : ''} · reported {date(i.clientPaidAt.slice(0, 10))}. Check the account, then record the payment or mark it not received.
                 </span>
                 {can('invoices', 'edit') && (
                   <span className="acts">
-                    <Btn kind="g" icon="money" onClick={() => setModal('pay')}>Record payment</Btn>
-                    <Btn kind="d" icon="x" onClick={() => setModal('reject')}>Not received</Btn>
+                    <Btn kind="p" icon="money" onClick={() => setModal('pay')}>Record payment</Btn>
+                    <Btn icon="x" className="border-danger/40 text-danger hover:bg-danger-soft" onClick={() => setModal('reject')}>Not received</Btn>
                   </span>
                 )}
               </div>
             )}
+
             {editable && <LockNotice type="invoice" id={i.id} c={ctl.data} />}
-            <InvoiceView i={i} />
-            <Card title="Ledgers" className="noprint">
-              <div className="kv">
-                <span className="mut">Billed to</span><b>{i.receivableAccount ?? 'Accounts receivable (default)'}</b>
-                {i.kind === 'placement' && (<><span className="mut">Fee income</span><b>{i.incomeAccount ?? 'Placement fee income (default)'}</b></>)}
+
+            <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px] print:block">
+              <div className="min-w-0">
+                <InvoiceView i={i} />
               </div>
-            </Card>
-            {i.vouchers.length > 0 && (
-              <Card title="Vouchers" className="noprint">
-                <div className="toolbar">
-                  {i.vouchers.map((v) => (
-                    <Link key={v.id} className="chip" to={`/staff/accounting/vouchers/${v.id}`}>{v.entryNo} · {label(v.type)} · {date(v.date)}</Link>
-                  ))}
-                </div>
-              </Card>
-            )}
-            <HistoryCard c={ctl.data} />
+
+              <aside className="noprint space-y-4">
+                <Card title="Ledgers">
+                  <dl className="space-y-3 text-sm">
+                    <div className="flex items-start justify-between gap-3">
+                      <dt className="text-muted">Billed to</dt>
+                      <dd className="text-right font-medium text-text">
+                        {i.receivableAccount ?? 'Accounts receivable (default)'}
+                      </dd>
+                    </div>
+                    {i.kind === 'placement' && (
+                      <div className="flex items-start justify-between gap-3">
+                        <dt className="text-muted">Fee income</dt>
+                        <dd className="text-right font-medium text-text">
+                          {i.incomeAccount ?? 'Placement fee income (default)'}
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
+                </Card>
+
+                {i.vouchers.length > 0 && (
+                  <Card title="Vouchers">
+                    <div className="flex flex-wrap gap-2">
+                      {i.vouchers.map((v) => (
+                        <Link
+                          key={v.id}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-sm font-medium text-text transition-colors hover:border-primary/40 hover:bg-surface-2"
+                          to={`/staff/accounting/vouchers/${v.id}`}
+                        >
+                          <span className="tabular-nums font-semibold">{v.entryNo}</span>
+                          <span className="text-muted">· {label(v.type)} · {date(v.date)}</span>
+                        </Link>
+                      ))}
+                    </div>
+                  </Card>
+                )}
+
+                <HistoryCard c={ctl.data} />
+              </aside>
+            </div>
             {modal === 'pay' && <PayModal i={i} onClose={() => setModal('')} onDone={done} />}
             {modal === 'reject' && <ReasonModal title={`Payment not received for ${i.invoiceNo}`} label="What to tell the client" action="Mark not received" busy={reject.isPending} onClose={() => setModal('')} onSubmit={(r) => reject.mutate(r)}><p className="mut">The client's payment report is cleared and they get a notification with your note. The invoice stays open.</p></ReasonModal>}
             {modal === 'void' && <ReasonModal title={`Void ${i.invoiceNo}`} action="Void invoice" busy={voidM.isPending} onClose={() => setModal('')} onSubmit={(r) => voidM.mutate(r)}><p className="mut">{i.status === 'sent' ? `A reversal voucher is posted${i.kind === 'placement' ? ' and the costs become billable again' : ''}.` : 'The draft is cancelled.'}</p></ReasonModal>}

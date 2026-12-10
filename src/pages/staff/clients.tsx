@@ -32,7 +32,7 @@ export function TempPassword({ who, password, onClose }: { who: string; password
         Give this one-time password to <b>{who}</b>. It is shown only now; they must change it at first sign-in.
       </p>
       <div className="toolbar">
-        <code style={{ fontSize: 18, fontWeight: 800, background: '#EEF2FF', padding: '10px 16px', borderRadius: 12, letterSpacing: 1 }}>{password}</code>
+        <code style={{ fontSize: 18, fontWeight: 700, background: 'var(--info-soft)', color: 'var(--info)', padding: '10px 16px', borderRadius: 12, letterSpacing: 1 }}>{password}</code>
         <Btn small kind="s" onClick={() => navigator.clipboard.writeText(password).then(() => toast('Copied'))}>
           Copy
         </Btn>
