@@ -153,7 +153,7 @@ function Sidebar({ items, open, onNav, portal, section, rail, badges }: { items:
       >
         <button
           type="button"
-          className={`nv ${rail && i.children.some((c) => loc.pathname.startsWith(c.to.split('?')[0])) ? 'on' : ''}`}
+          className={`nv ${i.children.some((c) => isOn(c.to)) ? 'has-active' : ''} ${rail && i.children.some((c) => loc.pathname.startsWith(c.to.split('?')[0])) ? 'on' : ''}`}
           title={rail ? i.label : undefined}
           aria-expanded={rail ? fly?.label === i.label : Boolean(exp[i.label])}
           onClick={(e) =>
@@ -222,7 +222,7 @@ function Sidebar({ items, open, onNav, portal, section, rail, badges }: { items:
             width={1024}
             height={792}
             decoding="async"
-            className="side-logo-img brand-logo-img select-none"
+            className="side-logo-img select-none"
           />
           <span>
             Careall
