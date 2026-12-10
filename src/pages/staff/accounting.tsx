@@ -224,14 +224,20 @@ export function Vouchers() {
   const nav = useNavigate();
   const ref = useEnter(group);
   const rows = (list.data ?? []).filter((v) => !group || GROUPS[group]?.includes(v.type));
-  const types = group ? GROUPS[group] : ['cash_receipt', 'bank_receipt', 'cash_payment', 'bank_payment', 'contra', 'journal'];
+  // One button per kind of voucher; receipts and payments become cash or bank from the ledger chosen in the form.
+  const NEW: Array<[string, string, string, string]> = [
+    ['receipt', 'Receipt', 'g', 'plus'],
+    ['payment', 'Payment', 'd', 'plus'],
+    ['contra', 'Contra', 'w', 'swap'],
+    ['journal', 'Journal', 'p', 'plus'],
+  ];
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <PageHead title={group ? `${label(group)} vouchers` : 'Vouchers'} sub="Cash and bank are separate vouchers. Journals never touch cash or bank; contra moves money between cash and bank only.">
+      <PageHead title={group ? `${label(group)} vouchers` : 'Vouchers'} sub="Receipts and payments go through the cash or bank ledger you choose. Journals never touch cash or bank; contra moves money between cash and bank only.">
         {can('accounting', 'create') &&
-          types.filter((t) => t !== 'opening').map((t) => (
-            <Btn key={t} kind={({ r: 'd', a: 'w' } as Record<string, string>)[VTYPES[t].tone] ?? VTYPES[t].tone} icon="plus" onClick={() => nav(`/staff/accounting/vouchers/new?type=${t}`)}>
-              {VTYPES[t].name}
+          NEW.filter(([t]) => !group || group === t).map(([t, name, kind, icon]) => (
+            <Btn key={t} kind={kind as 'g'} icon={icon} onClick={() => nav(`/staff/accounting/vouchers/new?type=${t}`)}>
+              {name}
             </Btn>
           ))}
       </PageHead>
@@ -293,12 +299,24 @@ export function VoucherNew() {
   const [busy, setBusy] = useState(false);
   const toast = useToast();
   const nav = useNavigate();
-  const simple = ['cash_receipt', 'bank_receipt', 'cash_payment', 'bank_payment'].includes(type) && !alterId;
-  const kind = type.startsWith('cash') ? 'cash' : 'bank';
+  // Receipt and payment are one form each: the cash or bank ledger chosen decides whether the voucher is
+  // saved as a cash or a bank receipt/payment (the API keeps them as separate voucher types).
+  const ui = type.endsWith('receipt') ? 'receipt' : type.endsWith('payment') ? 'payment' : type;
+  const simple = (ui === 'receipt' || ui === 'payment') && !alterId;
+  const recv = ui === 'receipt';
   const all = (ledgers.data ?? []).filter((l) => l.isActive);
-  const cb = all.filter((l) => l.cashBank?.kind === kind);
   const other = all.filter((l) => !l.cashBank && !(type === 'journal' && l.isControl));
   const cashBankAll = all.filter((l) => l.cashBank);
+  const kind = cashBankAll.find((l) => l.id === cbId)?.cashBank?.kind;
+  const entryType = simple ? `${kind ?? (type.startsWith('bank') ? 'bank' : 'cash')}_${ui}` : type;
+  // From the Cash or Bank page (type=cash_receipt etc.): preselect the book when there is only one of that kind.
+  useEffect(() => {
+    if (cbId || !simple || !/^(cash|bank)_/.test(type)) return;
+    const want = type.split('_')[0];
+    const books = cashBankAll.filter((l) => l.cashBank?.kind === want);
+    if (books.length === 1) setCbId(books[0].id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ledgers.data, type]);
 
   useEffect(() => {
     if (!alterId) return;
@@ -311,7 +329,6 @@ export function VoucherNew() {
 
   const built = useMemo(() => {
     if (simple) {
-      const recv = type.endsWith('receipt');
       const total = rows.reduce((a, r) => a + (Number(r.amount) || 0), 0);
       return [
         ...(recv ? [{ accountId: cbId, debit: total.toFixed(2), credit: '0', memo: null }] : []),
@@ -321,7 +338,7 @@ export function VoucherNew() {
     }
     if (type === 'contra' && !alterId) return [{ accountId: contra.to, debit: contra.amount, credit: '0', memo: null }, { accountId: contra.from, debit: '0', credit: contra.amount, memo: null }];
     return lines.filter((l) => l.accountId).map((l) => ({ accountId: l.accountId, debit: l.debit || '0', credit: l.credit || '0', memo: l.memo || null }));
-  }, [simple, type, rows, cbId, contra, lines, alterId]);
+  }, [simple, recv, type, rows, cbId, contra, lines, alterId]);
   const dr = built.reduce((a, l) => a + Number(l.debit || 0), 0);
   const cr = built.reduce((a, l) => a + Number(l.credit || 0), 0);
   const missingAccount =
@@ -337,7 +354,7 @@ export function VoucherNew() {
     if (!canSave) return;
     setBusy(true);
     try {
-      const body = { type, ...d, reference: d.reference || null, party: d.party || null, lines: built, post: postIt };
+      const body = { type: entryType, ...d, reference: d.reference || null, party: d.party || null, lines: built, post: postIt };
       const r = alterId ? await post<{ replacement: { id: string; entryNo: string }; reversal: string }>(`/accounting/vouchers/${alterId}/alter`, body) : await post<{ id: string; entryNo: string }>('/accounting/vouchers', body);
       const created = 'replacement' in r ? r.replacement : r;
       toast(alterId ? `Altered: ${(r as { reversal: string }).reversal} reversed the original, ${created.entryNo} posted` : `${created.entryNo} ${postIt ? 'posted' : 'saved as draft'}`);
@@ -352,31 +369,31 @@ export function VoucherNew() {
   const opts = (xs: Ledger[]) => xs.map((l) => ({ value: l.id, label: `${l.code} · ${l.name}` }));
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <PageHead title={alterId ? 'Alter voucher' : `New ${VTYPES[type]?.name ?? 'voucher'}`} sub={alterId ? 'The original is reversed and this corrected voucher is posted in its place.' : type === 'journal' ? 'Adjustments between non-cash ledgers. Cash and bank are not allowed here.' : type === 'contra' ? 'Move money between cash and bank, or between two banks.' : `Money ${type.endsWith('receipt') ? 'received into' : 'paid from'} a ${kind} account.`} />
+      <PageHead
+        title={alterId ? 'Alter voucher' : simple ? (recv ? 'New receipt' : 'New payment') : `New ${VTYPES[type]?.name ?? 'voucher'}`}
+        sub={alterId ? 'The original is reversed and this corrected voucher is posted in its place.' : type === 'journal' ? 'Adjustments between non-cash ledgers. Cash and bank are not allowed here.' : type === 'contra' ? 'Move money between cash and bank, or between two banks.' : `Money ${recv ? 'received into' : 'paid from'} a cash or bank ledger.`}
+      />
       {!alterId && (
-        <Tabs value={type} onChange={setType} items={(['cash_receipt', 'bank_receipt', 'cash_payment', 'bank_payment', 'contra', 'journal'] as const).map((t) => [t, VTYPES[t].name] as [string, string])} />
+        <Tabs value={ui} onChange={setType} items={[['receipt', 'Receipt'], ['payment', 'Payment'], ['contra', 'Contra'], ['journal', 'Journal']]} />
       )}
       <Card>
         <div className="fg">
           <Field label="Date"><DateInput value={d.date} onChange={(e) => setD({ ...d, date: e.target.value })} /></Field>
-          <Field label="Narration"><input value={d.narration} onChange={(e) => setD({ ...d, narration: e.target.value })} /></Field>
-          <Field label="Party (optional)"><input value={d.party} placeholder="Who paid or was paid" onChange={(e) => setD({ ...d, party: e.target.value })} /></Field>
           <Field label="Reference (optional)"><input value={d.reference} placeholder="Cheque, receipt or bill no." onChange={(e) => setD({ ...d, reference: e.target.value })} /></Field>
         </div>
       </Card>
       {simple && (
-        <Card title={type.endsWith('receipt') ? 'Received' : 'Paid'}>
+        <Card title={recv ? 'Received' : 'Paid'}>
           <div className="fg">
-            <Field label={type.endsWith('receipt') ? `Into (${kind})` : `From (${kind})`}>
-              <Select value={cbId} onChange={setCbId} options={opts(cb)} placeholder={`Choose ${kind} account`} />
+            <Field label={recv ? 'Into (cash or bank)' : 'From (cash or bank)'} hint={kind ? `Saved as a ${kind} ${ui}.` : undefined}>
+              <Select value={cbId} onChange={setCbId} options={opts(cashBankAll)} placeholder="Choose cash or bank ledger" />
             </Field>
           </div>
-          <h4 style={{ margin: '16px 0 8px' }}>{type.endsWith('receipt') ? 'Received from (credit)' : 'Paid for (debit)'}</h4>
+          <h4 style={{ margin: '16px 0 8px' }}>{recv ? 'Received from (credit)' : 'Paid for (debit)'}</h4>
           {rows.map((r, i) => (
             <div key={i} className="toolbar" style={{ marginBottom: 8 }}>
               <Select className="inp" style={{ flex: 2 }} value={r.accountId} onChange={(v) => setRows(rows.map((x, j) => (j === i ? { ...x, accountId: v } : x)))} aria-label="Ledger" placeholder="Ledger" options={opts(other)} />
               <input className="inp" inputMode="decimal" placeholder="Amount" value={r.amount} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
-              <input className="inp" placeholder="Memo" value={r.memo} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, memo: e.target.value } : x)))} />
               {rows.length > 1 && <Btn small kind="ghost" icon="trash" aria-label="Remove line" onClick={() => setRows(rows.filter((_, j) => j !== i))} />}
             </div>
           ))}
@@ -396,7 +413,7 @@ export function VoucherNew() {
         <Card title="Lines">
           <div className="tw">
             <table>
-              <thead><tr><th>Ledger</th><th className="r">Debit</th><th className="r">Credit</th><th>Memo</th><th /></tr></thead>
+              <thead><tr><th>Ledger</th><th className="r">Debit</th><th className="r">Credit</th><th /></tr></thead>
               <tbody>
                 {lines.map((l, i) => (
                   <tr key={i}>
@@ -405,7 +422,6 @@ export function VoucherNew() {
                     </td>
                     <td><input className="inp" style={{ width: 120, textAlign: 'right' }} inputMode="decimal" value={l.debit} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, debit: e.target.value, credit: e.target.value ? '' : x.credit } : x)))} /></td>
                     <td><input className="inp" style={{ width: 120, textAlign: 'right' }} inputMode="decimal" value={l.credit} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, credit: e.target.value, debit: e.target.value ? '' : x.debit } : x)))} /></td>
-                    <td><input className="inp" value={l.memo} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, memo: e.target.value } : x)))} /></td>
                     <td>{lines.length > 2 && <Btn small kind="ghost" icon="trash" aria-label="Remove line" onClick={() => setLines(lines.filter((_, j) => j !== i))} />}</td>
                   </tr>
                 ))}
@@ -415,11 +431,17 @@ export function VoucherNew() {
           <Btn small kind="s" icon="plus" onClick={() => setLines([...lines, { accountId: '', debit: '', credit: '', memo: '' }])}>Line</Btn>
         </Card>
       )}
+      <Card>
+        <Field label="Narration">
+          <textarea rows={2} value={d.narration} placeholder="What this voucher is for" onChange={(e) => setD({ ...d, narration: e.target.value })} />
+        </Field>
+      </Card>
       <div className="card" style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
         <span>Debit <b>{amt(dr)}</b></span>
         <span>Credit <b>{amt(cr)}</b></span>
         {Math.abs(dr - cr) > 0.001 ? <span className="pill bd">Difference {amt(dr - cr)}</span> : dr > 0 ? <span className="pill ok">Balanced</span> : null}
         {missingAccount && <span className="pill bd">Choose an account for every voucher line</span>}
+        {!d.narration.trim() && dr > 0 && <span className="pill wa">Add a narration</span>}
         <div style={{ flex: 1 }} />
         {!alterId && <Btn busy={busy} disabled={!canSave} onClick={() => save(false)}>Save draft</Btn>}
         <Btn kind="p" icon="check" busy={busy} disabled={!canSave} onClick={() => save(true)}>
@@ -893,7 +915,7 @@ export function LedgerStatement() {
         ].join('\n');
         return (
           <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-            <div className="crumb noprint" data-a><Link to={L.cashBank ? '/staff/accounting/cash-bank' : '/staff/accounting/ledgers'}>{L.cashBank ? 'Cash and bank' : 'Ledgers'}</Link> / {L.code}</div>
+            <div className="crumb noprint" data-a><Link to={L.cashBank ? `/staff/accounting/${L.cashBank.kind === 'cash' ? 'cash' : 'bank'}` : '/staff/accounting/ledgers'}>{L.cashBank ? (L.cashBank.kind === 'cash' ? 'Cash' : 'Bank') : 'Ledgers'}</Link> / {L.code}</div>
             <div className="noprint">
               <PageHead title={L.name} sub={`${L.code} · ${L.groupName} · ${label(L.type)}`}>
                 <ExportButtons path={`/accounting/ledgers/${id}/statement`} name={`ledger-${L.code}-${from}-${to}`} query={{ from, to }} />
@@ -956,27 +978,32 @@ export function LedgerStatement() {
   );
 }
 
-export function CashBank() {
+/** Cash books and bank books are separate pages: /staff/accounting/cash and /staff/accounting/bank. */
+export function CashBank({ kind }: { kind: 'cash' | 'bank' }) {
   const q = useQ<Ledger[]>(['cash-bank'], '/accounting/cash-bank');
   const nav = useNavigate();
   const { can } = useAuth();
-  const ref = useEnter(q.data);
+  const ref = useEnter(kind);
+  const books = (q.data ?? []).filter((l) => l.cashBank?.kind === kind);
+  const cash = kind === 'cash';
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <PageHead title="Cash and bank" sub="Open a book to see every receipt, payment and contra.">
+      <PageHead title={cash ? 'Cash' : 'Bank'} sub={`Open a ${kind} book to see every receipt, payment and contra in it.`}>
         <Link className="btn s" to="/staff/accounting/vouchers"><Icon n="doc" size="sm" /> View vouchers</Link>
         {can('accounting', 'create') && (
           <>
-            <Btn kind="g" icon="plus" onClick={() => nav('/staff/accounting/vouchers/new?type=cash_receipt')}>Receipt</Btn>
-            <Btn kind="d" icon="plus" onClick={() => nav('/staff/accounting/vouchers/new?type=bank_payment')}>Payment</Btn>
+            <Btn kind="g" icon="plus" onClick={() => nav(`/staff/accounting/vouchers/new?type=${kind}_receipt`)}>Receipt</Btn>
+            <Btn kind="d" icon="plus" onClick={() => nav(`/staff/accounting/vouchers/new?type=${kind}_payment`)}>Payment</Btn>
             <Btn kind="w" icon="swap" onClick={() => nav('/staff/accounting/vouchers/new?type=contra')}>Contra</Btn>
           </>
         )}
       </PageHead>
       <Loading q={q}>
-        {() => (
+        {() => books.length === 0 ? (
+          <Card><Empty icon={cash ? 'money' : 'bank'} title={cash ? 'No cash books' : 'No bank accounts'} /></Card>
+        ) : (
           <div className="cg">
-            {q.data!.map((l) => (
+            {books.map((l) => (
               <div key={l.id} className="card" data-a style={{ cursor: 'pointer' }} onClick={() => nav(`/staff/accounting/ledgers/${l.id}`)}>
                 <div className="who">
                   <span className={`av lg ${l.cashBank!.kind === 'cash' ? 'bg-g' : 'bg-c'}`}><Icon n={l.cashBank!.kind === 'cash' ? 'money' : 'bank'} /></span>

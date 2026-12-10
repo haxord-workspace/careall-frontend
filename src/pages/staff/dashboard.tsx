@@ -148,7 +148,7 @@ export function Dashboard() {
                   )}
                 </Card>
                 {d.money ? (
-                  <Card title="Cash and bank" actions={<Link to="/staff/accounting/cash-bank" className="btn sm s">Books</Link>}>
+                  <Card title="Cash and bank" actions={<><Link to="/staff/accounting/cash" className="btn sm s">Cash</Link><Link to="/staff/accounting/bank" className="btn sm s">Bank</Link></>}>
                     {d.money.cashBank.map((c) => (
                       <div key={c.name} className="line-it" style={{ alignItems: 'center' }}>
                         <span className={`av sm ${c.kind === 'cash' ? 'bg-g' : 'bg-c'}`}>
