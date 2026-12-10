@@ -1,8 +1,10 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { FileDrop } from '../../components/files';
+import { HistoryCard, ItemHistoryModal, LockNotice, useControls } from '../../components/controls';
+import { FileButton, FileDrop, FilePreview } from '../../components/files';
+import { ShareButton } from '../../components/share';
 import { Icon } from '../../components/icons';
-import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ, useToast } from '../../components/ui';
+import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ, useToast, Paged, ShowMore, DateInput } from '../../components/ui';
 import { del, download, get, patch, post } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { amt, date, label, money, monthStart, today, yearStart } from '../../lib/format';
@@ -23,6 +25,13 @@ export interface Ledger {
   balance: string;
   nature: 'Dr' | 'Cr';
   inUse: boolean;
+  subtype: string | null;
+  organisationId: string | null;
+  contactName: string | null;
+  email: string | null;
+  phone: string | null;
+  whatsapp: string | null;
+  address: string | null;
 }
 
 export const VTYPES: Record<string, { name: string; tone: string; icon: string }> = {
@@ -37,6 +46,8 @@ export const VTYPES: Record<string, { name: string; tone: string; icon: string }
   purchase: { name: 'Purchase', tone: 'r', icon: 'doc' },
   reversal: { name: 'Reversal', tone: 'r', icon: 'refresh' },
 };
+/** Voucher type colour → pill class. */
+const PILL: Record<string, string> = { g: 'ok', r: 'bd', c: 'in', v: 'in', a: 'wa', p: 'mu' };
 const GROUPS: Record<string, string[]> = { receipt: ['cash_receipt', 'bank_receipt'], payment: ['cash_payment', 'bank_payment'], contra: ['contra'], journal: ['journal', 'opening'] };
 
 export function ExportButtons({ path, name, query }: { path: string; name: string; query?: Record<string, string | undefined> }) {
@@ -57,9 +68,9 @@ export function ExportButtons({ path, name, query }: { path: string; name: strin
 export function DateRange({ from, to, onChange }: { from: string; to: string; onChange: (f: string, t: string) => void }) {
   return (
     <div className="toolbar">
-      <input className="inp" type="date" value={from} onChange={(e) => onChange(e.target.value, to)} aria-label="From" />
+      <DateInput className="inp" value={from} onChange={(e) => onChange(e.target.value, to)} aria-label="From" />
       <span className="mut">to</span>
-      <input className="inp" type="date" value={to} onChange={(e) => onChange(from, e.target.value)} aria-label="To" />
+      <DateInput className="inp" value={to} onChange={(e) => onChange(from, e.target.value)} aria-label="To" />
       <button className="chip" onClick={() => onChange(today(), today())}>Today</button>
       <button className="chip" onClick={() => onChange(monthStart(), today())}>This month</button>
       <button className="chip" onClick={() => onChange(yearStart(), today())}>This year</button>
@@ -76,19 +87,36 @@ export function DayBook() {
   const q = useQ<{ entries: Array<{ id: string; entryNo: string; date: string; type: string; typeName: string; narration: string; party: string | null; total: string; lines: Array<{ code: string; ledger: string; debit: string; credit: string; memo: string | null; candidate: string | null }> }>; totals: { debit: string; credit: string; vouchers: number }; byType: Array<{ type: string; typeName: string; count: number }> }>(['day-book'], '/accounting/day-book', { from, to, type });
   const ref = useEnter(q.data);
   const nav = useNavigate();
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const toggle = (id: string) => setOpen((s) => {
+    const n = new Set(s);
+    if (n.has(id)) n.delete(id);
+    else n.add(id);
+    return n;
+  });
+  const all = q.data?.entries ?? [];
+  const allOpen = all.length > 0 && all.every((e) => open.has(e.id));
+  // Money in / out: what each voucher puts into or takes out of a cash or bank ledger.
+  const cb = useQ<Ledger[]>(['cash-bank'], '/accounting/cash-bank');
+  const cashCodes = new Set((cb.data ?? []).map((l) => l.code));
+  const flow = (e: (typeof all)[number]) => {
+    let inc = 0;
+    let out = 0;
+    for (const l of e.lines) if (cashCodes.has(l.code)) (inc += Number(l.debit)), (out += Number(l.credit));
+    return { inc, out };
+  };
+  const flows = new Map(all.map((e) => [e.id, flow(e)]));
+  const totIn = [...flows.values()].reduce((a, f) => a + f.inc, 0);
+  const totOut = [...flows.values()].reduce((a, f) => a + f.out, 0);
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <PageHead title="Day book" sub="Every posted voucher for the period, line by line.">
+      <PageHead title="Day book" sub="Every posted voucher for the period. Click a voucher to see its lines.">
+        <Link className="btn p" to="/staff/accounting/vouchers"><Icon n="doc" size="sm" /> View vouchers</Link>
         <ExportButtons path="/accounting/day-book" name={`day-book-${from}-${to}`} query={{ from, to, type: type || undefined }} />
       </PageHead>
       <div className="toolbar" data-a>
         <DateRange from={from} to={to} onChange={(f, t) => (setFrom(f), setTo(t))} />
-        <select className="inp" value={type} onChange={(e) => setType(e.target.value)} aria-label="Voucher type">
-          <option value="">All voucher types</option>
-          {Object.entries(VTYPES).map(([k, v]) => (
-            <option key={k} value={k}>{v.name}</option>
-          ))}
-        </select>
+        <Select className="inp" value={type} onChange={setType} aria-label="Voucher type" placeholder="All voucher types" options={Object.entries(VTYPES).map(([k, v]) => ({ value: k, label: v.name }))} />
       </div>
       <Loading q={q}>
         {() => (
@@ -97,39 +125,83 @@ export function DayBook() {
               <Kpi icon="doc" tone="p" value={q.data!.totals.vouchers} label="Vouchers" />
               <Kpi icon="right" tone="g" value={money(q.data!.totals.debit)} label="Total debit" />
               <Kpi icon="left" tone="c" value={money(q.data!.totals.credit)} label="Total credit" />
+              <Kpi plain icon="download" tone="g" value={money(totIn)} label="Money in (cash and bank)" />
+              <Kpi plain icon="upload" tone="r" value={money(totOut)} label="Money out (cash and bank)" />
             </div>
-            <Card flat>
-              {q.data!.entries.length === 0 ? (
+            <Card
+              flat
+              title={`${all.length} voucher${all.length === 1 ? '' : 's'}`}
+              actions={all.length > 0 && (
+                <Btn small icon={allOpen ? 'chev' : 'right'} onClick={() => setOpen(allOpen ? new Set() : new Set(all.map((e) => e.id)))}>
+                  {allOpen ? 'Collapse all' : 'Expand all'}
+                </Btn>
+              )}
+            >
+              {all.length === 0 ? (
                 <Empty icon="book" title="No vouchers in this period" />
               ) : (
-                <div className="tw">
-                  <table>
-                    <thead>
-                      <tr><th>Date</th><th>Voucher</th><th>Particulars</th><th className="r">Debit</th><th className="r">Credit</th></tr>
-                    </thead>
-                    <tbody>
-                      {q.data!.entries.map((e) => (
-                        <Fragment key={e.id}>
-                          <tr className="grp cl" onClick={() => nav(`/staff/accounting/vouchers/${e.id}`)}>
-                            <td>{date(e.date)}</td>
-                            <td>{e.entryNo} · {e.typeName}</td>
-                            <td colSpan={3} style={{ textTransform: 'none', letterSpacing: 0 }}>{e.narration}{e.party ? ` · ${e.party}` : ''}</td>
-                          </tr>
-                          {e.lines.map((l, i) => (
-                            <tr key={`${e.id}${i}`}>
-                              <td />
-                              <td className="mut">{l.code}</td>
-                              <td style={{ paddingLeft: Number(l.credit) > 0 ? 34 : 14 }}>{Number(l.credit) > 0 ? 'To ' : ''}{l.ledger}{l.candidate ? <span className="mut"> · {l.candidate}</span> : null}</td>
-                              <td className="r">{Number(l.debit) > 0 ? amt(l.debit) : ''}</td>
-                              <td className="r">{Number(l.credit) > 0 ? amt(l.credit) : ''}</td>
-                            </tr>
-                          ))}
-                        </Fragment>
-                      ))}
-                      <tr className="tot"><td colSpan={3}>Total</td><td className="r">{amt(q.data!.totals.debit)}</td><td className="r">{amt(q.data!.totals.credit)}</td></tr>
-                    </tbody>
-                  </table>
-                </div>
+                <ShowMore items={all} step={100}>
+                  {(rows) => (
+                    <div className="tw">
+                      <table className="dbk">
+                        <thead>
+                          <tr><th style={{ width: 24 }} /><th>Date</th><th>Voucher no.</th><th>Type</th><th>Particulars</th><th className="num">In</th><th className="num">Out</th><th className="num">Amount</th></tr>
+                        </thead>
+                        <tbody>
+                          {rows.map((e) => {
+                            const isOpen = open.has(e.id);
+                            const vt = VTYPES[e.type];
+                            return (
+                              <Fragment key={e.id}>
+                                <tr
+                                  className={`vrow ${isOpen ? 'open' : ''}`}
+                                  onClick={() => toggle(e.id)}
+                                  tabIndex={0}
+                                  aria-expanded={isOpen}
+                                  onKeyDown={(k) => (k.key === 'Enter' || k.key === ' ') && (k.preventDefault(), toggle(e.id))}
+                                >
+                                  <td><span className="caret"><Icon n="right" size="sm" /></span></td>
+                                  <td style={{ whiteSpace: 'nowrap' }}>{date(e.date)}</td>
+                                  <td style={{ whiteSpace: 'nowrap', fontWeight: 700 }}>{e.entryNo}</td>
+                                  <td><span className={`pill ${PILL[vt?.tone ?? 'p']}`}>{e.typeName}</span></td>
+                                  <td style={{ width: '100%', maxWidth: 0, minWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={e.narration}>
+                                    {e.party ? <b>{e.party}</b> : null}{e.party && e.narration ? ' · ' : ''}<span className="mut">{e.narration}</span>
+                                  </td>
+                                  <td className="num dbk-in">{flows.get(e.id)!.inc > 0 ? amt(flows.get(e.id)!.inc) : <span className="mut">–</span>}</td>
+                                  <td className="num dbk-out">{flows.get(e.id)!.out > 0 ? amt(flows.get(e.id)!.out) : <span className="mut">–</span>}</td>
+                                  <td className="num" style={{ fontWeight: 700 }}>{amt(e.total)}</td>
+                                </tr>
+                                {isOpen && (
+                                  <>
+                                    {e.lines.map((l, i) => (
+                                      <tr key={`${e.id}${i}`} className="ln">
+                                        <td />
+                                        <td colSpan={2} className="mut">{l.code}</td>
+                                        <td colSpan={4} style={{ paddingLeft: Number(l.credit) > 0 ? 30 : 10 }}>
+                                          {Number(l.credit) > 0 ? 'To ' : ''}{l.ledger}
+                                          {l.candidate ? <span className="mut"> · {l.candidate}</span> : null}
+                                          {l.memo ? <span className="mut"> · {l.memo}</span> : null}
+                                        </td>
+                                        <td className="num">{Number(l.debit) > 0 ? `${amt(l.debit)} Dr` : `${amt(l.credit)} Cr`}</td>
+                                      </tr>
+                                    ))}
+                                    <tr className="ln">
+                                      <td />
+                                      <td colSpan={7} style={{ textAlign: 'right' }}>
+                                        <Btn small icon="eye" onClick={() => nav(`/staff/accounting/vouchers/${e.id}`)}>Open voucher</Btn>
+                                      </td>
+                                    </tr>
+                                  </>
+                                )}
+                              </Fragment>
+                            );
+                          })}
+                          <tr className="tot"><td colSpan={5}>Total (debit = credit)</td><td className="num dbk-in">{amt(totIn)}</td><td className="num dbk-out">{amt(totOut)}</td><td className="num">{amt(q.data!.totals.debit)}</td></tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </ShowMore>
               )}
             </Card>
           </>
@@ -165,11 +237,7 @@ export function Vouchers() {
       </PageHead>
       <div className="toolbar" data-a>
         <Tabs value={group} onChange={(v) => setSp(v ? { group: v } : {})} items={[['', 'All'], ['receipt', 'Receipts'], ['payment', 'Payments'], ['contra', 'Contra'], ['journal', 'Journal']]} />
-        <select className="inp" value={status} onChange={(e) => setSp({ ...(group ? { group } : {}), ...(e.target.value ? { status: e.target.value } : {}) })} aria-label="Status">
-          <option value="">Posted and draft</option>
-          <option value="posted">Posted</option>
-          <option value="draft">Draft</option>
-        </select>
+        <Select className="inp" value={status} onChange={(s) => setSp({ ...(group ? { group } : {}), ...(s ? { status: s } : {}) })} aria-label="Status" placeholder="Posted and draft" options={[{ value: 'posted', label: 'Posted' }, { value: 'draft', label: 'Draft' }]} />
         <SearchBox value={q} onChange={setQ} placeholder="Number, narration, party" />
       </div>
       <Card flat>
@@ -178,25 +246,29 @@ export function Vouchers() {
             rows.length === 0 ? (
               <Empty icon="book" title="No vouchers" />
             ) : (
-              <div className="tw">
-                <table>
-                  <thead>
-                    <tr><th>Date</th><th>Number</th><th>Type</th><th>Narration</th><th>Status</th><th className="r">Amount</th></tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((v) => (
-                      <tr key={v.id} className="cl" onClick={() => nav(`/staff/accounting/vouchers/${v.id}`)}>
-                        <td>{date(v.date)}</td>
-                        <td><b>{v.entryNo}</b></td>
-                        <td>{v.typeName}</td>
-                        <td>{v.narration}{v.party ? <span className="mut"> · {v.party}</span> : null}</td>
-                        <td><Pill s={v.status} /> {v.reversed && <span className="pill bd">Reversed</span>} {v.sourceType && !['voucher', 'opening'].includes(v.sourceType) && <span className="pill mu">Auto</span>}</td>
-                        <td className="r">{amt(v.amount)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <Paged items={rows} size={50}>
+                {(rows) => (
+                  <div className="tw">
+                    <table>
+                      <thead>
+                        <tr><th>Date</th><th>Number</th><th>Type</th><th>Narration</th><th>Status</th><th className="r">Amount</th></tr>
+                      </thead>
+                      <tbody>
+                        {rows.map((v) => (
+                          <tr key={v.id} className="cl" onClick={() => nav(`/staff/accounting/vouchers/${v.id}`)}>
+                            <td>{date(v.date)}</td>
+                            <td><b>{v.entryNo}</b></td>
+                            <td>{v.typeName}</td>
+                            <td>{v.narration}{v.party ? <span className="mut"> · {v.party}</span> : null}</td>
+                            <td><Pill s={v.status} /> {v.reversed && <span className="pill bd">Reversed</span>} {v.sourceType && !['voucher', 'opening'].includes(v.sourceType) && <span className="pill mu">Auto</span>}</td>
+                            <td className="r">{amt(v.amount)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Paged>
             )
           }
         </Loading>
@@ -252,8 +324,17 @@ export function VoucherNew() {
   }, [simple, type, rows, cbId, contra, lines, alterId]);
   const dr = built.reduce((a, l) => a + Number(l.debit || 0), 0);
   const cr = built.reduce((a, l) => a + Number(l.credit || 0), 0);
+  const missingAccount =
+    built.some((l) => !l.accountId) ||
+    (simple
+      ? !cbId || rows.some((r) => Number(r.amount) > 0 && !r.accountId)
+      : type === 'contra' && !alterId
+        ? !contra.from || !contra.to
+        : lines.some((l) => (Number(l.debit) > 0 || Number(l.credit) > 0) && !l.accountId));
+  const canSave = Boolean(d.narration.trim()) && built.length >= 2 && !missingAccount && dr > 0 && Math.abs(dr - cr) <= 0.001;
 
   async function save(postIt: boolean) {
+    if (!canSave) return;
     setBusy(true);
     try {
       const body = { type, ...d, reference: d.reference || null, party: d.party || null, lines: built, post: postIt };
@@ -277,10 +358,10 @@ export function VoucherNew() {
       )}
       <Card>
         <div className="fg">
-          <Field label="Date"><input type="date" value={d.date} onChange={(e) => setD({ ...d, date: e.target.value })} /></Field>
+          <Field label="Date"><DateInput value={d.date} onChange={(e) => setD({ ...d, date: e.target.value })} /></Field>
           <Field label="Narration"><input value={d.narration} onChange={(e) => setD({ ...d, narration: e.target.value })} /></Field>
-          <Field label="Party"><input value={d.party} onChange={(e) => setD({ ...d, party: e.target.value })} /></Field>
-          <Field label="Reference"><input value={d.reference} onChange={(e) => setD({ ...d, reference: e.target.value })} /></Field>
+          <Field label="Party (optional)"><input value={d.party} placeholder="Who paid or was paid" onChange={(e) => setD({ ...d, party: e.target.value })} /></Field>
+          <Field label="Reference (optional)"><input value={d.reference} placeholder="Cheque, receipt or bill no." onChange={(e) => setD({ ...d, reference: e.target.value })} /></Field>
         </div>
       </Card>
       {simple && (
@@ -293,10 +374,7 @@ export function VoucherNew() {
           <h4 style={{ margin: '16px 0 8px' }}>{type.endsWith('receipt') ? 'Received from (credit)' : 'Paid for (debit)'}</h4>
           {rows.map((r, i) => (
             <div key={i} className="toolbar" style={{ marginBottom: 8 }}>
-              <select className="inp" style={{ flex: 2 }} value={r.accountId} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, accountId: e.target.value } : x)))}>
-                <option value="">Ledger</option>
-                {opts(other).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
+              <Select className="inp" style={{ flex: 2 }} value={r.accountId} onChange={(v) => setRows(rows.map((x, j) => (j === i ? { ...x, accountId: v } : x)))} aria-label="Ledger" placeholder="Ledger" options={opts(other)} />
               <input className="inp" inputMode="decimal" placeholder="Amount" value={r.amount} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
               <input className="inp" placeholder="Memo" value={r.memo} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, memo: e.target.value } : x)))} />
               {rows.length > 1 && <Btn small kind="ghost" icon="trash" aria-label="Remove line" onClick={() => setRows(rows.filter((_, j) => j !== i))} />}
@@ -323,10 +401,7 @@ export function VoucherNew() {
                 {lines.map((l, i) => (
                   <tr key={i}>
                     <td style={{ minWidth: 220 }}>
-                      <select className="inp" style={{ width: '100%' }} value={l.accountId} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, accountId: e.target.value } : x)))}>
-                        <option value="">Ledger</option>
-                        {opts(type === 'journal' ? other : all).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                      </select>
+                      <Select className="inp" style={{ width: '100%' }} value={l.accountId} onChange={(v) => setLines(lines.map((x, j) => (j === i ? { ...x, accountId: v } : x)))} aria-label="Ledger" placeholder="Ledger" options={opts(type === 'journal' ? other : all)} />
                     </td>
                     <td><input className="inp" style={{ width: 120, textAlign: 'right' }} inputMode="decimal" value={l.debit} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, debit: e.target.value, credit: e.target.value ? '' : x.credit } : x)))} /></td>
                     <td><input className="inp" style={{ width: 120, textAlign: 'right' }} inputMode="decimal" value={l.credit} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, credit: e.target.value, debit: e.target.value ? '' : x.debit } : x)))} /></td>
@@ -344,9 +419,10 @@ export function VoucherNew() {
         <span>Debit <b>{amt(dr)}</b></span>
         <span>Credit <b>{amt(cr)}</b></span>
         {Math.abs(dr - cr) > 0.001 ? <span className="pill bd">Difference {amt(dr - cr)}</span> : dr > 0 ? <span className="pill ok">Balanced</span> : null}
+        {missingAccount && <span className="pill bd">Choose an account for every voucher line</span>}
         <div style={{ flex: 1 }} />
-        {!alterId && <Btn busy={busy} onClick={() => save(false)}>Save draft</Btn>}
-        <Btn kind="p" icon="check" busy={busy} disabled={!d.narration || dr <= 0 || Math.abs(dr - cr) > 0.001} onClick={() => save(true)}>
+        {!alterId && <Btn busy={busy} disabled={!canSave} onClick={() => save(false)}>Save draft</Btn>}
+        <Btn kind="p" icon="check" busy={busy} disabled={!canSave} onClick={() => save(true)}>
           {alterId ? 'Reverse and post' : 'Post'}
         </Btn>
       </div>
@@ -364,27 +440,42 @@ export function VoucherDetail() {
   const postM = useM(() => post(`/accounting/vouchers/${id}/post`), { ok: 'Posted', onDone: () => q.refetch() });
   const delM = useM(() => del(`/accounting/vouchers/${id}`), { ok: 'Draft deleted', onDone: () => nav('/staff/accounting/vouchers') });
   const revM = useM((reason: string) => post<{ id: string; entryNo: string }>(`/accounting/vouchers/${id}/reverse`, { reason }), { ok: (r) => `Reversed by ${r.entryNo}`, onDone: (r) => (setRev(false), nav(`/staff/accounting/vouchers/${r.id}`)) });
+  const ctl = useControls('voucher', id);
+  const locked = Boolean(ctl.data?.lock.locked);
   return (
     <Loading q={q}>
       {() => {
         const v = q.data;
         const manual = !v.sourceType || ['voucher', 'opening'].includes(v.sourceType);
         const dr = v.lines.reduce((a: number, l: any) => a + Number(l.debit), 0);
+        const shareText = [
+          `${VTYPES[v.entryType]?.name ?? 'Voucher'} ${v.entryNo}`,
+          `Date: ${date(v.entryDate)}`,
+          v.party ? `Party: ${v.party}` : null,
+          v.reference ? `Reference: ${v.reference}` : null,
+          `Narration: ${v.narration}`,
+          '',
+          ...v.lines.map((l: any) => `${l.accountName}: ${Number(l.debit) ? `${amt(l.debit)} Dr` : `${amt(l.credit)} Cr`}`),
+          '',
+          `Total: ${amt(dr)}`,
+        ].filter((x) => x !== null).join('\n');
         return (
           <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
             <div className="crumb" data-a><Link to="/staff/accounting/vouchers">Vouchers</Link> / {v.entryNo}</div>
             <PageHead title={`${v.entryNo} · ${VTYPES[v.entryType]?.name}`} sub={`${date(v.entryDate)} · ${v.narration}${v.party ? ` · ${v.party}` : ''}`}>
               <Pill s={v.status} />
-              {v.status === 'draft' && can('accounting', 'approve') && <Btn kind="g" icon="check" busy={postM.isPending} onClick={() => postM.mutate(undefined)}>Post</Btn>}
-              {v.status === 'draft' && can('accounting', 'delete') && manual && <Btn kind="d" icon="trash" onClick={() => delM.mutate(undefined)}>Delete draft</Btn>}
+              {v.status === 'draft' && can('accounting', 'approve') && <Btn kind="g" icon="check" busy={postM.isPending} disabled={locked} onClick={() => postM.mutate(undefined)}>Post</Btn>}
+              {v.status === 'draft' && can('accounting', 'delete') && manual && <Btn kind="d" icon="trash" disabled={locked} onClick={() => delM.mutate(undefined)}>Delete draft</Btn>}
               {v.status === 'posted' && !v.reversedBy && v.entryType !== 'reversal' && manual && can('accounting', 'approve') && (
                 <>
-                  <Btn icon="edit" onClick={() => nav(`/staff/accounting/vouchers/new?alter=${v.id}`)}>Alter</Btn>
-                  <Btn kind="d" icon="refresh" onClick={() => setRev(true)}>Reverse</Btn>
+                  <Btn icon="edit" disabled={locked} onClick={() => nav(`/staff/accounting/vouchers/new?alter=${v.id}`)}>Alter</Btn>
+                  <Btn kind="d" icon="refresh" disabled={locked} onClick={() => setRev(true)}>Reverse</Btn>
                 </>
               )}
+              <ShareButton small={false} title={`${VTYPES[v.entryType]?.name ?? 'Voucher'} ${v.entryNo}`} text={shareText} />
               <Btn icon="print" onClick={() => window.print()}>Print</Btn>
             </PageHead>
+            {manual && <LockNotice type="voucher" id={v.id} c={ctl.data} />}
             {(v.reversedBy || v.reversalOfId || v.amendedFromId || v.amendedBy) && (
               <div className="card" data-a style={{ background: '#FFFBEB', borderColor: '#FDE68A' }}>
                 {v.reversedBy && <div>Reversed by <Link to={`/staff/accounting/vouchers/${v.reversedBy.id}`}>{v.reversedBy.entryNo}</Link></div>}
@@ -413,6 +504,7 @@ export function VoucherDetail() {
                 </table>
               </div>
             </Card>
+            <HistoryCard c={ctl.data} />
             {rev && <ReasonModal title={`Reverse ${v.entryNo}`} action="Post reversal" busy={revM.isPending} onClose={() => setRev(false)} onSubmit={(r) => revM.mutate(r)} />}
           </div>
         );
@@ -426,92 +518,356 @@ export function VoucherDetail() {
 export function Ledgers() {
   const q = useQ<Ledger[]>(['ledgers'], '/accounting/ledgers');
   const [edit, setEdit] = useState<Ledger | null | 'new'>(null);
+  const [view, setView] = useState<Ledger | null>(null);
+  const [search, setSearch] = useState('');
+  const [type, setType] = useState('');
   const { can } = useAuth();
   const nav = useNavigate();
   const ref = useEnter(q.data);
   const types = ['asset', 'liability', 'equity', 'income', 'expense'];
+  const needle = search.trim().toLowerCase();
+  const shown = (q.data ?? []).filter(
+    (l) =>
+      (!type || l.type === type) &&
+      (!needle || [l.name, l.code, l.groupName, l.subtype, l.contactName, l.phone, l.email].some((x) => x && x.toLowerCase().includes(needle))),
+  );
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <PageHead title="Ledgers" sub="The chart of accounts. Ledgers stay editable; posted vouchers keep their history.">
+        <Link className="btn s" to="/staff/accounting/unders"><Icon n="tag" size="sm" /> Unders</Link>
         {can('accounting', 'create') && <Btn kind="p" icon="plus" onClick={() => setEdit('new')}>New ledger</Btn>}
       </PageHead>
+      <div className="toolbar" data-a>
+        <SearchBox value={search} onChange={setSearch} placeholder="Search ledger name, code, under, contact…" />
+        <Select className="inp" value={type} onChange={setType} aria-label="Ledger type" placeholder="All types" options={types.map((t) => ({ value: t, label: label(t) }))} />
+        {q.data && <span className="mut" style={{ fontSize: 13 }}>{shown.length} of {q.data.length}</span>}
+      </div>
       <Card flat>
         <Loading q={q}>
-          {() => (
-            <div className="tw">
-              <table>
-                <thead><tr><th>Code</th><th>Ledger</th><th>Group</th><th className="r">Opening</th><th className="r">Balance</th><th /></tr></thead>
-                <tbody>
-                  {types.map((t) => (
-                    <Fragment key={t}>
-                      <tr className="grp"><td colSpan={6}>{label(t)}</td></tr>
-                      {q.data!.filter((l) => l.type === t).map((l) => (
-                        <tr key={l.id} className="cl" onClick={() => nav(`/staff/accounting/ledgers/${l.id}`)} style={{ opacity: l.isActive ? 1 : 0.5 }}>
-                          <td>{l.code}</td>
-                          <td>
-                            <b>{l.name}</b> {l.cashBank && <span className={`pill ${l.cashBank.kind === 'cash' ? 'ok' : 'in'}`}>{l.cashBank.kind}</span>} {l.isControl && <span className="pill mu">Control</span>}
-                          </td>
-                          <td>{l.groupName}</td>
-                          <td className="r">{amt(l.openingBalance)}</td>
-                          <td className="r"><b>{amt(l.balance)}</b> {l.nature}</td>
-                          <td onClick={(e) => e.stopPropagation()}>{can('accounting', 'edit') && <Btn small kind="ghost" icon="edit" onClick={() => setEdit(l)}>Edit</Btn>}</td>
-                        </tr>
-                      ))}
-                    </Fragment>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          {() =>
+            shown.length === 0 ? (
+              <Empty icon="search" title="No ledger matches" />
+            ) : (
+              <div className="tw">
+                <table>
+                  <thead><tr><th>Code</th><th>Ledger name</th><th>Under</th><th className="r">Opening</th><th className="r">Balance</th><th /></tr></thead>
+                  <tbody>
+                    {types.map((t) => {
+                      const rows = shown.filter((l) => l.type === t);
+                      if (rows.length === 0) return null;
+                      return (
+                        <Fragment key={t}>
+                          <tr className="grp"><td colSpan={6}>{label(t)} · {rows.length}</td></tr>
+                          {rows.map((l) => (
+                            <tr key={l.id} className="cl" onClick={() => nav(`/staff/accounting/ledgers/${l.id}`)} style={{ opacity: l.isActive ? 1 : 0.5 }}>
+                              <td className="mut">{l.code}</td>
+                              <td style={{ minWidth: 180 }}>
+                                <span style={{ fontWeight: 700, color: 'var(--ink)' }}>{l.name}</span>{' '}
+                                {l.cashBank && <span className={`pill ${l.cashBank.kind === 'cash' ? 'ok' : 'in'}`}>{l.cashBank.kind}</span>} {l.isControl && <span className="pill mu">Control</span>}
+                                {!l.isActive && <span className="pill mu">Inactive</span>}
+                                {l.subtype && <div className="mut" style={{ fontSize: 12 }}>{l.subtype}</div>}
+                              </td>
+                              <td>{l.groupName}</td>
+                              <td className="r">{amt(l.openingBalance)}</td>
+                              <td className="r"><b>{amt(l.balance)}</b> {l.nature}</td>
+                              <td onClick={(e) => e.stopPropagation()} style={{ whiteSpace: 'nowrap' }}>
+                                <Btn small kind="ghost" icon="eye" onClick={() => setView(l)}>View</Btn>
+                                {can('accounting', 'edit') && <Btn small kind="ghost" icon="edit" onClick={() => setEdit(l)}>Edit</Btn>}
+                              </td>
+                            </tr>
+                          ))}
+                        </Fragment>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )
+          }
         </Loading>
       </Card>
-      {edit && <LedgerModal l={edit === 'new' ? null : edit} onClose={() => setEdit(null)} onDone={() => (setEdit(null), q.refetch())} />}
+      {view && <LedgerView l={view} onClose={() => setView(null)} onEdit={can('accounting', 'edit') ? () => (setView(null), setEdit(view)) : undefined} />}
+      {edit && <LedgerModal l={edit === 'new' ? null : edit} existing={q.data ?? []} onClose={() => setEdit(null)} onDone={() => (setEdit(null), q.refetch())} />}
     </div>
   );
 }
 
-function LedgerModal({ l, onClose, onDone }: { l: Ledger | null; onClose: () => void; onDone: () => void }) {
-  const [v, setV] = useState({ code: l?.code ?? '', name: l?.name ?? '', type: l?.type ?? 'expense', groupName: l?.groupName ?? 'General', openingBalance: l?.openingBalance ?? '0', currency: l?.currency ?? 'USD', kind: l?.cashBank?.kind ?? '', bankName: l?.cashBank?.bankName ?? '', last4: l?.cashBank?.last4 ?? '', isActive: l?.isActive ?? true });
+/** Read-only details of one ledger. */
+function LedgerView({ l, onClose, onEdit }: { l: Ledger; onClose: () => void; onEdit?: () => void }) {
+  const nav = useNavigate();
+  const row = (k: string, v: React.ReactNode) => (
+    <>
+      <span>{k}</span>
+      <span>{v === null || v === undefined || v === '' ? '–' : v}</span>
+    </>
+  );
+  return (
+    <Modal
+      title={l.name}
+      onClose={onClose}
+      footer={
+        <>
+          {onEdit && <Btn icon="edit" onClick={onEdit}>Edit</Btn>}
+          <Btn kind="p" icon="book" onClick={() => nav(`/staff/accounting/ledgers/${l.id}`)}>Open statement</Btn>
+        </>
+      }
+    >
+      <div className="kv">
+        {row('Ledger name', <b>{l.name}</b>)}
+        {row('Code', l.code)}
+        {row('Under', l.groupName)}
+        {row('Type', label(l.type))}
+        {row('Subtype', l.subtype)}
+        {row('Currency', l.currency)}
+        {row('Status', <Pill s={l.isActive ? 'active' : 'suspended'}>{l.isActive ? 'Active' : 'Inactive'}</Pill>)}
+        {l.cashBank && row('Book', `${label(l.cashBank.kind)}${l.cashBank.bankName ? ` · ${l.cashBank.bankName}` : ''}${l.cashBank.last4 ? ` · ••${l.cashBank.last4}` : ''}`)}
+        {row('Opening balance', amt(l.openingBalance))}
+        {row('Total debit', amt(l.totalDebit))}
+        {row('Total credit', amt(l.totalCredit))}
+        {row('Balance', <b>{amt(l.balance)} {l.nature}</b>)}
+        {row('Contact person', l.contactName)}
+        {row('Email', l.email ? <a href={`mailto:${l.email}`}>{l.email}</a> : null)}
+        {row('Phone', l.phone ? <a href={`tel:${l.phone}`}>{l.phone}</a> : null)}
+        {row('WhatsApp', l.whatsapp)}
+        {row('Address', l.address)}
+      </div>
+    </Modal>
+  );
+}
+
+const SUBTYPES = ['Indirect Expense', 'Direct Expense', 'Indirect Income', 'Direct Income', 'Bank', 'Cash', 'Sundry Debtors', 'Sundry Creditors', 'Duties and Taxes', 'Capital'];
+const LEDGER_TYPES = ['asset', 'liability', 'equity', 'income', 'expense'];
+const debitSide = (t: string) => t === 'asset' || t === 'expense';
+const okAmount = (s: string) => s === '' || /^\d+(\.\d{1,2})?$/.test(s);
+const toCents = (s: string) => Math.round(Number(s || 0) * 100);
+
+/** Search box for "Under": pick an existing group or create a new one by typing its name. */
+function GroupPicker({ value, options, disabled, onPick }: { value: string; options: Array<{ name: string; type: string }>; disabled?: boolean; onPick: (g: { name: string; type: string | null }) => void }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const needle = q.trim().toLowerCase();
+  const shown = options.filter((o) => o.name.toLowerCase().includes(needle));
+  const canCreate = needle !== '' && !options.some((o) => o.name.toLowerCase() === needle);
+  const pick = (g: { name: string; type: string | null }) => (onPick(g), setOpen(false));
+  return (
+    <div style={{ position: 'relative' }}>
+      <input
+        value={open ? q : value}
+        placeholder="Search under… e.g. bank, sundry, rent"
+        disabled={disabled}
+        onFocus={() => (setQ(''), setOpen(true))}
+        onChange={(e) => setQ(e.target.value)}
+        onBlur={() => setOpen(false)}
+        autoComplete="off"
+      />
+      {open && (
+        <div className="dd" style={{ left: 0, right: 'auto', top: 48, width: '100%', maxHeight: 220, overflowY: 'auto', zIndex: 5 }}>
+          {shown.map((o) => (
+            <div key={`${o.type}|${o.name}`} className="it" onMouseDown={(e) => (e.preventDefault(), pick({ name: o.name, type: o.type }))}>
+              <b style={{ fontSize: 13 }}>{o.name}</b> <span className="mut" style={{ fontSize: 12 }}>{label(o.type)}</span>
+            </div>
+          ))}
+          {canCreate && (
+            <div className="it" onMouseDown={(e) => (e.preventDefault(), pick({ name: q.trim(), type: null }))}>
+              <b style={{ fontSize: 13 }}>+ Create group “{q.trim()}”</b>
+            </div>
+          )}
+          {shown.length === 0 && !canCreate && <div className="empty">Type to search or create a group</div>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function LedgerModal({ l, existing, onClose, onDone }: { l: Ledger | null; existing: Ledger[]; onClose: () => void; onDone: () => void }) {
+  const orgs = useQ<Array<{ id: string; name: string }>>(['organisations'], '/organisations');
+  const toast = useToast();
+  const opening = (() => {
+    const n = Number(l?.openingBalance ?? 0);
+    const onDebit = debitSide(l?.type ?? '') ? n >= 0 : n < 0;
+    const abs = Math.abs(n);
+    return !abs ? { dr: '', cr: '' } : onDebit ? { dr: abs.toFixed(2), cr: '' } : { dr: '', cr: abs.toFixed(2) };
+  })();
+  const [v, setV] = useState({
+    code: l?.code ?? '', name: l?.name ?? '', groupName: l?.groupName ?? '', type: l?.type ?? '', ...opening, currency: l?.currency ?? 'USD',
+    subtype: l?.subtype ?? '', organisationId: l?.organisationId ?? '', contactName: l?.contactName ?? '', email: l?.email ?? '', phone: l?.phone ?? '', whatsapp: l?.whatsapp ?? '', address: l?.address ?? '',
+    bankName: l?.cashBank?.bankName ?? '', last4: l?.cashBank?.last4 ?? '', isActive: l?.isActive ?? true,
+  });
+  const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement>) => setV({ ...v, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+
+  const unders = useQ<Under[]>(['unders'], '/accounting/groups');
+  const groups = new Map<string, { name: string; type: string }>();
+  for (const g of unders.data ?? []) if (!l || g.type === l.type) groups.set(`${g.type}|${g.name}`, { name: g.name, type: g.type });
+  for (const x of existing) if (!l || x.type === l.type) groups.set(`${x.type}|${x.groupName}`, { name: x.groupName, type: x.type });
+  if (!l || l.type === 'asset') for (const g of ['Bank accounts', 'Cash in hand']) groups.set(`asset|${g}`, { name: g, type: 'asset' });
+  const options = [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const known = options.some((o) => o.name === v.groupName);
+  // "Bank accounts" and "Cash in hand" are the cash and bank books, so no separate selection is needed.
+  const kind: '' | 'cash' | 'bank' = l?.cashBank?.kind ?? (v.groupName === 'Bank accounts' ? 'bank' : v.groupName === 'Cash in hand' ? 'cash' : '');
+
+  const net = debitSide(v.type) ? toCents(v.dr) - toCents(v.cr) : toCents(v.cr) - toCents(v.dr);
+  const openingBalance = (net / 100).toFixed(2);
+  const details = { subtype: v.subtype || null, organisationId: v.organisationId || null, contactName: v.contactName || null, email: v.email || null, phone: v.phone || null, whatsapp: v.whatsapp || null, address: v.address || null };
   const m = useM(
     () =>
       l
-        ? patch(`/accounting/ledgers/${l.id}`, { code: v.code, name: v.name, groupName: v.groupName, openingBalance: v.openingBalance, isActive: v.isActive, ...(l.cashBank ? { bankName: v.bankName || null, last4: v.last4 || null } : {}) })
-        : post('/accounting/ledgers', { code: v.code, name: v.name, type: v.kind ? 'asset' : v.type, groupName: v.groupName, openingBalance: v.openingBalance, currency: v.currency, cashBank: v.kind ? { kind: v.kind, bankName: v.bankName || null, last4: v.last4 || null } : null }),
+        ? patch(`/accounting/ledgers/${l.id}`, { code: v.code || undefined, name: v.name, groupName: v.groupName, openingBalance, isActive: v.isActive, ...details, ...(l.cashBank ? { bankName: v.bankName || null, last4: v.last4 || null } : {}) })
+        : post('/accounting/ledgers', { code: v.code || undefined, name: v.name, type: v.type, groupName: v.groupName, openingBalance, currency: v.currency, ...details, cashBank: kind ? { kind, bankName: v.bankName || null, last4: v.last4 || null } : null }),
     { ok: 'Ledger saved', onDone },
   );
+
+  /** Choosing a client fills the contact details from the organisation record. */
+  async function pickClient(id: string) {
+    setV((x) => ({ ...x, organisationId: id }));
+    if (!id) return;
+    try {
+      const o = await get<{ name: string; contactName: string | null; contactEmail: string | null; contactPhone: string | null }>(`/organisations/${id}`);
+      setV((x) => ({ ...x, name: x.name || o.name, contactName: o.contactName ?? '', email: o.contactEmail ?? '', phone: o.contactPhone ?? '', whatsapp: o.contactPhone ?? '' }));
+    } catch (e) {
+      toast((e as Error).message, 'err');
+    }
+  }
+
+  const canSave = Boolean(v.name.trim() && v.groupName && v.type && okAmount(v.dr) && okAmount(v.cr));
   return (
-    <Modal title={l ? `Edit ${l.name}` : 'New ledger'} onClose={onClose} footer={<Btn kind="p" busy={m.isPending} onClick={() => m.mutate(undefined)}>Save</Btn>}>
+    <Modal wide title={l ? `Edit ${l.name}` : 'New ledger'} onClose={onClose} footer={<Btn kind="p" busy={m.isPending} disabled={!canSave} onClick={() => m.mutate(undefined)}>Save</Btn>}>
       <div className="fg">
-        <Field label="Code"><input value={v.code} onChange={(e) => setV({ ...v, code: e.target.value })} inputMode="numeric" /></Field>
-        <Field label="Name"><input value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} /></Field>
-        {!l && (
-          <Field label="Cash or bank">
-            <Select value={v.kind} onChange={(x) => setV({ ...v, kind: x })} options={[{ value: 'cash', label: 'Cash account' }, { value: 'bank', label: 'Bank account' }]} placeholder="Neither" />
+        <Field label="Ledger name *"><input value={v.name} onChange={set('name')} /></Field>
+        <Field label="Under *">
+          <GroupPicker value={v.groupName} options={options} disabled={Boolean(l?.cashBank)} onPick={(g) => setV({ ...v, groupName: g.name, type: g.type ?? l?.type ?? '' })} />
+        </Field>
+        {!l && v.groupName && !known && (
+          <Field label="New group is for *" hint="What kind of ledgers will sit in this group?">
+            <Select value={v.type} onChange={(x) => setV({ ...v, type: x })} options={LEDGER_TYPES.map((t) => ({ value: t, label: label(t) }))} placeholder="Choose" />
           </Field>
         )}
-        {!l && !v.kind && (
-          <Field label="Type">
-            <Select value={v.type} onChange={(x) => setV({ ...v, type: x })} options={['asset', 'liability', 'equity', 'income', 'expense'].map((t) => ({ value: t, label: label(t) }))} />
-          </Field>
-        )}
-        <Field label="Group"><input value={v.groupName} onChange={(e) => setV({ ...v, groupName: e.target.value })} /></Field>
-        <Field label="Opening balance" hint="On the ledger's normal side; negative for the other side"><input inputMode="decimal" value={v.openingBalance} onChange={(e) => setV({ ...v, openingBalance: e.target.value })} /></Field>
+        <Field label="Subtype (optional)">
+          <input list="ledger-subtypes" value={v.subtype} onChange={set('subtype')} placeholder="e.g. Indirect Expense, Bank, Sundry Debtors…" />
+          <datalist id="ledger-subtypes">{SUBTYPES.map((s) => <option key={s} value={s} />)}</datalist>
+        </Field>
+        <Field label="Client (optional)" hint="Fills the contact details below from the client">
+          <Select value={v.organisationId} onChange={pickClient} options={(orgs.data ?? []).map((o) => ({ value: o.id, label: o.name }))} placeholder="No client" />
+        </Field>
+        <Field label="Email"><input type="email" value={v.email} onChange={set('email')} placeholder="contact@example.com" /></Field>
+        <Field label="Phone"><input value={v.phone} onChange={set('phone')} inputMode="tel" /></Field>
+        <Field label="WhatsApp No"><input value={v.whatsapp} onChange={set('whatsapp')} inputMode="tel" /></Field>
+        <Field label="Contact person name"><input value={v.contactName} onChange={set('contactName')} /></Field>
+        <Field label="Address (optional)" span><input value={v.address} onChange={set('address')} placeholder="Street, city, state, PIN" /></Field>
+        <Field label="Opening balance Dr"><input inputMode="decimal" value={v.dr} onChange={set('dr')} placeholder="0.00" /></Field>
+        <Field label="Opening balance Cr"><input inputMode="decimal" value={v.cr} onChange={set('cr')} placeholder="0.00" /></Field>
+        <Field label="Code" hint="Leave empty to use the next free code"><input value={v.code} onChange={set('code')} inputMode="numeric" /></Field>
         {!l && <Field label="Currency"><Select value={v.currency} onChange={(x) => setV({ ...v, currency: x })} options={['USD', 'ETB'].map((c) => ({ value: c, label: c }))} /></Field>}
-        {(v.kind === 'bank' || l?.cashBank?.kind === 'bank') && (
+        {kind === 'bank' && (
           <>
-            <Field label="Bank name"><input value={v.bankName} onChange={(e) => setV({ ...v, bankName: e.target.value })} /></Field>
-            <Field label="Account last 4"><input value={v.last4} maxLength={4} onChange={(e) => setV({ ...v, last4: e.target.value })} /></Field>
+            <Field label="Bank name"><input value={v.bankName} onChange={set('bankName')} /></Field>
+            <Field label="Account last 4"><input value={v.last4} maxLength={4} onChange={set('last4')} /></Field>
           </>
         )}
         {l && !l.isControl && (
           <Field label="Status">
-            <label className="check" style={{ height: 44 }}><input type="checkbox" checked={v.isActive} onChange={(e) => setV({ ...v, isActive: e.target.checked })} /> Active</label>
+            <label className="check" style={{ height: 44 }}><input type="checkbox" checked={v.isActive} onChange={set('isActive')} /> Active</label>
           </Field>
         )}
       </div>
     </Modal>
   );
 }
+
+// ---------- unders (ledger groups) ----------
+
+export interface Under { id: string; name: string; type: string; parentId: string | null; parent: string | null; isSystem: boolean; ledgers: number }
+
+export function Unders() {
+  const q = useQ<Under[]>(['unders'], '/accounting/groups');
+  const { can } = useAuth();
+  const [edit, setEdit] = useState<Under | 'new' | null>(null);
+  const [search, setSearch] = useState('');
+  const [gone, setGone] = useState<Under | null>(null);
+  const ref = useEnter(q.data);
+  const delM = useM((id: string) => del(`/accounting/groups/${id}`), { ok: 'Under deleted', invalidate: [['unders']], onDone: () => setGone(null) });
+  const needle = search.trim().toLowerCase();
+  const shown = (q.data ?? []).filter((g) => !needle || g.name.toLowerCase().includes(needle) || (g.parent ?? '').toLowerCase().includes(needle));
+  return (
+    <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <PageHead title="Unders" sub="The groups that ledgers sit under, such as Bank accounts, Sundry debtors or Indirect expenses.">
+        {can('accounting', 'create') && <Btn kind="p" icon="plus" onClick={() => setEdit('new')}>New under</Btn>}
+      </PageHead>
+      <div className="toolbar" data-a>
+        <SearchBox value={search} onChange={setSearch} placeholder="Search unders" />
+        {q.data && <span className="mut" style={{ fontSize: 13 }}>{shown.length} of {q.data.length}</span>}
+      </div>
+      <Card flat>
+        <Loading q={q}>
+          {() =>
+            shown.length === 0 ? (
+              <Empty icon="tag" title="No unders found" />
+            ) : (
+              <div className="tw">
+                <table>
+                  <thead><tr><th>Under</th><th>Sits under</th><th className="r">Ledgers</th><th /></tr></thead>
+                  <tbody>
+                    {LEDGER_TYPES.map((t) => {
+                      const rows = shown.filter((g) => g.type === t);
+                      if (rows.length === 0) return null;
+                      return (
+                        <Fragment key={t}>
+                          <tr className="grp"><td colSpan={4}>{label(t)}</td></tr>
+                          {rows.map((g) => (
+                            <tr key={g.id}>
+                              <td><b>{g.name}</b> {g.isSystem && <span className="pill mu">Built-in</span>}</td>
+                              <td className="mut">{g.parent ?? 'Primary'}</td>
+                              <td className="r">{g.ledgers}</td>
+                              <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
+                                {can('accounting', 'edit') && <Btn small kind="ghost" icon="edit" onClick={() => setEdit(g)}>Edit</Btn>}
+                                {can('accounting', 'delete') && !g.isSystem && g.ledgers === 0 && <Btn small kind="ghost" icon="trash" onClick={() => setGone(g)}>Delete</Btn>}
+                              </td>
+                            </tr>
+                          ))}
+                        </Fragment>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )
+          }
+        </Loading>
+      </Card>
+      {edit && <UnderModal g={edit === 'new' ? null : edit} all={q.data ?? []} onClose={() => setEdit(null)} />}
+      {gone && (
+        <Modal title={`Delete ${gone.name}?`} onClose={() => setGone(null)} footer={<><Btn onClick={() => setGone(null)}>Cancel</Btn><Btn kind="d" icon="trash" busy={delM.isPending} onClick={() => delM.mutate(gone.id)}>Delete</Btn></>}>
+          <p style={{ margin: 0 }}>No ledger uses this under, so it can be removed.</p>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function UnderModal({ g, all, onClose }: { g: Under | null; all: Under[]; onClose: () => void }) {
+  const [v, setV] = useState({ name: g?.name ?? '', type: g?.type ?? '', parentId: g?.parentId ?? '' });
+  const parents = all.filter((x) => x.id !== g?.id && (!v.type || x.type === v.type));
+  const m = useM(
+    () => (g ? patch(`/accounting/groups/${g.id}`, { name: v.name.trim(), parentId: v.parentId || null }) : post('/accounting/groups', { name: v.name.trim(), type: v.type, parentId: v.parentId || null })),
+    { ok: g ? 'Under saved' : 'Under created', invalidate: [['unders'], ['ledgers']], onDone: onClose },
+  );
+  const canSave = Boolean(v.name.trim() && v.type);
+  return (
+    <Modal title={g ? `Edit ${g.name}` : 'New under'} onClose={onClose} footer={<Btn kind="p" busy={m.isPending} disabled={!canSave} onClick={() => m.mutate(undefined)}>Save</Btn>}>
+      <div className="fg">
+        <Field label="Name *"><input value={v.name} maxLength={60} onChange={(e) => setV({ ...v, name: e.target.value })} placeholder="e.g. Office expenses" /></Field>
+        <Field label="Holds ledgers of type *" hint={g ? 'The type cannot change once created' : undefined}>
+          <Select value={v.type} disabled={Boolean(g)} onChange={(x) => setV({ ...v, type: x, parentId: '' })} options={LEDGER_TYPES.map((t) => ({ value: t, label: label(t) }))} placeholder="Choose" />
+        </Field>
+        <Field label="Sits under (optional)">
+          <Select value={v.parentId} onChange={(x) => setV({ ...v, parentId: x })} options={parents.map((p) => ({ value: p.id, label: p.name }))} placeholder="Primary (top level)" />
+        </Field>
+      </div>
+      {g && g.ledgers > 0 && v.name.trim() !== g.name && <p className="mut" style={{ fontSize: 13 }}>Renaming moves its {g.ledgers} ledger{g.ledgers === 1 ? '' : 's'} to the new name.</p>}
+    </Modal>
+  );
+}
+
+// ---------- ledger statement ----------
 
 export function LedgerStatement() {
   const { id } = useParams();
@@ -524,13 +880,44 @@ export function LedgerStatement() {
     <Loading q={q}>
       {() => {
         const s = q.data;
+        const L = s.ledger;
+        const shareText = [
+          `Statement of account: ${L.name}`,
+          `Period: ${date(from)} to ${date(to)}`,
+          '',
+          `Opening balance: ${amt(s.opening)} ${L.nature}`,
+          `Debits: ${amt(s.totalDebit)}`,
+          `Credits: ${amt(s.totalCredit)}`,
+          `Closing balance: ${amt(s.closing)} ${L.nature}`,
+          s.company?.name ? `\n${s.company.name}` : '',
+        ].join('\n');
         return (
           <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-            <div className="crumb" data-a><Link to={s.ledger.cashBank ? '/staff/accounting/cash-bank' : '/staff/accounting/ledgers'}>{s.ledger.cashBank ? 'Cash and bank' : 'Ledgers'}</Link> / {s.ledger.code}</div>
-            <PageHead title={s.ledger.name} sub={`${s.ledger.code} · ${s.ledger.groupName} · ${label(s.ledger.type)}`}>
-              <ExportButtons path={`/accounting/ledgers/${id}/statement`} name={`ledger-${s.ledger.code}-${from}-${to}`} query={{ from, to }} />
-            </PageHead>
-            <div className="toolbar" data-a><DateRange from={from} to={to} onChange={(f, t) => (setFrom(f), setTo(t))} /></div>
+            <div className="crumb noprint" data-a><Link to={L.cashBank ? '/staff/accounting/cash-bank' : '/staff/accounting/ledgers'}>{L.cashBank ? 'Cash and bank' : 'Ledgers'}</Link> / {L.code}</div>
+            <div className="noprint">
+              <PageHead title={L.name} sub={`${L.code} · ${L.groupName} · ${label(L.type)}`}>
+                <ExportButtons path={`/accounting/ledgers/${id}/statement`} name={`ledger-${L.code}-${from}-${to}`} query={{ from, to }} />
+                <Btn small kind="p" icon="print" onClick={() => window.print()}>PDF</Btn>
+                <ShareButton title={`Statement: ${L.name}`} text={shareText} />
+              </PageHead>
+            </div>
+            <div className="toolbar noprint" data-a><DateRange from={from} to={to} onChange={(f, t) => (setFrom(f), setTo(t))} /></div>
+            <div className="print-only stmt-head">
+              <div>
+                <h2 style={{ margin: 0 }}>{s.company?.name ?? ''}</h2>
+                {s.company?.address && <div className="mut" style={{ whiteSpace: 'pre-line' }}>{s.company.address}</div>}
+              </div>
+              <div style={{ textAlign: 'right' }}>
+                <h3 style={{ margin: 0 }}>Statement of account</h3>
+                <div>{date(from)} to {date(to)}</div>
+              </div>
+              <div style={{ gridColumn: '1 / -1', borderTop: '1px solid #ddd', paddingTop: 8 }}>
+                <b>{L.name}</b> <span className="mut">({L.code})</span>
+                {L.contactName && <div>{L.contactName}</div>}
+                {L.address && <div style={{ whiteSpace: 'pre-line' }}>{L.address}</div>}
+                {(L.phone || L.email) && <div className="mut">{[L.phone, L.email].filter(Boolean).join(' · ')}</div>}
+              </div>
+            </div>
             <div className="kpis">
               <Kpi icon="book" tone="p" value={`${amt(s.opening)} ${s.ledger.nature}`} label="Opening balance" />
               <Kpi icon="right" tone="g" value={amt(s.totalDebit)} label="Debits" />
@@ -538,25 +925,29 @@ export function LedgerStatement() {
               <Kpi icon="check" tone="v" value={`${amt(s.closing)} ${s.ledger.nature}`} label="Closing balance" />
             </div>
             <Card flat>
-              <div className="tw">
-                <table>
-                  <thead><tr><th>Date</th><th>Voucher</th><th>Particulars</th><th className="r">Debit</th><th className="r">Credit</th><th className="r">Balance</th></tr></thead>
-                  <tbody>
-                    <tr className="grp"><td colSpan={5}>Opening balance</td><td className="r">{amt(s.opening)}</td></tr>
-                    {s.lines.map((l: any, i: number) => (
-                      <tr key={i} className="cl" onClick={() => nav(`/staff/accounting/vouchers/${l.entryId}`)}>
-                        <td>{date(l.date)}</td>
-                        <td>{l.entryNo}<div className="mut" style={{ fontSize: 11 }}>{l.typeName}</div></td>
-                        <td>{l.against}<div className="mut" style={{ fontSize: 12 }}>{l.narration}</div></td>
-                        <td className="r">{Number(l.debit) ? amt(l.debit) : ''}</td>
-                        <td className="r">{Number(l.credit) ? amt(l.credit) : ''}</td>
-                        <td className="r">{amt(l.balance)}</td>
-                      </tr>
-                    ))}
-                    <tr className="tot"><td colSpan={3}>Closing balance</td><td className="r">{amt(s.totalDebit)}</td><td className="r">{amt(s.totalCredit)}</td><td className="r">{amt(s.closing)}</td></tr>
-                  </tbody>
-                </table>
-              </div>
+              <ShowMore items={s.lines} step={100}>
+                {(rows) => (
+                  <div className="tw">
+                    <table>
+                      <thead><tr><th>Date</th><th>Voucher</th><th>Particulars</th><th className="r">Debit</th><th className="r">Credit</th><th className="r">Balance</th></tr></thead>
+                      <tbody>
+                        <tr className="grp"><td colSpan={5}>Opening balance</td><td className="r">{amt(s.opening)}</td></tr>
+                        {rows.map((l: any, i: number) => (
+                          <tr key={i} className="cl" onClick={() => nav(`/staff/accounting/vouchers/${l.entryId}`)}>
+                            <td>{date(l.date)}</td>
+                            <td>{l.entryNo}<div className="mut" style={{ fontSize: 11 }}>{l.typeName}</div></td>
+                            <td>{l.against}<div className="mut" style={{ fontSize: 12 }}>{l.narration}</div></td>
+                            <td className="r">{Number(l.debit) ? amt(l.debit) : ''}</td>
+                            <td className="r">{Number(l.credit) ? amt(l.credit) : ''}</td>
+                            <td className="r">{amt(l.balance)}</td>
+                          </tr>
+                        ))}
+                        <tr className="tot"><td colSpan={3}>Closing balance</td><td className="r">{amt(s.totalDebit)}</td><td className="r">{amt(s.totalCredit)}</td><td className="r">{amt(s.closing)}</td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </ShowMore>
             </Card>
           </div>
         );
@@ -573,6 +964,7 @@ export function CashBank() {
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <PageHead title="Cash and bank" sub="Open a book to see every receipt, payment and contra.">
+        <Link className="btn s" to="/staff/accounting/vouchers"><Icon n="doc" size="sm" /> View vouchers</Link>
         {can('accounting', 'create') && (
           <>
             <Btn kind="g" icon="plus" onClick={() => nav('/staff/accounting/vouchers/new?type=cash_receipt')}>Receipt</Btn>
@@ -611,8 +1003,11 @@ export function Bills() {
   const bills = useQ<any[]>(['bills'], '/accounting/bills');
   const vendors = useQ<any[]>(['vendors'], '/accounting/vendors');
   const [modal, setModal] = useState<'' | 'bill' | 'vendor'>('');
+  const [editVendor, setEditVendor] = useState<any | null>(null);
+  const [doc, setDoc] = useState<any | null>(null);
   const [pay, setPay] = useState<any>(null);
   const [voidB, setVoidB] = useState<any>(null);
+  const [hist, setHist] = useState<any>(null);
   const { can } = useAuth();
   const ref = useEnter(tab);
   const voidM = useM((r: string) => post(`/accounting/bills/${voidB.id}/void`, { reason: r }), { ok: 'Bill voided', onDone: () => (setVoidB(null), bills.refetch()) });
@@ -632,28 +1027,34 @@ export function Bills() {
           <Loading q={bills}>
             {() =>
               bills.data!.length === 0 ? <Empty icon="doc" title="No bills" /> : (
-                <div className="tw">
-                  <table>
-                    <thead><tr><th>Bill</th><th>Vendor</th><th>Expense</th><th>Candidate</th><th>Due</th><th>Status</th><th className="r">Amount</th><th /></tr></thead>
-                    <tbody>
-                      {bills.data!.map((b) => (
-                        <tr key={b.id}>
-                          <td><b>{b.billNo}</b><div className="mut" style={{ fontSize: 11 }}>{b.entryNo}{b.paymentEntryNo ? ` · ${b.paymentEntryNo}` : ''}</div></td>
-                          <td>{b.vendor}</td>
-                          <td>{b.expenseLedger}</td>
-                          <td>{b.candidateName ?? '–'}</td>
-                          <td>{date(b.dueDate)}</td>
-                          <td><Pill s={b.overdue ? 'overdue' : b.status} /></td>
-                          <td className="r">{amt(b.amount)}</td>
-                          <td>
-                            {b.status === 'open' && can('accounting', 'create') && <Btn small kind="g" onClick={() => setPay(b)}>Pay</Btn>}
-                            {b.status === 'open' && can('accounting', 'delete') && <Btn small kind="ghost" onClick={() => setVoidB(b)}>Void</Btn>}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <Paged items={bills.data!} size={25}>
+                  {(rows) => (
+                    <div className="tw">
+                      <table>
+                        <thead><tr><th>Bill</th><th>Vendor</th><th>Expense</th><th>Candidate</th><th>Due</th><th>Status</th><th className="r">Amount</th><th>Document</th><th /></tr></thead>
+                        <tbody>
+                          {rows.map((b) => (
+                            <tr key={b.id}>
+                              <td><b>{b.billNo}</b><div className="mut" style={{ fontSize: 11 }}>{b.entryNo}{b.paymentEntryNo ? ` · ${b.paymentEntryNo}` : ''}</div></td>
+                              <td>{b.vendor}</td>
+                              <td>{b.expenseLedger}</td>
+                              <td>{b.candidateName ?? '–'}</td>
+                              <td>{date(b.dueDate)}</td>
+                              <td><Pill s={b.overdue ? 'overdue' : b.status} /></td>
+                              <td className="r">{amt(b.amount)}</td>
+                              <td>{b.attachmentFileId ? <Btn small kind="ghost" icon="eye" onClick={() => setDoc(b)}>View</Btn> : <span className="mut">–</span>}</td>
+                              <td>
+                                {b.status === 'open' && can('accounting', 'create') && <Btn small kind="g" onClick={() => setPay(b)}>Pay</Btn>}
+                                {b.status === 'open' && can('accounting', 'delete') && <Btn small kind="ghost" onClick={() => setVoidB(b)}>Void</Btn>}
+                                <Btn small kind="ghost" icon="clock" aria-label={`History of ${b.billNo}`} onClick={() => setHist(b)} />
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </Paged>
               )
             }
           </Loading>
@@ -661,32 +1062,57 @@ export function Bills() {
           <Loading q={vendors}>
             {() =>
               vendors.data!.length === 0 ? <Empty icon="briefcase" title="No vendors" /> : (
-                <div className="tw">
-                  <table>
-                    <thead><tr><th>Vendor</th><th>Service</th><th>Phone</th><th>Email</th><th>Status</th></tr></thead>
-                    <tbody>{vendors.data!.map((v) => <tr key={v.id}><td><b>{v.name}</b></td><td>{v.service ?? '–'}</td><td>{v.phone ?? '–'}</td><td>{v.email ?? '–'}</td><td><Pill s={v.status} /></td></tr>)}</tbody>
-                  </table>
-                </div>
+                <Paged items={vendors.data!} size={25}>
+                  {(rows) => (
+                    <div className="tw">
+                      <table>
+                        <thead><tr><th>Vendor</th><th>Service</th><th>Phone</th><th>Email</th><th>Status</th><th /></tr></thead>
+                        <tbody>
+                          {rows.map((v) => (
+                            <tr key={v.id}>
+                              <td><b>{v.name}</b></td><td>{v.service ?? '–'}</td><td>{v.phone ?? '–'}</td><td>{v.email ?? '–'}</td><td><Pill s={v.status} /></td>
+                              <td>{can('accounting', 'edit') && <Btn small kind="ghost" icon="edit" onClick={() => setEditVendor(v)}>Edit</Btn>}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </Paged>
               )
             }
           </Loading>
         )}
       </Card>
       {modal === 'vendor' && <VendorModal onClose={() => setModal('')} onDone={() => (setModal(''), vendors.refetch())} />}
+      {editVendor && <VendorModal vendor={editVendor} onClose={() => setEditVendor(null)} onDone={() => (setEditVendor(null), vendors.refetch(), bills.refetch())} />}
+      {doc && (
+        <Modal wide title={`${doc.billNo} · ${doc.vendor}`} onClose={() => setDoc(null)} footer={<FileButton id={doc.attachmentFileId}>Open full size</FileButton>}>
+          <div className="docview"><FilePreview id={doc.attachmentFileId} alt={`Bill copy ${doc.billNo}`} /></div>
+        </Modal>
+      )}
       {modal === 'bill' && <BillModal vendors={vendors.data ?? []} onClose={() => setModal('')} onDone={() => (setModal(''), bills.refetch())} />}
       {pay && <PayBill b={pay} onClose={() => setPay(null)} onDone={() => (setPay(null), bills.refetch())} />}
       {voidB && <ReasonModal title={`Void ${voidB.billNo}`} action="Void bill" busy={voidM.isPending} onClose={() => setVoidB(null)} onSubmit={(r) => voidM.mutate(r)} />}
+      {hist && <ItemHistoryModal type="bill" id={hist.id} title={`History of ${hist.billNo}`} onClose={() => setHist(null)} />}
     </div>
   );
 }
 
-function VendorModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
-  const [v, setV] = useState({ name: '', service: '', phone: '', email: '' });
-  const m = useM(() => post('/accounting/vendors', { name: v.name, service: v.service || null, phone: v.phone || null, email: v.email || null }), { ok: 'Vendor added', onDone });
+/** New vendor, or edit one (name, service, contact and status). */
+function VendorModal({ vendor, onClose, onDone }: { vendor?: any; onClose: () => void; onDone: () => void }) {
+  const [v, setV] = useState({ name: vendor?.name ?? '', service: vendor?.service ?? '', phone: vendor?.phone ?? '', email: vendor?.email ?? '', status: vendor?.status ?? 'active' });
+  const body = { name: v.name.trim(), service: v.service.trim() || null, phone: v.phone.trim() || null, email: v.email.trim() || null };
+  const m = useM(() => (vendor ? patch(`/accounting/vendors/${vendor.id}`, { ...body, status: v.status }) : post('/accounting/vendors', body)), { ok: vendor ? 'Vendor updated' : 'Vendor added', onDone });
   return (
-    <Modal title="New vendor" onClose={onClose} footer={<Btn kind="p" busy={m.isPending} onClick={() => m.mutate(undefined)}>Save</Btn>}>
+    <Modal title={vendor ? `Edit ${vendor.name}` : 'New vendor'} onClose={onClose} footer={<Btn kind="p" busy={m.isPending} disabled={!v.name.trim()} onClick={() => m.mutate(undefined)}>Save</Btn>}>
       <div className="fg">
         {(['name', 'service', 'phone', 'email'] as const).map((k) => <Field key={k} label={label(k)}><input value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} /></Field>)}
+        {vendor && (
+          <Field label="Status">
+            <Select value={v.status} onChange={(x) => setV({ ...v, status: x })} options={[{ value: 'active', label: 'Active' }, { value: 'on_hold', label: 'On hold' }, { value: 'suspended', label: 'Suspended' }]} />
+          </Field>
+        )}
       </div>
     </Modal>
   );
@@ -704,13 +1130,19 @@ function BillModal({ vendors, onClose, onDone }: { vendors: any[]; onClose: () =
         <Field label="Vendor"><Select value={v.vendorId} onChange={(x) => setV({ ...v, vendorId: x })} options={vendors.map((x) => ({ value: x.id, label: x.name }))} placeholder="Choose" /></Field>
         <Field label="Expense ledger"><Select value={v.expenseAccountId} onChange={(x) => setV({ ...v, expenseAccountId: x })} options={(ledgers.data ?? []).filter((l) => l.type === 'expense').map((l) => ({ value: l.id, label: `${l.code} · ${l.name}` }))} placeholder="Choose" /></Field>
         <Field label="Amount (USD)"><input inputMode="decimal" value={v.amount} onChange={(e) => setV({ ...v, amount: e.target.value })} /></Field>
-        <Field label="Bill date"><input type="date" value={v.billDate} onChange={(e) => setV({ ...v, billDate: e.target.value })} /></Field>
-        <Field label="Due date" hint="Default 30 days"><input type="date" value={v.dueDate} onChange={(e) => setV({ ...v, dueDate: e.target.value })} /></Field>
+        <Field label="Bill date"><DateInput value={v.billDate} onChange={(e) => setV({ ...v, billDate: e.target.value })} /></Field>
+        <Field label="Due date" hint="Default 30 days"><DateInput value={v.dueDate} onChange={(e) => setV({ ...v, dueDate: e.target.value })} /></Field>
         <Field label="For candidate"><Select value={v.candidateId} onChange={(x) => setV({ ...v, candidateId: x })} options={(cands.data?.items ?? []).map((c) => ({ value: c.id, label: `${c.fullName} · ${c.refNo}` }))} placeholder="Not for a candidate" /></Field>
         {v.candidateId && <Field label="Cost type (to bill the client)"><Select value={v.costCategory} onChange={(x) => setV({ ...v, costCategory: x })} options={(ref.data?.costCategories ?? []).map((c) => ({ value: c.code, label: c.name }))} placeholder="Do not bill" /></Field>}
         <Field label="Notes" span><input value={v.notes} onChange={(e) => setV({ ...v, notes: e.target.value })} /></Field>
       </div>
-      <FileDrop kind="receipt" accept="image/*,application/pdf" label="Bill copy" previewId={v.attachmentFileId || null} onUploaded={(id) => setV((x) => ({ ...x, attachmentFileId: id }))} />
+      <FileDrop paste kind="receipt" accept="image/*,application/pdf" label="Bill copy" previewId={v.attachmentFileId || null} onUploaded={(id) => setV((x) => ({ ...x, attachmentFileId: id }))} />
+      {v.attachmentFileId && (
+        <div className="docview" style={{ marginTop: 10 }}>
+          <FilePreview id={v.attachmentFileId} alt="Bill copy" />
+          <button type="button" className="btn sm ghost docview-x" onClick={() => setV({ ...v, attachmentFileId: '' })}>Remove</button>
+        </div>
+      )}
     </Modal>
   );
 }
@@ -722,7 +1154,7 @@ function PayBill({ b, onClose, onDone }: { b: any; onClose: () => void; onDone: 
   return (
     <Modal title={`Pay ${b.billNo}`} onClose={onClose} footer={<Btn kind="g" busy={m.isPending} disabled={!v.paidFromAccountId} onClick={() => m.mutate(undefined)}>Pay {money(b.amount)}</Btn>}>
       <div className="fg">
-        <Field label="Paid on"><input type="date" value={v.paidOn} onChange={(e) => setV({ ...v, paidOn: e.target.value })} /></Field>
+        <Field label="Paid on"><DateInput value={v.paidOn} onChange={(e) => setV({ ...v, paidOn: e.target.value })} /></Field>
         <Field label="Paid from"><Select value={v.paidFromAccountId} onChange={(x) => setV({ ...v, paidFromAccountId: x })} options={(cb.data ?? []).map((l) => ({ value: l.id, label: l.name }))} placeholder="Cash or bank" /></Field>
         <Field label="Reference"><input value={v.reference} onChange={(e) => setV({ ...v, reference: e.target.value })} /></Field>
       </div>
@@ -748,7 +1180,7 @@ export function Reconciliation() {
         <Card title="Start a reconciliation">
           <div className="fg">
             <Field label="Bank"><Select value={start.accountId} onChange={(x) => setStart({ ...start, accountId: x })} options={(cb.data ?? []).filter((l) => l.cashBank?.kind === 'bank').map((l) => ({ value: l.id, label: l.name }))} placeholder="Choose" /></Field>
-            <Field label="Statement date"><input type="date" value={start.statementDate} onChange={(e) => setStart({ ...start, statementDate: e.target.value })} /></Field>
+            <Field label="Statement date"><DateInput value={start.statementDate} onChange={(e) => setStart({ ...start, statementDate: e.target.value })} /></Field>
             <Field label="Statement closing balance"><input inputMode="decimal" value={start.statementBalance} onChange={(e) => setStart({ ...start, statementBalance: e.target.value })} /></Field>
             <div style={{ alignSelf: 'end' }}><Btn kind="p" busy={startM.isPending} disabled={!start.accountId || !start.statementBalance} onClick={() => startM.mutate(undefined)}>Start</Btn></div>
           </div>
@@ -758,18 +1190,22 @@ export function Reconciliation() {
         <Loading q={list}>
           {() =>
             list.data!.length === 0 ? <Empty icon="bank" title="No reconciliations yet" /> : (
-              <div className="tw">
-                <table>
-                  <thead><tr><th>Bank</th><th>Statement date</th><th className="r">Statement</th><th className="r">Book</th><th className="r">Difference</th><th>Status</th></tr></thead>
-                  <tbody>
-                    {list.data!.map((r) => (
-                      <tr key={r.id} className="cl" onClick={() => setOpen(r.id)}>
-                        <td>{r.account}</td><td>{date(r.statementDate)}</td><td className="r">{amt(r.statementBalance)}</td><td className="r">{amt(r.bookBalance)}</td><td className="r">{amt(r.difference)}</td><td><Pill s={r.status} /></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <Paged items={list.data!} size={25}>
+                {(rows) => (
+                  <div className="tw">
+                    <table>
+                      <thead><tr><th>Bank</th><th>Statement date</th><th className="r">Statement</th><th className="r">Book</th><th className="r">Difference</th><th>Status</th></tr></thead>
+                      <tbody>
+                        {rows.map((r) => (
+                          <tr key={r.id} className="cl" onClick={() => setOpen(r.id)}>
+                            <td>{r.account}</td><td>{date(r.statementDate)}</td><td className="r">{amt(r.statementBalance)}</td><td className="r">{amt(r.bookBalance)}</td><td className="r">{amt(r.difference)}</td><td><Pill s={r.status} /></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Paged>
             )
           }
         </Loading>

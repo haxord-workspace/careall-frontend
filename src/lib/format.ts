@@ -10,11 +10,12 @@ export const amt = (v: string | number | null | undefined) => money(v, '');
 export function date(v: string | null | undefined): string {
   if (!v) return '–';
   const d = new Date(v.length === 10 ? `${v}T00:00:00` : v);
-  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  // dd/mm/yyyy everywhere, whatever the computer's language settings.
+  return d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
 }
 export function dateTime(v: string | null | undefined): string {
   if (!v) return '–';
-  return new Date(v).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return new Date(v).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 export function ago(v: string): string {
   const s = (Date.now() - new Date(v).getTime()) / 1000;

@@ -33,6 +33,13 @@ export function Login() {
   }
   return (
     <div className="lg2">
+      {/* Decoration only: dot grid and drifting colour blobs. */}
+      <div className="lg-deco" aria-hidden="true">
+        <span className="grid" />
+        <span className="blob b1" />
+        <span className="blob b2" />
+        <span className="blob b3" />
+      </div>
       <div className="l">
         <div className="brand" style={{ padding: 0 }}>
           <span className="logo">C</span>
@@ -42,6 +49,9 @@ export function Login() {
           </span>
         </div>
         <div>
+          <span className="lg-chip">
+            <Icon n="plane" size="sm" /> Ethiopia → Gulf recruitment
+          </span>
           <h1>{portal === 'staff' ? 'Every candidate, every step, every birr.' : 'Choose, track and receive your candidates.'}</h1>
           <div className="ft2">
             <div>
@@ -58,7 +68,19 @@ export function Login() {
         <small style={{ opacity: 0.7 }}>Addis Ababa · Ethiopia</small>
       </div>
       <div className="r">
+        {/* Glass bubbles placed around the card, so the card has something to refract. */}
+        <span className="bub u1" aria-hidden="true" />
+        <span className="bub u2" aria-hidden="true" />
+        <span className="bub u3" aria-hidden="true" />
         <form onSubmit={submit}>
+          {/* The left panel (brand and tagline) is hidden on phones, so the card carries the brand there. */}
+          <div className="brand lg-mb" style={{ padding: 0 }}>
+            <span className="logo">C</span>
+            <span>
+              Careall
+              <small>Foreign Employment Agency</small>
+            </span>
+          </div>
           <div>
             <h2 style={{ fontSize: 26, fontWeight: 800 }}>Sign in</h2>
             <p className="mut">{portal === 'staff' ? 'Careall staff workspace' : 'Client portal for recruitment agencies'}</p>
@@ -88,6 +110,9 @@ export function Login() {
           <p className="mut" style={{ fontSize: 12.5 }}>
             Forgot your password? Ask {portal === 'staff' ? 'the Careall super admin' : 'your organisation admin or Careall'} to reset it.
           </p>
+          <div className="lg-sec">
+            <Icon n="shield" size="sm" /> Encrypted connection
+          </div>
         </form>
       </div>
     </div>

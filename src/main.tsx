@@ -3,9 +3,15 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { App } from './App';
+import { UpdateBar } from './components/layout';
 import { ToastProvider } from './components/ui';
 import { AuthProvider } from './lib/auth';
+import { installKeyNav } from './lib/keynav';
+import { registerPwa } from './lib/pwa';
 import './styles.css';
+
+registerPwa();
+installKeyNav();
 
 const qc = new QueryClient({
   defaultOptions: {
@@ -20,6 +26,7 @@ createRoot(document.getElementById('root')!).render(
         <ToastProvider>
           <AuthProvider>
             <App />
+            <UpdateBar />
           </AuthProvider>
         </ToastProvider>
       </BrowserRouter>
