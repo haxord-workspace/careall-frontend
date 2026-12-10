@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Icon } from '../../components/icons';
 import { Card, Donut, Empty, Kpi, Loading, Pill, useEnter, useQ } from '../../components/ui';
 import { useAuth } from '../../lib/auth';
@@ -20,6 +20,16 @@ interface Dash {
   recent: Array<{ id: string; candidateId: string; refNo: string; fullName: string; message: string; at: string; actor: string | null }>;
 }
 
+function PipelineTick({ x = 0, y = 0, payload, maxChars, fill }: { x?: number; y?: number; payload?: { value?: string }; maxChars: number; fill: string }) {
+  const raw = String(payload?.value ?? '');
+  const labelText = raw.length > maxChars ? `${raw.slice(0, maxChars - 1)}…` : raw;
+  return (
+    <text x={x} y={y} dy={4} textAnchor="end" fill={fill} fontSize={12}>
+      {labelText}
+    </text>
+  );
+}
+
 export function Dashboard() {
   const q = useQ<Dash>(['dashboard'], '/dashboard');
   const { user, can } = useAuth();
@@ -27,6 +37,13 @@ export function Dashboard() {
   const ref = useEnter(q.data);
   const c = useChartColors();
   const [recentLimit, setRecentLimit] = useState(5);
+  const [isMobile, setIsMobile] = useState(() => (typeof window !== 'undefined' ? window.matchMedia('(max-width: 639px)').matches : false));
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 639px)');
+    const sync = () => setIsMobile(mq.matches);
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
   const hour = new Date().getHours();
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
@@ -68,20 +85,47 @@ export function Dashboard() {
               </div>
               <div className="g21">
                 <Card title="Processing pipeline" actions={<Link to="/staff/processing" className="btn sm s">Open board</Link>}>
-                  <div className="h-64 w-full">
-                    <ResponsiveContainer>
-                      <BarChart data={d.pipeline.filter((p) => !['departed', 'arrived'].includes(p.code))} margin={{ left: -16, right: 8, bottom: 8 }}>
-                        <CartesianGrid vertical={false} stroke={c.border} />
-                        <XAxis dataKey="name" tick={{ fontSize: 11, fill: c.muted }} axisLine={{ stroke: c.border }} tickLine={false} interval={0} angle={-28} textAnchor="end" height={78} />
-                        <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: c.muted }} axisLine={false} tickLine={false} />
-                        <Tooltip contentStyle={{ backgroundColor: c.card, borderColor: c.border, color: c.text, borderRadius: 12 }} itemStyle={{ color: c.text }} />
-                        <Bar dataKey="n" name="Candidates" fill={c.chart[0]} radius={[6, 6, 2, 2]} isAnimationActive={false} />
+                  <div className="h-[19rem] w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart
+                        layout="vertical"
+                        data={d.pipeline.filter((p) => !['departed', 'arrived'].includes(p.code))}
+                        margin={{ top: 8, right: 24, bottom: 8, left: 8 }}
+                      >
+                        <CartesianGrid horizontal={false} vertical stroke={c.border} strokeDasharray="3 3" />
+                        <XAxis
+                          type="number"
+                          allowDecimals={false}
+                          domain={[0, 'dataMax + 1']}
+                          tick={{ fontSize: 12, fill: c.muted }}
+                          tickLine={false}
+                          axisLine={false}
+                        />
+                        <YAxis
+                          type="category"
+                          dataKey="name"
+                          width={isMobile ? 104 : 132}
+                          tickLine={false}
+                          axisLine={false}
+                          interval={0}
+                          tick={<PipelineTick maxChars={isMobile ? 14 : 19} fill={c.muted} />}
+                        />
+                        <Tooltip
+                          cursor={{ fill: c.surface2, opacity: 0.5 }}
+                          contentStyle={{ backgroundColor: c.card, borderColor: c.border, color: c.text, borderRadius: 12 }}
+                          itemStyle={{ color: c.text }}
+                        />
+                        <Bar dataKey="n" name="Candidates" barSize={16} radius={[0, 6, 6, 0]} fill={c.chart[0]} isAnimationActive={false}>
+                          <LabelList dataKey="n" position="right" style={{ fontSize: 12, fill: c.muted, fontVariantNumeric: 'tabular-nums' }} />
+                        </Bar>
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
                 </Card>
                 <Card title="LMIS status">
-                  <Donut data={d.lmis.map((l) => ({ name: label(l.status), value: l.n }))} empty="No LMIS statuses yet" />
+                  <div className="flex flex-1 items-center">
+                    <Donut data={d.lmis.map((l) => ({ name: label(l.status), value: l.n }))} empty="No LMIS statuses yet" />
+                  </div>
                 </Card>
               </div>
               <div className="g3">
