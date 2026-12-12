@@ -685,3 +685,8 @@ tbody tr.cl:focus, .vrow:focus, .dd .it:focus { outline: 2px solid #6366f1; outl
   .vf-line { grid-template-columns: minmax(0, 1fr) 110px 32px; }
   .vf-line.vf-jl { grid-template-columns: minmax(0, 1fr) 84px 84px 32px; }
 }
+
+/* Agents: photo beside the upload box in the agent form; photo beside the name on the agent page. */
+.agent-photo { display: flex; gap: 16px; align-items: center; margin-bottom: 14px; }
+.agent-head { display: flex; gap: 16px; align-items: center; }
+@media (max-width: 640px) { .agent-photo { flex-direction: column; align-items: stretch; } .agent-photo .av { align-self: center; } }

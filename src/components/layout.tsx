@@ -29,9 +29,9 @@ export const STAFF_NAV: NavItem[] = [
       { label: 'Add candidate', to: '/staff/candidates/new', perm: 'candidates', action: 'create' },
       { label: 'Private requests', to: '/staff/private-requests' },
       { label: 'CV templates', to: '/staff/cv-templates' },
-      { label: 'Agents', to: '/staff/agents', perm: 'agents' },
     ],
   },
+  { label: 'Agents', icon: 'briefcase', tone: 'bg-a', to: '/staff/agents', perm: 'agents' },
   {
     label: 'Processing', icon: 'plane', tone: 'bg-v', perm: 'lmis',
     children: [
