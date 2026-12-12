@@ -704,3 +704,13 @@ tbody tr.cl:focus, .vrow:focus, .dd .it:focus { outline: 2px solid #6366f1; outl
 .sel.has-ic input { padding-left: 40px; }
 .sel .sel-ic { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); display: flex; pointer-events: none; }
 .sel-it .sel-oi { display: inline-flex; align-items: center; gap: 8px; }
+
+/* Voucher form: candidate beside the cash/bank ledger; narration beside the bill copy. */
+.vf-head.vf-4 { grid-template-columns: 150px minmax(130px, 190px) minmax(0, 1fr) minmax(0, 1fr); }
+.vf-tail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.vf-bill { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.vf-bl { font-size: 13px; font-weight: 600; color: var(--ink-2, #475569); }
+.vf-bill-on { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 6px 4px 12px; border: 1px solid var(--line); border-radius: 12px; background: #F0FDF4; }
+.vf-bill-on b { flex: 1; font-size: 13.5px; }
+@media (max-width: 980px) { .vf-head.vf-4 { grid-template-columns: 150px minmax(0, 1fr); } .vf-head.vf-4 .wide { grid-column: 1 / -1; } }
+@media (max-width: 640px) { .vf-tail { grid-template-columns: 1fr; } }

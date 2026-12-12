@@ -294,6 +294,10 @@ export function VoucherNew() {
   const [rows, setRows] = useState<Against[]>([{ accountId: '', amount: '', memo: '' }]);
   const [contra, setContra] = useState({ from: '', to: '', amount: '' });
   const [lines, setLines] = useState<Line[]>([{ accountId: '', debit: '', credit: '', memo: '' }, { accountId: '', debit: '', credit: '', memo: '' }]);
+  const [candidateId, setCandidateId] = useState('');
+  const [billId, setBillId] = useState('');
+  const [viewBill, setViewBill] = useState(false);
+  const cands = useQ<{ items: Array<{ id: string; fullName: string; refNo: string }> }>(['candidates', 'all'], '/candidates', { limit: 200 });
   const [busy, setBusy] = useState(false);
   const toast = useToast();
   const nav = useNavigate();
@@ -307,6 +311,9 @@ export function VoucherNew() {
   const cashBankAll = all.filter((l) => l.cashBank);
   const kind = cashBankAll.find((l) => l.id === cbId)?.cashBank?.kind;
   const entryType = simple ? `${kind ?? (type.startsWith('bank') ? 'bank' : 'cash')}_${ui}` : type;
+  // Candidate: receipts, payments and journals. Bill copy: receipts and payments only.
+  const withCandidate = ui !== 'contra';
+  const withBill = ui === 'receipt' || ui === 'payment';
   // From the Cash or Bank page (type=cash_receipt etc.): preselect the book when there is only one of that kind.
   useEffect(() => {
     if (cbId || !simple || !/^(cash|bank)_/.test(type)) return;
@@ -322,6 +329,8 @@ export function VoucherNew() {
       setType(v.entryType);
       setD({ date: today(), narration: v.narration, reference: v.reference ?? '', party: v.party ?? '' });
       setLines(v.lines.map((l: any) => ({ accountId: l.accountId, debit: Number(l.debit) ? l.debit : '', credit: Number(l.credit) ? l.credit : '', memo: l.memo ?? '' })));
+      setCandidateId(v.lines.find((l: any) => l.candidateId)?.candidateId ?? '');
+      setBillId(v.attachmentFileId ?? '');
     });
   }, [alterId]);
 
@@ -352,7 +361,8 @@ export function VoucherNew() {
     if (!canSave) return;
     setBusy(true);
     try {
-      const body = { type: entryType, ...d, reference: d.reference || null, party: d.party || null, lines: built, post: postIt };
+      const tag = withCandidate && candidateId ? candidateId : null;
+      const body = { type: entryType, ...d, reference: d.reference || null, party: d.party || null, lines: built.map((l) => ({ ...l, candidateId: tag })), attachmentFileId: withBill && billId ? billId : null, post: postIt };
       const r = alterId ? await post<{ replacement: { id: string; entryNo: string }; reversal: string }>(`/accounting/vouchers/${alterId}/alter`, body) : await post<{ id: string; entryNo: string }>('/accounting/vouchers', body);
       const created = 'replacement' in r ? r.replacement : r;
       toast(alterId ? `Altered: ${(r as { reversal: string }).reversal} reversed the original, ${created.entryNo} posted` : `${created.entryNo} ${postIt ? 'posted' : 'saved as draft'}`);
@@ -376,13 +386,20 @@ export function VoucherNew() {
       )}
       {/* One compact card: header fields in a row, the lines, narration, then totals and post. */}
       <div className="card vf">
-        <div className="vf-head">
+        <div className={`vf-head ${simple ? 'vf-4' : ''}`}>
           <Field label="Date"><DateInput value={d.date} onChange={(e) => setD({ ...d, date: e.target.value })} /></Field>
           <Field label="Reference (optional)"><input value={d.reference} placeholder="Cheque, receipt or bill no." onChange={(e) => setD({ ...d, reference: e.target.value })} /></Field>
           {simple && (
             <div className="wide">
               <Field label={recv ? 'Into (cash or bank)' : 'From (cash or bank)'} hint={kind ? `Saved as a ${kind} ${ui}.` : undefined}>
                 <Select value={cbId} onChange={setCbId} options={opts(cashBankAll)} placeholder="Choose cash or bank ledger" />
+              </Field>
+            </div>
+          )}
+          {withCandidate && (
+            <div className="wide">
+              <Field label="Candidate (optional)">
+                <Select value={candidateId} onChange={setCandidateId} options={(cands.data?.items ?? []).map((c) => ({ value: c.id, label: c.fullName, hint: c.refNo }))} placeholder="Not for a candidate" />
               </Field>
             </div>
           )}
@@ -421,9 +438,31 @@ export function VoucherNew() {
             <Btn small kind="s" icon="plus" onClick={() => setLines([...lines, { accountId: '', debit: '', credit: '', memo: '' }])}>Line</Btn>
           </div>
         )}
-        <Field label="Narration (optional)">
-          <input value={d.narration} placeholder="What this voucher is for" onChange={(e) => setD({ ...d, narration: e.target.value })} />
-        </Field>
+        <div className={withBill ? 'vf-tail' : undefined}>
+          <Field label="Narration (optional)">
+            <input value={d.narration} placeholder="What this voucher is for" onChange={(e) => setD({ ...d, narration: e.target.value })} />
+          </Field>
+          {withBill && (
+            <div className="vf-bill">
+              <span className="vf-bl">Bill copy (optional)</span>
+              {billId ? (
+                <div className="vf-bill-on">
+                  <Icon n="file" size="sm" />
+                  <b>Bill copy attached</b>
+                  <Btn small kind="s" icon="eye" onClick={() => setViewBill(true)}>View</Btn>
+                  <Btn small kind="ghost" icon="trash" aria-label="Remove bill copy" onClick={() => setBillId('')} />
+                </div>
+              ) : (
+                <FileDrop paste kind="receipt" accept="image/*,application/pdf" label="Attach bill copy" hint="Photo or PDF. You can also paste a screenshot." onUploaded={(id) => setBillId(id)} />
+              )}
+            </div>
+          )}
+        </div>
+        {viewBill && billId && (
+          <Modal wide title="Bill copy" onClose={() => setViewBill(false)} footer={<FileButton id={billId}>Open full size</FileButton>}>
+            <div className="docview"><FilePreview id={billId} alt="Bill copy" /></div>
+          </Modal>
+        )}
         <div className="vf-foot">
           <span>Debit <b>{amt(dr)}</b></span>
           <span>Credit <b>{amt(cr)}</b></span>
@@ -446,6 +485,7 @@ export function VoucherDetail() {
   const { can } = useAuth();
   const nav = useNavigate();
   const [rev, setRev] = useState(false);
+  const [bill, setBill] = useState(false);
   const ref = useEnter(q.data?.status);
   const postM = useM(() => post(`/accounting/vouchers/${id}/post`), { ok: 'Posted', onDone: () => q.refetch() });
   const delM = useM(() => del(`/accounting/vouchers/${id}`), { ok: 'Draft deleted', onDone: () => nav('/staff/accounting/vouchers') });
@@ -482,6 +522,7 @@ export function VoucherDetail() {
                   <Btn kind="d" icon="refresh" disabled={locked} onClick={() => setRev(true)}>Reverse</Btn>
                 </>
               )}
+              {v.attachmentFileId && <Btn icon="file" onClick={() => setBill(true)}>Bill copy</Btn>}
               <ShareButton small={false} title={`${VTYPES[v.entryType]?.name ?? 'Voucher'} ${v.entryNo}`} text={shareText} />
               <Btn icon="print" onClick={() => window.print()}>Print</Btn>
             </PageHead>
@@ -498,12 +539,13 @@ export function VoucherDetail() {
             <Card flat>
               <div className="tw fit">
                 <table>
-                  <thead><tr><th>#</th><th>Ledger</th><th>Memo</th><th className="r">Debit</th><th className="r">Credit</th></tr></thead>
+                  <thead><tr><th>#</th><th>Ledger</th><th>Candidate</th><th>Memo</th><th className="r">Debit</th><th className="r">Credit</th></tr></thead>
                   <tbody>
                     {v.lines.map((l: any) => (
                       <tr key={l.id} className="cl" onClick={() => nav(`/staff/accounting/ledgers/${l.accountId}`)}>
                         <td>{l.lineNo}</td>
                         <td>{l.accountCode} · {l.accountName}</td>
+                        <td onClick={(e) => e.stopPropagation()}>{l.candidate ? <Link to={`/staff/candidates/${l.candidate.id}`}>{l.candidate.fullName}</Link> : ''}{l.candidate && <div className="mut" style={{ fontSize: 12 }}>{l.candidate.refNo}</div>}</td>
                         <td className="mut">{l.memo ?? ''}{l.originalCurrency ? ` (${money(l.originalAmount, l.originalCurrency)} @ ${l.fxRate})` : ''}</td>
                         <td className="r">{Number(l.debit) ? amt(l.debit) : ''}</td>
                         <td className="r">{Number(l.credit) ? amt(l.credit) : ''}</td>
@@ -515,6 +557,11 @@ export function VoucherDetail() {
               </div>
             </Card>
             <HistoryCard c={ctl.data} />
+            {bill && v.attachmentFileId && (
+              <Modal wide title={`Bill copy · ${v.entryNo}`} onClose={() => setBill(false)} footer={<FileButton id={v.attachmentFileId}>Open full size</FileButton>}>
+                <div className="docview"><FilePreview id={v.attachmentFileId} alt={`Bill copy ${v.entryNo}`} /></div>
+              </Modal>
+            )}
             {rev && <ReasonModal title={`Reverse ${v.entryNo}`} action="Post reversal" busy={revM.isPending} onClose={() => setRev(false)} onSubmit={(r) => revM.mutate(r)} />}
           </div>
         );
