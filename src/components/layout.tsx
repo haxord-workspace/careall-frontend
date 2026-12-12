@@ -68,6 +68,7 @@ export const ACCOUNTING_NAV: NavItem[] = [
       { label: 'Payments', to: '/staff/accounting/vouchers?group=payment' },
       { label: 'Contra', to: '/staff/accounting/vouchers?group=contra' },
       { label: 'Journal', to: '/staff/accounting/vouchers?group=journal' },
+      { label: 'Multiple entry', to: '/staff/accounting/vouchers/bulk', perm: 'accounting', action: 'create' },
     ],
   },
   { label: 'Cash', icon: 'money', tone: 'bg-g', to: '/staff/accounting/cash' },

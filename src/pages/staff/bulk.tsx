@@ -1,12 +1,12 @@
-import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Btn, DateInput, PageHead, Select, useQ, useToast } from '../../components/ui';
 import { post } from '../../lib/api';
 import { amt, label, today } from '../../lib/format';
 import type { Ledger } from './accounting';
 
 /*
- * Bulk entry: type several rows in one sheet and save them together.
+ * Multiple entry: type several rows in one sheet and save them together.
  * The API saves all rows or none; an error names the row ("Row 3: ...") and that row is highlighted.
  */
 
@@ -16,13 +16,23 @@ const rowOf = (msg: string) => Number(/^Row (\d+):/.exec(msg)?.[1] ?? 0);
 // ---------- vouchers ----------
 
 type VRow = { date: string; kind: 'receipt' | 'payment'; cbId: string; accountId: string; candidateId: string; amount: string; narration: string };
-const blankV = (from?: VRow): VRow => ({ date: from?.date ?? today(), kind: from?.kind ?? 'payment', cbId: from?.cbId ?? '', accountId: '', candidateId: '', amount: '', narration: '' });
+const blankV = (from?: Partial<VRow>): VRow => ({ date: from?.date ?? today(), kind: from?.kind ?? 'payment', cbId: from?.cbId ?? '', accountId: '', candidateId: '', amount: '', narration: '' });
 
 /** Several receipts and payments in one sheet. */
 export function VoucherBulk() {
+  // ?kind=receipt|payment starts every row as that type; ?book=cash|bank preselects the book when there is one of that kind.
+  const [sp] = useSearchParams();
+  const startKind: VRow['kind'] = sp.get('kind') === 'receipt' ? 'receipt' : 'payment';
+  const book = sp.get('book');
   const ledgers = useQ<Ledger[]>(['ledgers'], '/accounting/ledgers');
   const cands = useQ<{ items: Array<{ id: string; fullName: string; refNo: string }> }>(['candidates', 'all'], '/candidates', { limit: 200 });
-  const [rows, setRows] = useState<VRow[]>(() => [blankV(), blankV(), blankV()]);
+  const [rows, setRows] = useState<VRow[]>(() => [0, 1, 2].map(() => blankV({ kind: startKind })));
+  useEffect(() => {
+    if (book !== 'cash' && book !== 'bank') return;
+    const mine = (ledgers.data ?? []).filter((l) => l.isActive && l.cashBank?.kind === book);
+    if (mine.length === 1) setRows((rs) => rs.map((r) => (r.cbId ? r : { ...r, cbId: mine[0].id })));
+  }, [ledgers.data, book]);
+  const title = sp.get('kind') === 'receipt' ? 'Multiple receipts' : sp.get('kind') === 'payment' ? 'Multiple payments' : 'Multiple entry';
   const [busy, setBusy] = useState(false);
   const [bad, setBad] = useState(0);
   const toast = useToast();
@@ -72,8 +82,8 @@ export function VoucherBulk() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <div className="crumb"><Link to="/staff/accounting/vouchers">Vouchers</Link> / Bulk entry</div>
-      <PageHead title="Bulk entry" sub="Type several receipts and payments, then save them together. Empty rows are skipped. If one row has a mistake, nothing is saved until it is fixed." />
+      <div className="crumb"><Link to="/staff/accounting/vouchers">Vouchers</Link> / {title}</div>
+      <PageHead title={title} sub="Type several receipts and payments, then save them together. Empty rows are skipped. If one row has a mistake, nothing is saved until it is fixed." />
       <div className="card bk">
         <div className="bk-row bk-h">
           <span>#</span><span>Date</span><span>Type</span><span>Cash or bank</span><span>Ledger</span><span>Candidate</span><span className="r">Amount</span><span>Narration</span><span />
@@ -184,8 +194,8 @@ export function LedgerBulk() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <div className="crumb"><Link to="/staff/accounting/ledgers">Ledgers</Link> / Add several</div>
-      <PageHead title="Add several ledgers" sub="One ledger per row. Codes are given automatically; contact details can be added later from each ledger. Empty rows are skipped." />
+      <div className="crumb"><Link to="/staff/accounting/ledgers">Ledgers</Link> / Multiple entry</div>
+      <PageHead title="Multiple ledgers" sub="One ledger per row. Codes are given automatically; contact details can be added later from each ledger. Empty rows are skipped." />
       <div className="card bk">
         <div className="bk-row bk-l bk-h"><span>#</span><span>Ledger name</span><span>Under</span><span className="r">Opening Dr</span><span className="r">Opening Cr</span><span /></div>
         {rows.map((r, i) => {

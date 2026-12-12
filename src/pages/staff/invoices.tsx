@@ -42,7 +42,7 @@ export function Invoices() {
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <PageHead title="Invoices" sub="Candidate invoices (placement fee, costs Careall paid, and tax) and other invoices such as office services. Payments are recorded in full.">
-        {can('invoices', 'create') && <Btn kind="s" icon="plus" onClick={() => setNewOpen('bulk')}>Bill several</Btn>}
+        {can('invoices', 'create') && <Btn kind="s" icon="plus" onClick={() => setNewOpen('bulk')}>Multiple entry</Btn>}
         {can('invoices', 'create') && <Btn kind="p" icon="plus" onClick={() => (setPreset(''), setNewOpen('choose'))}>New invoice</Btn>}
       </PageHead>
       {newOpen === 'choose' && (
@@ -55,6 +55,10 @@ export function Invoices() {
             <button type="button" className="share-opt" style={{ flexDirection: 'column', padding: 16, minHeight: 110 }} onClick={() => setNewOpen('general')}>
               <b>Other invoice</b>
               <span className="mut" style={{ fontWeight: 500, fontSize: 13 }}>Office services or anything not tied to a candidate</span>
+            </button>
+            <button type="button" className="share-opt" style={{ flexDirection: 'column', padding: 16, minHeight: 110 }} onClick={() => setNewOpen('bulk')}>
+              <b>Multiple invoices</b>
+              <span className="mut" style={{ fontWeight: 500, fontSize: 13 }}>Bill several ready-to-bill candidates at once</span>
             </button>
           </div>
         </Modal>
@@ -207,7 +211,7 @@ function BulkInvoiceModal({ onClose, onDone }: { onClose: () => void; onDone: ()
   return (
     <Modal
       wide
-      title="Bill several candidates"
+      title="Multiple invoices"
       onClose={onClose}
       footer={
         <>

@@ -240,7 +240,7 @@ export function Vouchers() {
             </Btn>
           ))}
         {can('accounting', 'create') && (!group || group === 'receipt' || group === 'payment') && (
-          <Btn kind="s" icon="plus" onClick={() => nav('/staff/accounting/vouchers/bulk')}>Bulk entry</Btn>
+          <Btn kind="s" icon="plus" onClick={() => nav(`/staff/accounting/vouchers/bulk${group ? `?kind=${group}` : ''}`)}>Multiple entry</Btn>
         )}
       </PageHead>
       <div className="toolbar" data-a>
@@ -385,7 +385,14 @@ export function VoucherNew() {
         sub={alterId ? 'The original is reversed and this corrected voucher is posted in its place.' : type === 'journal' ? 'Adjustments between non-cash ledgers. Cash and bank are not allowed here.' : type === 'contra' ? 'Move money between cash and bank, or between two banks.' : `Money ${recv ? 'received into' : 'paid from'} a cash or bank ledger.`}
       />
       {!alterId && (
-        <Tabs value={ui} onChange={setType} items={[['receipt', 'Receipt'], ['payment', 'Payment'], ['contra', 'Contra'], ['journal', 'Journal']]} />
+        <div className="toolbar" style={{ gap: 10 }}>
+          <Tabs value={ui} onChange={setType} items={[['receipt', 'Receipt'], ['payment', 'Payment'], ['contra', 'Contra'], ['journal', 'Journal']]} />
+          {(ui === 'receipt' || ui === 'payment') && (
+            <Btn kind="s" icon="plus" onClick={() => nav(`/staff/accounting/vouchers/bulk?kind=${ui}${kind ? `&book=${kind}` : /^(cash|bank)_/.test(type) ? `&book=${type.split('_')[0]}` : ''}`)}>
+              Multiple {ui === 'receipt' ? 'receipts' : 'payments'}
+            </Btn>
+          )}
+        </div>
       )}
       {/* One compact card: header fields in a row, the lines, narration, then totals and post. */}
       <div className="card vf">
@@ -595,7 +602,7 @@ export function Ledgers() {
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <PageHead title="Ledgers" sub="The chart of accounts. Ledgers stay editable; posted vouchers keep their history.">
         <Link className="btn s" to="/staff/accounting/unders"><Icon n="tag" size="sm" /> Unders</Link>
-        {can('accounting', 'create') && <Link className="btn s" to="/staff/accounting/ledgers/bulk"><Icon n="plus" size="sm" /> Add several</Link>}
+        {can('accounting', 'create') && <Link className="btn s" to="/staff/accounting/ledgers/bulk"><Icon n="plus" size="sm" /> Multiple entry</Link>}
         {can('accounting', 'create') && <Btn kind="p" icon="plus" onClick={() => setEdit('new')}>New ledger</Btn>}
       </PageHead>
       <div className="toolbar" data-a>
@@ -1033,6 +1040,7 @@ export function CashBank({ kind }: { kind: 'cash' | 'bank' }) {
             <Btn kind="g" icon="plus" onClick={() => nav(`/staff/accounting/vouchers/new?type=${kind}_receipt`)}>Receipt</Btn>
             <Btn kind="d" icon="plus" onClick={() => nav(`/staff/accounting/vouchers/new?type=${kind}_payment`)}>Payment</Btn>
             <Btn kind="w" icon="swap" onClick={() => nav('/staff/accounting/vouchers/new?type=contra')}>Contra</Btn>
+            <Btn kind="s" icon="plus" onClick={() => nav(`/staff/accounting/vouchers/bulk?book=${kind}`)}>Multiple entry</Btn>
           </>
         )}
       </PageHead>
