@@ -10,6 +10,7 @@ import { CandidateNew } from './pages/staff/candidateNew';
 import { Costs, Guarantee, PlacementDetail, ProcessingBoard } from './pages/staff/processing';
 import { AgentDetail, Agents, ClientDetail, Clients } from './pages/staff/clients';
 import { InvoiceDetail, Invoices } from './pages/staff/invoices';
+import { LedgerBulk, VoucherBulk } from './pages/staff/bulk';
 import { Bills, CashBank, DayBook, LedgerStatement, Ledgers, Reconciliation, Unders, VoucherDetail, VoucherNew, Vouchers } from './pages/staff/accounting';
 import { BalanceSheet, CandidateWise, ClientWise, ProfitLoss, TrialBalance } from './pages/staff/reports';
 import { EditLocks, Lists, Periods, SettingsPage, UsersRoles } from './pages/staff/settings';
@@ -76,11 +77,13 @@ export function App() {
         <Route path="accounting/day-book" element={<DayBook />} />
         <Route path="accounting/vouchers" element={<Vouchers />} />
         <Route path="accounting/vouchers/new" element={<VoucherNew />} />
+        <Route path="accounting/vouchers/bulk" element={<VoucherBulk />} />
         <Route path="accounting/vouchers/:id" element={<VoucherDetail />} />
         <Route path="accounting/cash" element={<CashBank kind="cash" />} />
         <Route path="accounting/bank" element={<CashBank kind="bank" />} />
         <Route path="accounting/cash-bank" element={<Navigate to="/staff/accounting/cash" replace />} />
         <Route path="accounting/ledgers" element={<Ledgers />} />
+        <Route path="accounting/ledgers/bulk" element={<LedgerBulk />} />
         <Route path="accounting/ledgers/:id" element={<LedgerStatement />} />
         <Route path="accounting/unders" element={<Unders />} />
         <Route path="accounting/bills" element={<Bills />} />

@@ -239,6 +239,9 @@ export function Vouchers() {
               {name}
             </Btn>
           ))}
+        {can('accounting', 'create') && (!group || group === 'receipt' || group === 'payment') && (
+          <Btn kind="s" icon="plus" onClick={() => nav('/staff/accounting/vouchers/bulk')}>Bulk entry</Btn>
+        )}
       </PageHead>
       <div className="toolbar" data-a>
         <Tabs value={group} onChange={(v) => setSp(v ? { group: v } : {})} items={[['', 'All'], ['receipt', 'Receipts'], ['payment', 'Payments'], ['contra', 'Contra'], ['journal', 'Journal']]} />
@@ -592,6 +595,7 @@ export function Ledgers() {
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <PageHead title="Ledgers" sub="The chart of accounts. Ledgers stay editable; posted vouchers keep their history.">
         <Link className="btn s" to="/staff/accounting/unders"><Icon n="tag" size="sm" /> Unders</Link>
+        {can('accounting', 'create') && <Link className="btn s" to="/staff/accounting/ledgers/bulk"><Icon n="plus" size="sm" /> Add several</Link>}
         {can('accounting', 'create') && <Btn kind="p" icon="plus" onClick={() => setEdit('new')}>New ledger</Btn>}
       </PageHead>
       <div className="toolbar" data-a>

@@ -37,11 +37,12 @@ export function Invoices() {
   const nav = useNavigate();
   const ref = useEnter(tab);
   const create = useM((v: NewPlacementInvoice) => post<{ id: string }>('/invoices', v), { ok: 'Draft invoice created', onDone: (r) => nav(`/staff/accounting/invoices/${r.id}`) });
-  const [newOpen, setNewOpen] = useState<'' | 'choose' | 'placement' | 'general'>('');
+  const [newOpen, setNewOpen] = useState<'' | 'choose' | 'placement' | 'general' | 'bulk'>('');
   const [preset, setPreset] = useState('');
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <PageHead title="Invoices" sub="Candidate invoices (placement fee, costs Careall paid, and tax) and other invoices such as office services. Payments are recorded in full.">
+        {can('invoices', 'create') && <Btn kind="s" icon="plus" onClick={() => setNewOpen('bulk')}>Bill several</Btn>}
         {can('invoices', 'create') && <Btn kind="p" icon="plus" onClick={() => (setPreset(''), setNewOpen('choose'))}>New invoice</Btn>}
       </PageHead>
       {newOpen === 'choose' && (
@@ -59,6 +60,7 @@ export function Invoices() {
         </Modal>
       )}
       {newOpen === 'placement' && <NewInvoiceModal initialId={preset} onClose={() => setNewOpen('')} onPick={(v) => create.mutate(v)} busy={create.isPending} />}
+      {newOpen === 'bulk' && <BulkInvoiceModal onClose={() => setNewOpen('')} onDone={() => (setNewOpen(''), setSp({ status: 'draft' }), list.refetch(), unbilled.refetch())} />}
       {newOpen === 'general' && <GeneralInvoiceModal onClose={() => setNewOpen('')} onDone={(id) => nav(`/staff/accounting/invoices/${id}`)} />}
       <div className="toolbar" data-a>
         <Tabs
@@ -187,6 +189,67 @@ function InvoiceLedgerFields({ billTo, onBillTo, income, onIncome }: { billTo: s
         </Field>
       )}
     </>
+  );
+}
+
+/** Draft invoices for several ready-to-bill candidates at once, each with its own placement fee. */
+function BulkInvoiceModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const q = useQ<Array<{ placementId: string; organisation: string; candidateRef: string; candidateName: string; unbilledCosts: string }>>(['unbilled'], '/invoices/unbilled');
+  const [fees, setFees] = useState<Record<string, string>>({});
+  const [on, setOn] = useState<Record<string, boolean>>({});
+  const [all, setAll] = useState('');
+  const rows = q.data ?? [];
+  const okFee = (s: string | undefined) => /^\d+(\.\d{1,2})?$/.test((s ?? '').trim());
+  const picked = rows.filter((r) => on[r.placementId]);
+  const missing = picked.filter((r) => !okFee(fees[r.placementId]));
+  const m = useM(() => post<{ created: number }>('/invoices/bulk', { items: picked.map((r) => ({ placementId: r.placementId, placementFee: fees[r.placementId].trim() })) }), { ok: (r) => `${r.created} draft invoices created`, onDone });
+  const applyAll = () => okFee(all) && setFees((f) => ({ ...f, ...Object.fromEntries(picked.map((r) => [r.placementId, all.trim()])) }));
+  return (
+    <Modal
+      wide
+      title="Bill several candidates"
+      onClose={onClose}
+      footer={
+        <>
+          {missing.length > 0 && <span className="pill bd">Enter the fee for {missing.length} selected</span>}
+          <Btn kind="p" busy={m.isPending} disabled={!picked.length || missing.length > 0} onClick={() => m.mutate(undefined)}>Create {picked.length || ''} draft invoices</Btn>
+        </>
+      }
+    >
+      <p className="mut">Tick the candidates to bill and enter each placement fee. Unbilled costs are added to each invoice automatically. All drafts are created together; you can edit them before sending.</p>
+      {q.isLoading ? (
+        <p className="mut">Loading placements</p>
+      ) : rows.length === 0 ? (
+        <Empty icon="check" title="Every active placement is invoiced" />
+      ) : (
+        <>
+          <div className="toolbar" style={{ gap: 8, marginBottom: 10 }}>
+            <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontWeight: 600 }}><input type="checkbox" checked={picked.length === rows.length} onChange={(e) => setOn(Object.fromEntries(rows.map((r) => [r.placementId, e.target.checked])))} /> Select all ({rows.length})</label>
+            <div style={{ flex: 1 }} />
+            <input className="inp" style={{ width: 130, textAlign: 'right' }} inputMode="decimal" placeholder="Fee for all" aria-label="Fee for all selected" value={all} onChange={(e) => setAll(e.target.value)} />
+            <Btn small kind="s" disabled={!okFee(all) || !picked.length} onClick={applyAll}>Apply to selected</Btn>
+          </div>
+          <div className="tw fit">
+            <table>
+              <thead><tr><th /><th>Candidate</th><th>Client</th><th className="r">Unbilled costs</th><th className="r">Placement fee</th></tr></thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.placementId}>
+                    <td style={{ width: 36 }}><input type="checkbox" aria-label={`Bill ${r.candidateName}`} checked={Boolean(on[r.placementId])} onChange={(e) => setOn({ ...on, [r.placementId]: e.target.checked })} /></td>
+                    <td><b>{r.candidateName}</b><div className="mut" style={{ fontSize: 12 }}>{r.candidateRef}</div></td>
+                    <td>{r.organisation}</td>
+                    <td className="r">{money(r.unbilledCosts)}</td>
+                    <td className="r" style={{ width: 140 }}>
+                      <input className="inp" style={{ width: 120, textAlign: 'right' }} inputMode="decimal" placeholder="0.00" aria-label={`Fee for ${r.candidateName}`} value={fees[r.placementId] ?? ''} onChange={(e) => (setFees({ ...fees, [r.placementId]: e.target.value }), e.target.value && setOn({ ...on, [r.placementId]: true }))} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </Modal>
   );
 }
 

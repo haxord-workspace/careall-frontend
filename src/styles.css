@@ -714,3 +714,22 @@ tbody tr.cl:focus, .vrow:focus, .dd .it:focus { outline: 2px solid #6366f1; outl
 .vf-bill-on b { flex: 1; font-size: 13.5px; }
 @media (max-width: 980px) { .vf-head.vf-4 { grid-template-columns: 150px minmax(0, 1fr); } .vf-head.vf-4 .wide { grid-column: 1 / -1; } }
 @media (max-width: 640px) { .vf-tail { grid-template-columns: 1fr; } }
+
+/* Bulk entry sheets (vouchers, ledgers): one grid row per entry; on phones each row becomes a small card. */
+.bk { display: flex; flex-direction: column; gap: 8px; }
+.bk-row { display: grid; grid-template-columns: 26px 150px 112px minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr) 110px minmax(0, 1fr) 34px; gap: 6px; align-items: center; padding: 4px; border-radius: 12px; }
+.bk-row.bk-l { grid-template-columns: 26px minmax(0, 1.4fr) minmax(0, 1fr) 130px 130px 34px; }
+.bk-row .inp, .bk-row input { height: 40px; min-width: 0; width: 100%; }
+.bk-h { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--mut, #64748b); padding-bottom: 0; }
+.bk-h .r { text-align: right; }
+.bk-n { color: var(--mut, #64748b); font-size: 12.5px; text-align: center; font-variant-numeric: tabular-nums; }
+.bk-err { grid-column: 2 / -1; color: #b91c1c; font-size: 12px; margin-top: -2px; }
+.bk-bad { background: #FEF2F2; box-shadow: inset 0 0 0 1px #FECACA; }
+@media (max-width: 1100px) {
+  .bk-h { display: none; }
+  .bk-row, .bk-row.bk-l { grid-template-columns: 1fr 1fr; padding: 10px; border: 1px solid var(--line); }
+  .bk-row .bk-n { grid-column: 1 / -1; text-align: left; font-weight: 700; }
+  .bk-row .bk-n::before { content: "Row "; }
+  .bk-row > :nth-last-child(2):not(.bk-err), .bk-row > .btn:last-of-type { justify-self: end; }
+  .bk-err { grid-column: 1 / -1; }
+}
