@@ -135,8 +135,9 @@ function Sidebar({ items, open, onNav, portal, section, rail, badges }: { items:
   const [exp, setExp] = useState<Record<string, boolean>>({});
   useEffect(() => {
     const m: Record<string, boolean> = {};
-    for (const i of items) if (section ? i.children : i.children?.some((c) => loc.pathname.startsWith(c.to.split('?')[0]))) m[i.label] = true;
-    setExp((x) => ({ ...x, ...m }));
+    // Open only the menu that holds the page you are on; every other menu opens when you click it.
+    for (const i of items) if (i.children?.some((c) => loc.pathname.startsWith(c.to.split('?')[0]))) m[i.label] = true;
+    setExp(m);
   }, [loc.pathname, section]);
   // Icon rail (desktop, collapsed): a section's sub-links open in a flyout beside it.
   const [fly, setFly] = useState<{ label: string; top: number } | null>(null);
