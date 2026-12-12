@@ -395,7 +395,7 @@ export function useForm<T extends Record<string, any>>(initial: T) {
   return { v, setV, set, errors, setErrors, fail: (e: unknown) => setErrors(fieldErrors(e)) };
 }
 
-type SelectOption = { value: string; label: string; hint?: string };
+type SelectOption = { value: string; label: string; hint?: string; icon?: ReactNode };
 
 /**
  * Dropdown with a search box: click (or focus and type) to filter, arrow keys to move, Enter to pick, Esc to close.
@@ -481,7 +481,8 @@ export function Select({
   };
 
   return (
-    <div className={`sel ${className?.includes('inp') ? 'sel-inline' : ''} ${open ? 'open' : ''}`} style={style}>
+    <div className={`sel ${className?.includes('inp') ? 'sel-inline' : ''} ${open ? 'open' : ''} ${!open && current?.icon ? 'has-ic' : ''}`} style={style}>
+      {!open && current?.icon && <span className="sel-ic">{current.icon}</span>}
       <input
         ref={input}
         id={id}
@@ -523,7 +524,7 @@ export function Select({
               onMouseEnter={() => setHi(i)}
               onClick={() => pick(o)}
             >
-              <span>{o.label}</span>
+              <span className={o.icon ? 'sel-oi' : undefined}>{o.icon}{o.label}</span>
               {o.hint && <small>{o.hint}</small>}
             </div>
           ))}

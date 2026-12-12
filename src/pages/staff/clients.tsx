@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { Avatar, FileDrop, LogoImg } from '../../components/files';
 import { Icon } from '../../components/icons';
 import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Paged, Pill, Select, useEnter, useM, useQ, useToast, DateInput } from '../../components/ui';
+import { CountryName, Flag } from '../../components/flag';
 import { fileUrl, patch, post } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { date, dateTime, grad, initials, label, money } from '../../lib/format';
@@ -15,6 +16,7 @@ interface Org {
   code: string;
   status: string;
   country: string;
+  countryIso: string | null;
   guaranteeMonths: number | null;
   taxRate: string | null;
   partners: number;
@@ -76,7 +78,7 @@ export function Clients() {
                     <div style={{ minWidth: 0 }}>
                       <b>{o.name}</b>
                       <small>
-                        {o.code} · {o.country}
+                        {o.code} · <CountryName iso={o.countryIso} name={o.country} />
                       </small>
                     </div>
                   </div>
@@ -158,7 +160,7 @@ function OrgModal({ org, onClose, onDone }: { org?: Record<string, any>; onClose
         </Field>
         {!org && (
           <Field label="Country">
-            <Select value={v.countryId} onChange={(x) => setV({ ...v, countryId: x })} options={(countries.data ?? []).filter((c) => c.isDestination).map((c) => ({ value: c.id, label: c.name }))} placeholder="Destination" />
+            <Select value={v.countryId} onChange={(x) => setV({ ...v, countryId: x })} options={(countries.data ?? []).filter((c) => c.isDestination).map((c) => ({ value: c.id, label: c.name, icon: <Flag iso={c.iso2} /> }))} placeholder="Destination" />
           </Field>
         )}
         <Field label="Guarantee (months)" hint="Empty = company default">
@@ -289,7 +291,7 @@ export function ClientDetail() {
                 <LogoImg src={o.logoUrl} fileId={o.shownLogoFileId} alt={`${o.shortName} logo`} />
               </div>
             )}
-            <PageHead title={o.name} sub={`${o.code} · ${o.country}${o.taxExempt ? ' · tax exempt' : o.taxRate ? ` · tax ${o.taxRate}%` : ''}`}>
+            <PageHead title={o.name} sub={<span className="cty">{o.code} · <CountryName iso={o.countryIso} name={o.country} />{o.taxExempt ? ' · tax exempt' : o.taxRate ? ` · tax ${o.taxRate}%` : ''}</span>}>
               {can('clients', 'edit') && <Btn icon="edit" onClick={() => setModal('edit')}>Edit</Btn>}
               {can('clients', 'create') && <Btn kind="p" icon="plus" onClick={() => setModal('partner')}>Add partner</Btn>}
               {can('clients', 'create') && <Btn kind="s" icon="user" onClick={() => setModal('user')}>Add user</Btn>}

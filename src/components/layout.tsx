@@ -180,7 +180,7 @@ function Sidebar({ items, open, onNav, portal, section, rail, badges }: { items:
                     : setExp((x) => ({ ...x, [i.label]: !x[i.label] }))
                 }
               >
-                <span className={`ch ${i.tone}`}>
+                <span className="ch">
                   <Icon n={i.icon} size="sm" />
                 </span>
                 <span className="nvl">{i.label}</span>
@@ -203,7 +203,7 @@ function Sidebar({ items, open, onNav, portal, section, rail, badges }: { items:
             </div>
           ) : (
             <NavLink key={i.to} to={i.to!} end className={({ isActive }) => `nv ${isActive ? 'on' : ''}`} onClick={onNav} title={rail ? i.label : undefined}>
-              <span className={`ch ${i.tone}`}>
+              <span className="ch">
                 <Icon n={i.icon} size="sm" />
               </span>
               <span className="nvl">{i.label}</span>

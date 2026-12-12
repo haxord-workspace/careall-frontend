@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FileDrop, LogoImg } from '../../components/files';
 import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, Select, useEnter, useM, useQ, useToast, Paged, DateInput } from '../../components/ui';
+import { Flag } from '../../components/flag';
 import { del, patch, post, put } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { date, dateTime, label, today } from '../../lib/format';
@@ -219,6 +220,7 @@ export function Lists() {
             <div className="toolbar" style={{ marginBottom: 12 }}>
               <input className="inp" placeholder="Country name" value={c.name} onChange={(e) => setC({ ...c, name: e.target.value })} />
               <input className="inp" style={{ minWidth: 80, width: 80 }} placeholder="Code" maxLength={2} value={c.iso2} onChange={(e) => setC({ ...c, iso2: e.target.value.toUpperCase() })} />
+              {c.iso2.length === 2 && <Flag iso={c.iso2} size="lg" title={c.iso2} />}
               <Btn small kind="p" busy={addC.isPending} disabled={!c.name || c.iso2.length !== 2} onClick={() => addC.mutate(undefined)}>Add</Btn>
             </div>
           )}
@@ -230,7 +232,7 @@ export function Lists() {
                   <tbody>
                     {rows.map((x) => (
                       <tr key={x.id}>
-                        <td>{x.name} <span className="mut">{x.iso2}</span></td>
+                        <td><span className="cty"><Flag iso={x.iso2} />{x.name} <span className="mut">{x.iso2}</span></span></td>
                         <td><input type="checkbox" disabled={!edit} checked={x.isDestination} onChange={(e) => patchC.mutate({ id: x.id, body: { isDestination: e.target.checked } })} aria-label="Destination" /></td>
                         <td><input type="checkbox" disabled={!edit} checked={x.isActive} onChange={(e) => patchC.mutate({ id: x.id, body: { isActive: e.target.checked } })} aria-label="Active" /></td>
                       </tr>
