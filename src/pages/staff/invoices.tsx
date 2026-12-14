@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { HistoryCard, LockNotice, useControls } from '../../components/controls';
 import { FileDrop } from '../../components/files';
 import { ShareButton } from '../../components/share';
+import { Icon } from '../../components/icons';
 import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ, Paged, DateInput } from '../../components/ui';
 import { get, patch, post } from '../../lib/api';
 import { CostCentreSelect } from './costcentres';
@@ -274,127 +275,94 @@ export function InvoiceView({ i }: { i: InvoiceData }) {
   const L = i.letter;
   const lines = i.lines.filter((l) => l.kind !== 'tax');
   const bank = L?.bank;
-  const hasBank = Boolean(bank && (bank.account || bank.bank));
   const settled = Number(i.paidAmount ?? 0) + Number(i.creditedAmount ?? 0) > 0;
-  const hasTax = Number(i.taxAmount) > 0;
+  const bankRows: Array<[string, string]> = bank
+    ? ([['Account Holder Name', bank.holder], ['Bank Name', bank.bank], ['Account Number', bank.account], ['Branch Name', bank.branch], ['SWIFT Code', bank.swift]] as Array<[string, string]>).filter(([, v]) => v)
+    : [];
   return (
-    <div className="inv inv-std" data-a>
-      <header className="is-head">
-        <div className="is-co">
-          {c.logoUrl ? <img src={c.logoUrl} alt={c.name} className="is-logo" /> : <span className="is-mark">{c.name.slice(0, 1)}</span>}
-          <div>
-            <div className="is-coname">{c.name}</div>
-            {c.address && <div>{c.address}</div>}
-            <div>{[c.phone, c.email, c.website].filter(Boolean).join(' · ')}</div>
-          </div>
+    <div className="inv inv-s" data-a>
+      <header className="iv-head">
+        <div className="iv-co">
+          {c.logoUrl ? <img src={c.logoUrl} alt={c.name} className="iv-logo" /> : <span className="iv-mark">{c.name.slice(0, 1)}</span>}
+          <div className="iv-coname">{c.name}</div>
+          {c.address && <div className="iv-mut">{c.address}</div>}
         </div>
-        <div className="is-title">
+        <div className="iv-title">
           <h2>INVOICE</h2>
-          <table className="is-meta">
-            <tbody>
-              <tr><th>Invoice no.</th><td>{i.invoiceNo}</td></tr>
-              <tr><th>Date</th><td>{date(i.issueDate)}</td></tr>
-              <tr><th>Due date</th><td>{date(i.dueDate)}</td></tr>
-            </tbody>
-          </table>
-          <span className="noprint"><Pill s={i.displayStatus} /></span>
+          <div className="iv-no">{i.invoiceNo}</div>
+          <div className="iv-mut">Issued {date(i.issueDate)} · Due {date(i.dueDate)}</div>
+          <Pill s={i.displayStatus} />
         </div>
       </header>
 
-      <section className="is-parties">
+      <section className="iv-parties">
         <div>
-          <div className="is-lbl">Bill to</div>
-          <b>{i.organisation.name}</b>
-          {i.organisation.country && <div>{i.organisation.country}</div>}
-          {i.partner && <div>{i.partner}</div>}
-          {i.customerDetails && <div style={{ whiteSpace: 'pre-line' }}>{i.customerDetails}</div>}
-          {[i.organisation.contactName, i.organisation.contactEmail, i.organisation.contactPhone].filter(Boolean).map((x) => <div key={x} className="mut">{x}</div>)}
+          <div className="iv-lbl">Bill to</div>
+          <div className="iv-name">{i.organisation.name}</div>
+          {i.organisation.country && <div className="iv-mut">{i.organisation.country}</div>}
+          {i.partner && <div className="iv-mut">{i.partner}</div>}
+          {i.customerDetails && <div className="iv-mut" style={{ whiteSpace: 'pre-line' }}>{i.customerDetails}</div>}
+          {[i.organisation.contactName, i.organisation.contactEmail, i.organisation.contactPhone].some(Boolean) && (
+            <div className="iv-mut">{[i.organisation.contactName, i.organisation.contactEmail, i.organisation.contactPhone].filter(Boolean).join(' · ')}</div>
+          )}
         </div>
         {i.candidate && (
           <div>
-            <div className="is-lbl">Candidate</div>
-            <b>{i.candidate.fullName}</b>
-            <div className="mut">Ref. {i.candidate.refNo}</div>
+            <div className="iv-lbl">Candidate</div>
+            <div className="iv-name">{i.candidate.fullName}</div>
+            <div className="iv-mut">{i.candidate.refNo}</div>
           </div>
         )}
-        <div className="is-due">
-          <div className="is-lbl">{settled ? 'Balance due' : 'Amount due'}</div>
-          <b>{money(settled ? i.balance : i.total, i.currency)}</b>
-          <div className="mut">by {date(i.dueDate)}</div>
-        </div>
       </section>
 
-      {L?.intro && <p className="is-intro">{L.intro}</p>}
-
-      <table className="is-items">
+      <table className="iv-items">
         <thead>
-          <tr><th style={{ width: 40 }}>#</th><th>Description</th><th className="r" style={{ width: 70 }}>Qty</th><th className="r" style={{ width: 120 }}>Rate</th><th className="r" style={{ width: 140 }}>Amount ({i.currency})</th></tr>
+          <tr><th style={{ width: 56 }}>#</th><th>Description</th><th className="r">Amount ({i.currency})</th></tr>
         </thead>
         <tbody>
           {lines.map((l, n) => (
             <tr key={l.id}>
               <td>{n + 1}</td>
-              <td>{l.description}</td>
-              <td className="r">{l.quantity ? Number(l.quantity) : 1}</td>
-              <td className="r">{amt(l.rate ?? l.amount)}</td>
+              <td>
+                {l.description}
+                {l.quantity && Number(l.quantity) !== 1 && <div className="iv-mut iv-sm">{Number(l.quantity)} × {amt(l.rate ?? '0')}</div>}
+              </td>
               <td className="r">{amt(l.amount)}</td>
             </tr>
           ))}
         </tbody>
       </table>
 
-      <section className="is-bottom">
-        <div className="is-bank">
-          {hasBank && bank && (
-            <>
-              <div className="is-lbl">Bank details</div>
-              <table>
-                <tbody>
-                  {bank.holder && <tr><th>Account name</th><td>{bank.holder}</td></tr>}
-                  {bank.bank && <tr><th>Bank</th><td>{bank.bank}</td></tr>}
-                  {bank.account && <tr><th>Account no.</th><td><b>{bank.account}</b></td></tr>}
-                  {bank.branch && <tr><th>Branch</th><td>{bank.branch}</td></tr>}
-                  {bank.swift && <tr><th>SWIFT</th><td>{bank.swift}</td></tr>}
-                </tbody>
-              </table>
-              <div className="mut" style={{ marginTop: 6 }}>Please quote <b>{i.invoiceNo}</b> as the payment reference.</div>
-            </>
-          )}
-        </div>
-        <table className="is-totals">
-          <tbody>
-            <tr><th>Subtotal</th><td>{amt(i.subtotal)}</td></tr>
-            {hasTax && <tr><th>VAT {Number(i.taxRate)}%</th><td>{amt(i.taxAmount)}</td></tr>}
-            <tr className="is-grand"><th>Total</th><td>{money(i.total, i.currency)}</td></tr>
-            {(i.creditNotes ?? []).map((cn) => (
-              <tr key={cn.id}><th>Credit note {cn.creditNo}</th><td>-{amt(cn.amount)}</td></tr>
-            ))}
-            {(i.payments ?? []).map((p) => (
-              <tr key={p.id}><th>Paid {date(p.paidOn)} ({label(p.method)})</th><td>-{amt(p.amount)}</td></tr>
-            ))}
-            {settled && <tr className="is-grand"><th>Balance due</th><td>{money(i.balance, i.currency)}</td></tr>}
-          </tbody>
-        </table>
-      </section>
+      <div className="iv-totals">
+        <div className="iv-trow"><span>Subtotal</span><span>{amt(i.subtotal)}</span></div>
+        {Number(i.taxAmount) > 0 && <div className="iv-trow"><span>VAT {Number(i.taxRate).toFixed(2)}%</span><span>{amt(i.taxAmount)}</span></div>}
+        <div className="iv-grand"><span>Total</span><span>{money(i.total, i.currency)}</span></div>
+        {(i.creditNotes ?? []).map((cn) => (
+          <div key={cn.id} className="iv-trow"><span>Credit note {cn.creditNo}</span><span>-{amt(cn.amount)}</span></div>
+        ))}
+        {(i.payments ?? []).map((p) => (
+          <div key={p.id} className="iv-trow"><span>Paid {date(p.paidOn)} · {label(p.method)}</span><span>-{amt(p.amount)}</span></div>
+        ))}
+        {settled && <div className="iv-grand"><span>Balance due</span><span>{money(i.balance, i.currency)}</span></div>}
+      </div>
 
-      {(i.notes || L?.closing) && (
-        <section className="is-notes">
-          {i.notes && <p>{i.notes}</p>}
-          {L?.closing && <p>{L.closing}</p>}
+      {bankRows.length > 0 && (
+        <section className="iv-pay">
+          <div className="iv-lbl iv-paylbl"><Icon n="bank" size="sm" /> Payment details</div>
+          <div className="iv-paygrid">
+            {bankRows.map(([k, v]) => (
+              <div key={k}><div className="iv-mut iv-sm">{k}</div><b>{v}</b></div>
+            ))}
+          </div>
         </section>
       )}
 
-      <section className="is-sign">
-        <div className="is-thanks">Thank you for your business.</div>
-        <div className="is-signbox">
-          {L?.seal && <img src={L.seal} alt="Company seal" className="is-seal" />}
-          <div className="is-line" />
-          <b>{L?.signatory || 'Authorised signatory'}</b>
-          <div className="mut">{L?.signatoryTitle || 'For ' + c.name}</div>
-        </div>
-      </section>
+      {i.notes && <p className="iv-mut" style={{ margin: 0 }}>{i.notes}</p>}
 
-      <footer className="is-foot">{[c.name, c.website, c.email, c.phone].filter(Boolean).join('  ·  ')}</footer>
+      <footer className="iv-foot">
+        <div className="iv-mut iv-sm">Please quote {i.invoiceNo} with your transfer.</div>
+        {L?.seal && <img src={L.seal} alt="Company seal" className="iv-seal" />}
+      </footer>
     </div>
   );
 }
