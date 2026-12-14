@@ -298,3 +298,244 @@ export function ClientWise() {
     </div>
   );
 }
+
+// ---------- VAT, receivables ageing and sales ----------
+
+const monthName = (m: string) => new Date(`${m}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' });
+
+type VatRow = { month: string; taxable: string; output: string; input: string; net: string };
+type VatDoc = { kind: string; invoiceId: string; no: string; date: string; party: string; rate: string; taxable: string; vat: string; total: string };
+
+/** Output VAT on invoices (less credit notes) against input VAT, month by month. */
+export function VatReport() {
+  const [from, setFrom] = useState(yearStart());
+  const [to, setTo] = useState(today());
+  const q = useQ<{ months: VatRow[]; totals: Omit<VatRow, 'month'>; documents: VatDoc[] }>(['vat', from, to], '/accounting/vat', { from, to });
+  const ref = useEnter(q.data);
+  const nav = useNavigate();
+  return (
+    <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <PageHead title="VAT" sub="Output VAT on invoices issued, less credit notes, against input VAT booked to the Input VAT Receivable ledgers.">
+        <ExportButtons path="/accounting/vat" name={`vat-${from}-${to}`} query={{ from, to }} />
+      </PageHead>
+      <div className="toolbar" data-a><DateRange from={from} to={to} onChange={(f, t) => (setFrom(f), setTo(t))} /></div>
+      <Loading q={q}>
+        {() => {
+          const t = q.data!.totals;
+          const net = Number(t.net);
+          return (
+            <>
+              <div className="kpis">
+                <Kpi icon="chart" tone="p" value={money(t.taxable)} label="Taxable sales" />
+                <Kpi icon="upload" tone="r" value={money(t.output)} label="Output VAT" />
+                <Kpi icon="download" tone="g" value={money(t.input)} label="Input VAT" />
+                <Kpi icon="money" tone={net >= 0 ? 'o' : 'g'} value={money(Math.abs(net))} label={net >= 0 ? 'VAT payable' : 'VAT refundable'} />
+              </div>
+              <Card title="By month" flat>
+                {q.data!.months.length === 0 ? (
+                  <Empty icon="chart" title="No VAT in this period" />
+                ) : (
+                  <div className="tw fit">
+                    <table>
+                      <thead><tr><th>Month</th><th className="r">Taxable</th><th className="r">Output VAT</th><th className="r">Input VAT</th><th className="r">Net</th></tr></thead>
+                      <tbody>
+                        {q.data!.months.map((m) => (
+                          <tr key={m.month}><td>{monthName(m.month)}</td><td className="r">{amt(m.taxable)}</td><td className="r">{amt(m.output)}</td><td className="r">{amt(m.input)}</td><td className="r"><b>{amt(m.net)}</b></td></tr>
+                        ))}
+                        <tr className="tot"><td>Total</td><td className="r">{amt(t.taxable)}</td><td className="r">{amt(t.output)}</td><td className="r">{amt(t.input)}</td><td className="r">{amt(t.net)}</td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Card>
+              {q.data!.documents.length > 0 && (
+                <Card title="Invoices and credit notes with VAT" flat>
+                  <Paged items={q.data!.documents} size={25}>
+                    {(rows) => (
+                      <div className="tw">
+                        <table>
+                          <thead><tr><th>Date</th><th>Document</th><th>Customer</th><th className="r">Rate</th><th className="r">Taxable</th><th className="r">VAT</th><th className="r">Total</th></tr></thead>
+                          <tbody>
+                            {rows.map((d) => (
+                              <tr key={`${d.kind}-${d.no}`} className="cl" onClick={() => nav(`/staff/accounting/invoices/${d.invoiceId}`)}>
+                                <td>{date(d.date)}</td><td><b>{d.no}</b> {d.kind === 'credit_note' && <span className="pill mu">Credit note</span>}</td><td>{d.party}</td><td className="r">{Number(d.rate)}%</td><td className="r">{amt(d.taxable)}</td><td className="r">{amt(d.vat)}</td><td className="r">{amt(d.total)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </Paged>
+                </Card>
+              )}
+            </>
+          );
+        }}
+      </Loading>
+    </div>
+  );
+}
+
+type Buckets = { current: string; d30: string; d60: string; d90: string; over90: string; total: string };
+const BUCKET_COLS: Array<[keyof Buckets, string]> = [['current', 'Not due'], ['d30', '1–30 days'], ['d60', '31–60 days'], ['d90', '61–90 days'], ['over90', 'Over 90 days']];
+
+/** What clients owe, by how long it is overdue. */
+export function Ageing() {
+  const [asOf, setAsOf] = useState(today());
+  const q = useQ<{ totals: Buckets; parties: Array<Buckets & { party: string; organisationId: string | null }>; invoices: Array<{ id: string; invoiceNo: string; issueDate: string; dueDate: string; party: string; total: string; balance: string; daysOverdue: number; bucket: keyof Buckets }> }>(['ageing', asOf], '/accounting/ageing', { asOf });
+  const ref = useEnter(q.data);
+  const nav = useNavigate();
+  const [show, setShow] = useState<'clients' | 'invoices'>('clients');
+  return (
+    <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <PageHead title="Receivables ageing" sub="Open invoice balances by days past the due date. Payments and credit notes after the date are not counted.">
+        <ExportButtons path="/accounting/ageing" name={`receivables-ageing-${asOf}`} query={{ asOf }} />
+      </PageHead>
+      <div className="toolbar" data-a>
+        <span className="mut">As of</span>
+        <DateInput className="inp" value={asOf} onChange={(e) => setAsOf(e.target.value)} aria-label="As of" />
+        <button type="button" className={`chip${show === 'clients' ? ' on' : ''}`} onClick={() => setShow('clients')}>By client</button>
+        <button type="button" className={`chip${show === 'invoices' ? ' on' : ''}`} onClick={() => setShow('invoices')}>By invoice</button>
+      </div>
+      <Loading q={q}>
+        {() => {
+          const t = q.data!.totals;
+          return (
+            <>
+              <div className="kpis">
+                <Kpi icon="money" tone="p" value={money(t.total)} label="Owed to us" />
+                <Kpi icon="check" tone="g" value={money(t.current)} label="Not due yet" />
+                <Kpi icon="clock" tone="o" value={money(Number(t.d30) + Number(t.d60))} label="1–60 days overdue" />
+                <Kpi icon="x" tone="r" value={money(Number(t.d90) + Number(t.over90))} label="Over 60 days" />
+              </div>
+              <Card flat>
+                {q.data!.invoices.length === 0 ? (
+                  <Empty icon="check" title="Nothing owed on this date" />
+                ) : show === 'clients' ? (
+                  <div className="tw">
+                    <table>
+                      <thead><tr><th>Client</th>{BUCKET_COLS.map(([, l]) => <th key={l} className="r">{l}</th>)}<th className="r">Total</th></tr></thead>
+                      <tbody>
+                        {q.data!.parties.map((p) => (
+                          <tr key={p.organisationId ?? p.party} className={p.organisationId ? 'cl' : undefined} onClick={() => p.organisationId && nav(`/staff/clients/${p.organisationId}`)}>
+                            <td><b>{p.party}</b></td>
+                            {BUCKET_COLS.map(([k]) => <td key={k} className="r">{Number(p[k]) ? <span className={k === 'over90' || k === 'd90' ? 'pill bd' : undefined}>{amt(p[k])}</span> : '–'}</td>)}
+                            <td className="r"><b>{amt(p.total)}</b></td>
+                          </tr>
+                        ))}
+                        <tr className="tot"><td>Total</td>{BUCKET_COLS.map(([k]) => <td key={k} className="r">{amt(t[k])}</td>)}<td className="r">{amt(t.total)}</td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <Paged items={q.data!.invoices} size={25}>
+                    {(rows) => (
+                      <div className="tw">
+                        <table>
+                          <thead><tr><th>Invoice</th><th>Client</th><th>Due</th><th className="r">Days overdue</th><th className="r">Total</th><th className="r">Balance</th></tr></thead>
+                          <tbody>
+                            {rows.map((r) => (
+                              <tr key={r.id} className="cl" onClick={() => nav(`/staff/accounting/invoices/${r.id}`)}>
+                                <td><b>{r.invoiceNo}</b></td><td>{r.party}</td><td>{date(r.dueDate)}</td>
+                                <td className="r">{r.daysOverdue ? <span className={r.daysOverdue > 60 ? 'pill bd' : 'pill wa'}>{r.daysOverdue}</span> : 'Not due'}</td>
+                                <td className="r">{amt(r.total)}</td><td className="r"><b>{amt(r.balance)}</b></td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </Paged>
+                )}
+              </Card>
+            </>
+          );
+        }}
+      </Loading>
+    </div>
+  );
+}
+
+/** Sales before VAT, less credit notes: by month, client and item. */
+export function SalesReport() {
+  const [from, setFrom] = useState(yearStart());
+  const [to, setTo] = useState(today());
+  const q = useQ<{
+    totals: { invoices: number; net: string; vat: string; credits: string; gross: string };
+    months: Array<{ month: string; invoices: number; net: string; vat: string; credits: string }>;
+    clients: Array<{ party: string; organisationId: string | null; invoices: number; net: string; received: string; balance: string }>;
+    items: Array<{ item: string; ledger: string | null; lines: number; quantity: string | null; net: string }>;
+  }>(['sales', from, to], '/accounting/sales', { from, to });
+  const ref = useEnter(q.data);
+  const nav = useNavigate();
+  return (
+    <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <PageHead title="Sales" sub="Invoiced sales before VAT, less credit notes.">
+        <ExportButtons path="/accounting/sales" name={`sales-${from}-${to}`} query={{ from, to }} />
+      </PageHead>
+      <div className="toolbar" data-a><DateRange from={from} to={to} onChange={(f, t) => (setFrom(f), setTo(t))} /></div>
+      <Loading q={q}>
+        {() => {
+          const d = q.data!;
+          return (
+            <>
+              <div className="kpis">
+                <Kpi icon="chart" tone="p" value={money(d.totals.net)} label="Net sales" />
+                <Kpi icon="doc" tone="b" value={d.totals.invoices} label="Invoices" />
+                <Kpi icon="money" tone="o" value={money(d.totals.vat)} label="VAT charged" />
+                <Kpi icon="x" tone="r" value={money(d.totals.credits)} label="Credit notes" />
+              </div>
+              <Card title="By month">
+                {d.months.length === 0 ? (
+                  <Empty icon="chart" title="No sales in this period" />
+                ) : (
+                  <div style={{ width: '100%', height: 220 }}>
+                    <ResponsiveContainer>
+                      <BarChart data={d.months.map((m) => ({ name: monthName(m.month), net: Number(m.net) }))} margin={{ left: -10 }}>
+                        <CartesianGrid vertical={false} stroke="#EEF1F9" />
+                        <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                        <YAxis tick={{ fontSize: 11 }} />
+                        <Tooltip />
+                        <Bar dataKey="net" name="Net sales" fill="#4338CA" radius={[6, 6, 2, 2]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+              </Card>
+              <div className="g2">
+                <Card title="By client" flat>
+                  <div className="tw fit">
+                    <table>
+                      <thead><tr><th>Client</th><th className="r">Invoices</th><th className="r">Net sales</th><th className="r">Balance</th></tr></thead>
+                      <tbody>
+                        {d.clients.map((c) => (
+                          <tr key={c.organisationId ?? c.party} className={c.organisationId ? 'cl' : undefined} onClick={() => c.organisationId && nav(`/staff/clients/${c.organisationId}`)}>
+                            <td><b>{c.party}</b></td><td className="r">{c.invoices}</td><td className="r">{amt(c.net)}</td><td className="r">{Number(c.balance) ? amt(c.balance) : '–'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </Card>
+                <Card title="By item" flat>
+                  <div className="tw fit">
+                    <table>
+                      <thead><tr><th>Item</th><th className="r">Qty</th><th className="r">Net sales</th></tr></thead>
+                      <tbody>
+                        {d.items.map((x) => (
+                          <tr key={`${x.item}|${x.ledger}`}>
+                            <td><b>{x.item}</b> {x.ledger && x.ledger !== x.item && <span className="mut">{x.ledger}</span>}</td><td className="r">{x.quantity ? Number(x.quantity) : x.lines}</td><td className="r">{amt(x.net)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </Card>
+              </div>
+            </>
+          );
+        }}
+      </Loading>
+    </div>
+  );
+}

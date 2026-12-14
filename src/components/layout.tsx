@@ -87,6 +87,9 @@ export const ACCOUNTING_NAV: NavItem[] = [
       { label: 'Balance sheet', to: '/staff/accounting/reports/balance-sheet' },
       { label: 'Candidate-wise', to: '/staff/accounting/reports/candidate-wise' },
       { label: 'Client-wise', to: '/staff/accounting/reports/client-wise' },
+      { label: 'Sales', to: '/staff/accounting/reports/sales' },
+      { label: 'VAT', to: '/staff/accounting/reports/vat' },
+      { label: 'Receivables ageing', to: '/staff/accounting/reports/ageing' },
     ],
   },
 ];

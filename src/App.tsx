@@ -14,7 +14,7 @@ import { InvoiceItems } from './pages/staff/invoiceitems';
 import { LedgerBulk, VoucherBulk } from './pages/staff/bulk';
 import { CostCentres } from './pages/staff/costcentres';
 import { Bills, CashBank, DayBook, LedgerStatement, Ledgers, Reconciliation, Unders, VoucherDetail, VoucherNew, Vouchers } from './pages/staff/accounting';
-import { BalanceSheet, CandidateWise, ClientWise, ProfitLoss, TrialBalance } from './pages/staff/reports';
+import { Ageing, BalanceSheet, CandidateWise, ClientWise, ProfitLoss, SalesReport, TrialBalance, VatReport } from './pages/staff/reports';
 import { EditLocks, Lists, Periods, SettingsPage, UsersRoles } from './pages/staff/settings';
 import { CandidateCv, CvTemplates } from './pages/staff/cv';
 import { PortalCandidate, PortalCandidates, PortalHome, PortalInvoice, PortalInvoices, PortalPrivate, PortalSelection, PortalSelections, PortalTeam, PortalTemplate } from './pages/portal/portal';
@@ -97,6 +97,9 @@ export function App() {
         <Route path="accounting/reports/balance-sheet" element={<BalanceSheet />} />
         <Route path="accounting/reports/candidate-wise" element={<CandidateWise />} />
         <Route path="accounting/reports/client-wise" element={<ClientWise />} />
+        <Route path="accounting/reports/vat" element={<VatReport />} />
+        <Route path="accounting/reports/ageing" element={<Ageing />} />
+        <Route path="accounting/reports/sales" element={<SalesReport />} />
         <Route path="reports/*" element={<MoveToAccounting />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="settings/lists" element={<Lists />} />
