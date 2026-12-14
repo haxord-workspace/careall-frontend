@@ -251,7 +251,7 @@ export interface InvoiceData {
   receivableAccount?: string | null;
   incomeAccount?: string | null;
   lines: Array<{ id: string; lineNo: number; kind: string; description: string; amount: string; costId: string | null; accountId?: string | null; accountName?: string | null; costCentreId?: string | null; costCentre?: string | null; itemId?: string | null; quantity?: string | null; rate?: string | null }>;
-  organisation: { id?: string | null; name: string; shortName: string; contactName: string | null; contactEmail: string | null; contactPhone: string | null };
+  organisation: { id?: string | null; name: string; shortName: string; contactName: string | null; contactEmail: string | null; contactPhone: string | null; country?: string | null };
   partner: string | null;
   candidate: { refNo: string; fullName: string } | null;
   payment: null | { paidOn: string; method: string; reference: string | null; amount: string; account?: string };
@@ -260,7 +260,9 @@ export interface InvoiceData {
   balance: string;
   payments: Array<{ id: string; paidOn: string; method: string; reference: string | null; amount: string; account?: string; journalEntryId: string }>;
   creditNotes: Array<{ id: string; creditNo: string; issueDate: string; amount: string; taxAmount: string; reason: string; account?: string }>;
-  company: { name: string; address: string };
+  company: { name: string; address: string; phone?: string; email?: string; website?: string; logoUrl?: string | null };
+  /** Letter text, bank details, signer and seal (from Settings › Invoice letter). */
+  letter?: { intro: string; closing: string; signatory: string; signatoryTitle: string; bank: { holder: string; bank: string; account: string; branch: string; swift: string }; seal: string | null };
   vouchers: Array<{ id: string; entryNo: string; type: string; date: string }>;
   /** The client's report that they have paid outside the app (open until staff decide). */
   clientPaidAt?: string | null;
@@ -270,69 +272,123 @@ export interface InvoiceData {
 
 /** The printable invoice. Same layout for staff and clients. */
 export function InvoiceView({ i }: { i: InvoiceData }) {
+  const c = i.company;
+  const L = i.letter;
+  const lines = i.lines.filter((l) => l.kind !== 'tax');
+  const bank = L?.bank;
+  const hasBank = Boolean(bank && (bank.account || bank.bank));
   return (
-    <div className="inv" data-a>
-      <div className="ih">
-        <div>
-          <div className="brand" style={{ padding: 0, color: 'var(--ink)' }}>
-            <span className="logo">C</span>
-            <span>
-              {i.company.name}
-              <small style={{ color: 'var(--mut)' }}>{i.company.address}</small>
-            </span>
-          </div>
-        </div>
-        <div style={{ textAlign: 'right' }}>
-          <h2 style={{ fontSize: 26, fontWeight: 800, color: 'var(--p1)' }}>INVOICE</h2>
-          <b>{i.invoiceNo}</b>
-          <div className="mut">Issued {date(i.issueDate)} · Due {date(i.dueDate)}</div>
-          <Pill s={i.displayStatus} />
-        </div>
+    <div className="inv inv-letter" data-a>
+      <div className="lh-top">
+        {c.logoUrl ? <img src={c.logoUrl} alt={c.name} className="lh-logo" /> : <span className="lh-mark">{c.name.slice(0, 1)}</span>}
+        <span className="lh-name">{c.name}</span>
       </div>
-      <div className="g2" style={{ marginTop: 18 }}>
-        <div>
-          <div className="mut" style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase' }}>Bill to</div>
+      <div className="lh-body">
+        <h2 className="lh-title">INVOICE</h2>
+        <div className="lh-meta">
+          <div>Date: <b>{date(i.issueDate)}</b></div>
+          <div>Invoice No: <b>{i.invoiceNo}</b></div>
+          <div className="mut">Due: {date(i.dueDate)}</div>
+          <span className="noprint"><Pill s={i.displayStatus} /></span>
+        </div>
+        <div className="lh-to">
           <b>{i.organisation.name}</b>
+          {i.organisation.country && <b>{i.organisation.country}</b>}
           {i.partner && <div>{i.partner}</div>}
           {i.customerDetails && <div style={{ whiteSpace: 'pre-line' }}>{i.customerDetails}</div>}
           <div className="mut">{[i.organisation.contactName, i.organisation.contactEmail, i.organisation.contactPhone].filter(Boolean).join(' · ')}</div>
         </div>
-        {i.candidate && (
-          <div>
-            <div className="mut" style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase' }}>Candidate</div>
-            <b>{i.candidate.fullName}</b>
-            <div className="mut">{i.candidate.refNo}</div>
-          </div>
-        )}
-      </div>
-      <div className="tw" style={{ marginTop: 18 }}>
-        <table>
+        {L?.intro && <p>{L.intro}</p>}
+        <table className="lh-table">
           <thead>
-            <tr><th>#</th><th>Description</th><th className="r">Amount ({i.currency})</th></tr>
+            <tr><th>No</th><th>Description</th>{i.candidate && <th>Candidate</th>}<th className="r">Qty</th><th className="r">Rate</th><th className="r">Amount ({i.currency})</th></tr>
           </thead>
           <tbody>
-            {i.lines.filter((l) => l.kind !== 'tax').map((l) => (
-              <tr key={l.id}><td>{l.lineNo}</td><td>{l.description}</td><td className="r">{amt(l.amount)}</td></tr>
+            {lines.map((l, n) => (
+              <tr key={l.id}>
+                <td>{n + 1}</td>
+                <td>{l.description}</td>
+                {i.candidate && <td>{n === 0 ? <>{i.candidate.fullName} <span className="mut">{i.candidate.refNo}</span></> : ''}</td>}
+                <td className="r">{l.quantity ? Number(l.quantity) : 1}</td>
+                <td className="r">{amt(l.rate ?? l.amount)}</td>
+                <td className="r">{amt(l.amount)}</td>
+              </tr>
             ))}
-            <tr><td /><td className="r mut">Subtotal</td><td className="r">{amt(i.subtotal)}</td></tr>
-            <tr><td /><td className="r mut">VAT {Number(i.taxRate)}%</td><td className="r">{amt(i.taxAmount)}</td></tr>
-            <tr className="tot"><td /><td className="r">Total</td><td className="r">{money(i.total, i.currency)}</td></tr>
-            {(i.creditNotes ?? []).map((c) => (
-              <tr key={c.id}><td /><td className="r mut">Credit note {c.creditNo} ({date(c.issueDate)})</td><td className="r">-{amt(c.amount)}</td></tr>
+          </tbody>
+        </table>
+        <table className="lh-sum">
+          <tbody>
+            {Number(i.taxAmount) > 0 && <tr><td>Subtotal</td><td className="r">{amt(i.subtotal)}</td></tr>}
+            {Number(i.taxAmount) > 0 && <tr><td>VAT {Number(i.taxRate)}%</td><td className="r">{amt(i.taxAmount)}</td></tr>}
+            <tr className="tot"><td>Total</td><td className="r">{money(i.total, i.currency)}</td></tr>
+            {(i.creditNotes ?? []).map((cn) => (
+              <tr key={cn.id}><td className="mut">Credit note {cn.creditNo} ({date(cn.issueDate)})</td><td className="r">-{amt(cn.amount)}</td></tr>
             ))}
             {(i.payments ?? []).map((p) => (
-              <tr key={p.id}><td /><td className="r mut">Paid {date(p.paidOn)} by {label(p.method)}{p.reference ? ` (ref ${p.reference})` : ''}</td><td className="r">-{amt(p.amount)}</td></tr>
+              <tr key={p.id}><td className="mut">Paid {date(p.paidOn)} by {label(p.method)}{p.reference ? ` (ref ${p.reference})` : ''}</td><td className="r">-{amt(p.amount)}</td></tr>
             ))}
             {Number(i.paidAmount ?? 0) + Number(i.creditedAmount ?? 0) > 0 && (
-              <tr className="tot"><td /><td className="r">Balance due</td><td className="r">{money(i.balance, i.currency)}</td></tr>
+              <tr className="tot"><td>Balance due</td><td className="r">{money(i.balance, i.currency)}</td></tr>
             )}
           </tbody>
         </table>
+        {i.notes && <p className="mut">{i.notes}</p>}
+        {L?.closing && <p>{L.closing}</p>}
+        {hasBank && bank && (
+          <div className="lh-bank">
+            <b>Bank Details</b>
+            {bank.holder && <div>Account Holder Name: {bank.holder}</div>}
+            {bank.bank && <div>Bank Name: {bank.bank}</div>}
+            {bank.account && <div>Account Number: {bank.account}</div>}
+            {bank.branch && <div>Branch Name: {bank.branch}</div>}
+            {bank.swift && <div>SWIFT Code: {bank.swift}</div>}
+            <div className="mut">Please quote {i.invoiceNo} with your transfer.</div>
+          </div>
+        )}
+        <div className="lh-sign">
+          <div>
+            <div>Best regards,</div>
+            {L?.signatory && <div>{L.signatory}</div>}
+            {L?.signatoryTitle && <div className="mut">{L.signatoryTitle}</div>}
+            <div>{c.name}</div>
+          </div>
+          {L?.seal && <img src={L.seal} alt="Company seal" className="lh-seal" />}
+        </div>
       </div>
-      {i.notes && <p className="mut" style={{ marginTop: 14 }}>{i.notes}</p>}
-      <p className="mut" style={{ marginTop: 18, fontSize: 12, textAlign: 'center' }}>Please quote {i.invoiceNo} with your transfer.</p>
+      {(c.website || c.email || c.phone || c.address) && (
+        <div className="lh-foot">
+          {(c.website || c.email) && <span>{c.website}<br />{c.email}</span>}
+          {c.phone && <span>{c.phone.split(/\s*,\s*/).map((x) => <span key={x} style={{ display: 'block' }}>{x}</span>)}</span>}
+          {c.address && <span>{c.address}</span>}
+        </div>
+      )}
     </div>
   );
+}
+
+/** The invoice as plain text for WhatsApp or email, bank details included. */
+export function invoiceShareText(i: InvoiceData) {
+  const b = i.letter?.bank;
+  return [
+    `Invoice ${i.invoiceNo}`,
+    `To: ${i.organisation.name}${i.organisation.country ? `, ${i.organisation.country}` : ''}`,
+    i.candidate ? `Candidate: ${i.candidate.fullName} (${i.candidate.refNo})` : null,
+    `Date: ${date(i.issueDate)} · Due: ${date(i.dueDate)}`,
+    '',
+    ...i.lines.filter((l) => l.kind !== 'tax').map((l) => `${l.description}${l.quantity && Number(l.quantity) !== 1 ? ` × ${Number(l.quantity)}` : ''}: ${amt(l.amount)}`),
+    Number(i.taxAmount) > 0 ? `VAT ${Number(i.taxRate)}%: ${amt(i.taxAmount)}` : null,
+    `Total: ${money(i.total, i.currency)}`,
+    Number(i.paidAmount ?? 0) + Number(i.creditedAmount ?? 0) > 0 ? `Balance due: ${money(i.balance, i.currency)}` : null,
+    ...(b && (b.account || b.bank)
+      ? ['', 'Bank Details', b.holder && `Account Holder Name: ${b.holder}`, b.bank && `Bank Name: ${b.bank}`, b.account && `Account Number: ${b.account}`, b.branch && `Branch Name: ${b.branch}`, b.swift && `SWIFT Code: ${b.swift}`]
+      : []),
+    '',
+    `Please quote ${i.invoiceNo} with your payment.`,
+    '',
+    'Best regards,',
+    i.letter?.signatory || null,
+    i.company.name,
+  ].filter((x): x is string => typeof x === 'string').join('\n');
 }
 
 export function InvoiceDetail() {
@@ -355,20 +411,7 @@ export function InvoiceDetail() {
         // Once money or a credit note is on it, an invoice is corrected with a credit note, not edited or voided.
         const settledSome = Number(i.paidAmount ?? 0) + Number(i.creditedAmount ?? 0) > 0;
         const editable = ['draft', 'sent'].includes(i.status) && !settledSome;
-        const shareText = [
-          `Invoice ${i.invoiceNo}`,
-          `Bill to: ${i.organisation.name}`,
-          i.candidate ? `Candidate: ${i.candidate.fullName} (${i.candidate.refNo})` : null,
-          `Issued: ${date(i.issueDate)} · Due: ${date(i.dueDate)}`,
-          '',
-          ...i.lines.filter((l) => l.kind !== 'tax').map((l) => `${l.description}: ${amt(l.amount)}`),
-          `VAT ${Number(i.taxRate)}%: ${amt(i.taxAmount)}`,
-          `Total: ${money(i.total, i.currency)}`,
-          `Status: ${label(i.displayStatus)}`,
-          '',
-          `Please quote ${i.invoiceNo} with your payment.`,
-          i.company.name,
-        ].filter((x) => x !== null).join('\n');
+        const shareText = invoiceShareText(i);
         return (
           <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
             <div className="crumb noprint" data-a>
@@ -380,7 +423,7 @@ export function InvoiceDetail() {
               {i.status === 'sent' && can('invoices', 'edit') && <Btn kind="g" icon="money" onClick={() => setModal('pay')}>Record payment</Btn>}
               {i.status === 'sent' && can('invoices', 'edit') && <Btn icon="doc" onClick={() => setModal('credit')}>Credit note</Btn>}
               {editable && can('invoices', 'delete') && <Btn kind="d" icon="x" disabled={locked} onClick={() => setModal('void')}>Void</Btn>}
-              <Btn icon="print" onClick={() => window.print()}>Print or save PDF</Btn>
+              <Btn icon="print" onClick={() => window.print()}>Download PDF / print</Btn>
               <ShareButton small={false} title={`Invoice ${i.invoiceNo}`} text={shareText} />
               {i.placementId && <Link className="btn s" to={`/staff/processing/${i.placementId}`}>Placement</Link>}
             </div>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { FileDrop, LogoImg } from '../../components/files';
+import { FileDrop, LogoImg, SecureImg } from '../../components/files';
 import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, Select, useEnter, useM, useQ, useToast, Paged, DateInput } from '../../components/ui';
 import { Flag } from '../../components/flag';
 import { del, patch, post, put } from '../../lib/api';
@@ -49,6 +49,35 @@ export function SettingsPage() {
                     {(s.branding?.logoUrl || s.company.logo_file_id) && <LogoImg src={s.branding?.logoUrl} fileId={s.company.logo_file_id} alt="Current logo" style={{ height: 48, marginTop: 10, borderRadius: 10 }} />}
                   </div>
                 </SettingCard>
+                {s.invoice_letter && (() => {
+                  const L = s.invoice_letter;
+                  const setL = (patch: Record<string, unknown>) => set('invoice_letter', { ...L, ...patch });
+                  const setB = (k: string, v: string) => setL({ bank: { ...L.bank, [k]: v } });
+                  return (
+                    <SettingCard k="invoice_letter" title="Invoice letter, bank details and seal" value={L}>
+                      <div className="fg">
+                        <Field label="Opening text" span hint="{invoiceNo} is replaced by the invoice number"><textarea value={L.intro} onChange={(e) => setL({ intro: e.target.value })} /></Field>
+                        <Field label="Closing text" span><textarea value={L.closing} onChange={(e) => setL({ closing: e.target.value })} /></Field>
+                        <Field label="Signed by"><input value={L.signatory} onChange={(e) => setL({ signatory: e.target.value })} /></Field>
+                        <Field label="Title (optional)"><input value={L.signatory_title} onChange={(e) => setL({ signatory_title: e.target.value })} /></Field>
+                        <Field label="Account holder name"><input value={L.bank.holder} onChange={(e) => setB('holder', e.target.value)} /></Field>
+                        <Field label="Bank name"><input value={L.bank.bank} onChange={(e) => setB('bank', e.target.value)} /></Field>
+                        <Field label="Account number"><input value={L.bank.account} onChange={(e) => setB('account', e.target.value)} /></Field>
+                        <Field label="Branch name"><input value={L.bank.branch} onChange={(e) => setB('branch', e.target.value)} /></Field>
+                        <Field label="SWIFT code"><input value={L.bank.swift} onChange={(e) => setB('swift', e.target.value.toUpperCase())} /></Field>
+                      </div>
+                      <div style={{ marginTop: 12 }}>
+                        <FileDrop kind="document" image accept="image/png,image/jpeg,image/webp" label="Company seal" hint="PNG with a white or clear background works best. Stored privately and only added to invoices." previewId={L.seal_file_id} onUploaded={(id) => setL({ seal_file_id: id })} />
+                        {L.seal_file_id && (
+                          <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginTop: 10 }}>
+                            <span style={{ height: 90, display: "inline-block" }} className="seal-prev"><SecureImg id={L.seal_file_id} alt="Current seal" /></span>
+                            <Btn small kind="d" icon="x" onClick={() => setL({ seal_file_id: null })}>Remove seal</Btn>
+                          </div>
+                        )}
+                      </div>
+                    </SettingCard>
+                  );
+                })()}
                 <SettingCard k="tax" title="Tax" value={{ rate: Number(s.tax.rate), base: s.tax.base }}>
                   <div className="fg">
                     <Field label="Default rate %"><input inputMode="decimal" value={s.tax.rate} onChange={(e) => set('tax', { ...s.tax, rate: e.target.value })} /></Field>
