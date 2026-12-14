@@ -10,7 +10,6 @@ import { CandidateNew } from './pages/staff/candidateNew';
 import { Costs, Guarantee, PlacementDetail, ProcessingBoard } from './pages/staff/processing';
 import { AgentDetail, Agents, ClientDetail, Clients } from './pages/staff/clients';
 import { InvoiceDetail, Invoices } from './pages/staff/invoices';
-import { InvoiceItems } from './pages/staff/invoiceitems';
 import { LedgerBulk, VoucherBulk } from './pages/staff/bulk';
 import { CostCentres } from './pages/staff/costcentres';
 import { Bills, CashBank, DayBook, LedgerStatement, Ledgers, Reconciliation, Unders, VoucherDetail, VoucherNew, Vouchers } from './pages/staff/accounting';
@@ -73,7 +72,6 @@ export function App() {
         <Route path="clients" element={<Clients />} />
         <Route path="clients/:id" element={<ClientDetail />} />
         <Route path="accounting/invoices" element={<Invoices />} />
-        <Route path="accounting/invoice-items" element={<InvoiceItems />} />
         <Route path="accounting/invoices/:id" element={<InvoiceDetail />} />
         <Route path="invoices" element={<MoveToAccounting />} />
         <Route path="invoices/:id" element={<MoveToAccounting />} />

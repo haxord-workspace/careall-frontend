@@ -596,6 +596,7 @@ export function Ledgers() {
   const q = useQ<Ledger[]>(['ledgers'], '/accounting/ledgers');
   const [edit, setEdit] = useState<Ledger | null | 'new'>(null);
   const [view, setView] = useState<Ledger | null>(null);
+  const [gone, setGone] = useState<Ledger | null>(null);
   const [search, setSearch] = useState('');
   const [type, setType] = useState('');
   const { can } = useAuth();
@@ -651,6 +652,7 @@ export function Ledgers() {
                               <td onClick={(e) => e.stopPropagation()} style={{ whiteSpace: 'nowrap' }}>
                                 <Btn small kind="ghost" icon="eye" onClick={() => setView(l)}>View</Btn>
                                 {can('accounting', 'edit') && <Btn small kind="ghost" icon="edit" onClick={() => setEdit(l)}>Edit</Btn>}
+                                {can('accounting', 'delete') && <Btn small kind="ghost" icon="trash" onClick={() => setGone(l)} aria-label={`Delete ${l.name}`}>Delete</Btn>}
                               </td>
                             </tr>
                           ))}
@@ -666,7 +668,23 @@ export function Ledgers() {
       </Card>
       {view && <LedgerView l={view} onClose={() => setView(null)} onEdit={can('accounting', 'edit') ? () => (setView(null), setEdit(view)) : undefined} />}
       {edit && <LedgerModal l={edit === 'new' ? null : edit} existing={q.data ?? []} onClose={() => setEdit(null)} onDone={() => (setEdit(null), q.refetch())} />}
+      {gone && <DeleteLedgerModal l={gone} onClose={() => setGone(null)} onDone={() => (setGone(null), q.refetch())} />}
     </div>
+  );
+}
+
+/** Deletes a ledger that was never used. The server refuses ledgers with vouchers or ones the system posts to. */
+function DeleteLedgerModal({ l, onClose, onDone }: { l: Ledger; onClose: () => void; onDone: () => void }) {
+  const m = useM(() => del(`/accounting/ledgers/${l.id}`), { ok: `${l.name} deleted`, invalidate: [['ledgers'], ['unders']], onDone });
+  return (
+    <Modal title={`Delete ${l.name}?`} onClose={onClose} footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="d" icon="trash" busy={m.isPending} onClick={() => m.mutate(undefined)}>Delete ledger</Btn></>}>
+      <p style={{ margin: 0 }}>
+        <b>{l.code} · {l.name}</b> ({l.groupName}) will be removed from the chart of accounts. This cannot be undone.
+      </p>
+      <p className="mut" style={{ marginTop: 10 }}>
+        Only a ledger that was never used can be deleted. If it has vouchers, an opening balance, or is used by invoices, bills or a client, turn it off instead (Edit › Active): its history stays in the books.
+      </p>
+    </Modal>
   );
 }
 

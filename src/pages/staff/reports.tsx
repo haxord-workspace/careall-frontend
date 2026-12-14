@@ -456,7 +456,7 @@ export function Ageing() {
   );
 }
 
-/** Sales before VAT, less credit notes: by month, client and item. */
+/** Sales before VAT, less credit notes: by month, client and service. */
 export function SalesReport() {
   const [from, setFrom] = useState(yearStart());
   const [to, setTo] = useState(today());
@@ -464,7 +464,7 @@ export function SalesReport() {
     totals: { invoices: number; net: string; vat: string; credits: string; gross: string };
     months: Array<{ month: string; invoices: number; net: string; vat: string; credits: string }>;
     clients: Array<{ party: string; organisationId: string | null; invoices: number; net: string; received: string; balance: string }>;
-    items: Array<{ item: string; ledger: string | null; lines: number; quantity: string | null; net: string }>;
+    services: Array<{ description: string; ledger: string | null; lines: number; quantity: string | null; net: string }>;
   }>(['sales', from, to], '/accounting/sales', { from, to });
   const ref = useEnter(q.data);
   const nav = useNavigate();
@@ -517,14 +517,14 @@ export function SalesReport() {
                     </table>
                   </div>
                 </Card>
-                <Card title="By item" flat>
+                <Card title="By service" flat>
                   <div className="tw fit">
                     <table>
-                      <thead><tr><th>Item</th><th className="r">Qty</th><th className="r">Net sales</th></tr></thead>
+                      <thead><tr><th>Service</th><th className="r">Qty</th><th className="r">Net sales</th></tr></thead>
                       <tbody>
-                        {d.items.map((x) => (
-                          <tr key={`${x.item}|${x.ledger}`}>
-                            <td><b>{x.item}</b> {x.ledger && x.ledger !== x.item && <span className="mut">{x.ledger}</span>}</td><td className="r">{x.quantity ? Number(x.quantity) : x.lines}</td><td className="r">{amt(x.net)}</td>
+                        {d.services.map((x) => (
+                          <tr key={`${x.description}|${x.ledger}`}>
+                            <td><b>{x.description}</b> {x.ledger && x.ledger !== x.description && <span className="mut">{x.ledger}</span>}</td><td className="r">{x.quantity ? Number(x.quantity) : x.lines}</td><td className="r">{amt(x.net)}</td>
                           </tr>
                         ))}
                       </tbody>

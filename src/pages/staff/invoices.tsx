@@ -249,7 +249,7 @@ export interface InvoiceData {
   incomeAccountId?: string | null;
   receivableAccount?: string | null;
   incomeAccount?: string | null;
-  lines: Array<{ id: string; lineNo: number; kind: string; description: string; amount: string; costId: string | null; accountId?: string | null; accountName?: string | null; costCentreId?: string | null; costCentre?: string | null; itemId?: string | null; quantity?: string | null; rate?: string | null }>;
+  lines: Array<{ id: string; lineNo: number; kind: string; description: string; amount: string; costId: string | null; accountId?: string | null; accountName?: string | null; costCentreId?: string | null; costCentre?: string | null; quantity?: string | null; rate?: string | null }>;
   organisation: { id?: string | null; name: string; shortName: string; contactName: string | null; contactEmail: string | null; contactPhone: string | null; country?: string | null };
   partner: string | null;
   candidate: { refNo: string; fullName: string } | null;
@@ -548,33 +548,27 @@ function SentWarning() {
   );
 }
 
-/** A line is an item × quantity × rate. Lines for a candidate's unbilled cost keep the cost's own text and ledger instead. */
-type ILine = { itemId: string; qty: string; rate: string; costId: string | null; text: string; accountId: string };
-export type InvoiceItem = { id: string; name: string; incomeAccountId: string; defaultRate: string | null; isActive: boolean; ledgerCode: string; ledgerName: string };
+/** A line is a description × quantity × rate. The server credits fees (4000) or cost recoveries (4100); older lines keep their own ledger. */
+type ILine = { qty: string; rate: string; costId: string | null; text: string; accountId: string };
 type Unbilled = { placementId: string; candidateId: string; organisationId: string; organisation: string; candidateRef: string; candidateName: string; unbilledCosts: string };
 type PreviewCost = { id: string; category: string; amountUsd: string; incurredOn: string; reimbursable: boolean };
 const okMoney = (s: string) => /^\d+(\.\d{1,2})?$/.test(s.trim());
 const okQty = (s: string) => /^\d+(\.\d{1,2})?$/.test(s.trim()) && Number(s) > 0;
-const blankILine = (): ILine => ({ itemId: '', qty: '1', rate: '', costId: null, text: '', accountId: '' });
+const blankILine = (): ILine => ({ qty: '1', rate: '', costId: null, text: '', accountId: '' });
 /** Line amount in cents, rounded like the server (half up). */
 const lineCents = (l: ILine) => (okMoney(l.rate) && okQty(l.qty) ? Math.round(Math.round(Number(l.rate) * 100) * Number(l.qty)) : 0);
 
 /**
  * The one invoice form (new and edit). Candidate and client are optional. Choosing a candidate who is ready to bill
  * makes it that placement's invoice: the client is set and the fee line and unbilled costs are filled in.
- * Each line is an item (which knows its income ledger) × quantity × rate. One cost centre covers the whole invoice.
+ * Each line is a description × quantity × rate. One cost centre covers the whole invoice.
  */
 function InvoiceForm({ i, presetCandidate, onClose, onDone }: { i?: InvoiceData; presetCandidate?: string; onClose: () => void; onDone: (id: string) => void }) {
   const orgs = useQ<Array<{ id: string; name: string }>>(['organisations'], '/organisations');
   const cands = useQ<{ items: Array<{ id: string; fullName: string; refNo: string }> }>(['candidates', 'all'], '/candidates', { limit: 200 });
   const ready = useQ<Unbilled[]>(['unbilled'], '/invoices/unbilled');
-  const setup = useQ<{ items: InvoiceItem[]; vatRate: string }>(['invoice-setup'], '/invoices/setup');
-  const items = setup.data?.items ?? [];
+  const setup = useQ<{ vatRate: string }>(['invoice-setup'], '/invoices/setup');
   const L = useInvoiceLedgers();
-  const income = L.income;
-  const feeLedger = income.find((l) => l.code === '4000')?.id ?? '';
-  const recovLedger = income.find((l) => l.code === '4100')?.id ?? feeLedger;
-  const feeItem = items.find((x) => x.incomeAccountId === feeLedger) ?? items[0];
   const isPlacementEdit = i?.kind === 'placement';
   const [candidateId, setCandidateId] = useState(i?.candidateId ?? '');
   const [placementId, setPlacementId] = useState(i?.placementId ?? '');
@@ -591,17 +585,17 @@ function InvoiceForm({ i, presetCandidate, onClose, onDone }: { i?: InvoiceData;
     i
       ? i.lines
           .filter((l) => l.kind !== 'tax')
-          .map((l) => ({ itemId: l.itemId ?? '', qty: l.quantity ? String(Number(l.quantity)) : '1', rate: l.rate ?? l.amount, costId: l.costId, text: l.itemId ? '' : l.description, accountId: l.itemId ? '' : (l.accountId ?? '') }))
+          .map((l) => ({ qty: l.quantity ? String(Number(l.quantity)) : '1', rate: l.rate ?? l.amount, costId: l.costId, text: l.description, accountId: l.accountId ?? '' }))
       : [blankILine()],
   );
   const [spare, setSpare] = useState<PreviewCost[]>([]);
   // Unbilled costs of the placement that are not on the invoice yet, to add with one click.
-  const costLine = (c: PreviewCost): ILine => ({ itemId: '', qty: '1', rate: c.amountUsd, costId: c.id, text: c.incurredOn ? `${c.category} (${c.incurredOn})` : c.category, accountId: recovLedger });
+  const costLine = (c: PreviewCost): ILine => ({ qty: '1', rate: c.amountUsd, costId: c.id, text: c.incurredOn ? `${c.category} (${c.incurredOn})` : c.category, accountId: '' });
   const loadSpare = (pid: string, fill: boolean) =>
     get<{ placementFee: string; costs: PreviewCost[] }>(`/invoices/preview/${pid}`).then((p) => {
       if (fill) {
         const fee = Number(p.placementFee) > 0 ? p.placementFee : '';
-        setLines([{ ...blankILine(), itemId: feeItem?.id ?? '', rate: fee }, ...p.costs.filter((c) => c.reimbursable).map(costLine)]);
+        setLines([{ ...blankILine(), text: 'Placement fee', rate: fee }, ...p.costs.filter((c) => c.reimbursable).map(costLine)]);
         setSpare(p.costs.filter((c) => !c.reimbursable));
       } else setSpare(p.costs);
     });
@@ -609,11 +603,6 @@ function InvoiceForm({ i, presetCandidate, onClose, onDone }: { i?: InvoiceData;
     if (isPlacementEdit && i?.placementId) void loadSpare(i.placementId, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // Older lines saved without an item keep their own text and ledger; give a ledger to any that had none.
-  useEffect(() => {
-    if (!feeLedger || !i) return;
-    setLines((ls) => ls.map((l) => (l.itemId || l.accountId ? l : { ...l, accountId: l.costId ? recovLedger : (i?.incomeAccountId ?? feeLedger) })));
-  }, [feeLedger, recovLedger, i?.incomeAccountId]);
   const pickClient = (id: string) => {
     setOrgId(id);
     if (!billToTouched) setBillTo(id ? L.forClient(id) : '');
@@ -637,14 +626,10 @@ function InvoiceForm({ i, presetCandidate, onClose, onDone }: { i?: InvoiceData;
   };
   // "Ready to bill" › Create invoice opens the form with that candidate chosen.
   useEffect(() => {
-    if (presetCandidate && ready.data && feeLedger && setup.data && !candidateId) pickCandidate(presetCandidate);
+    if (presetCandidate && ready.data && !candidateId) pickCandidate(presetCandidate);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [presetCandidate, ready.data, feeLedger, setup.data]);
+  }, [presetCandidate, ready.data]);
   const setLine = (n: number, p: Partial<ILine>) => setLines(lines.map((x, j) => (j === n ? { ...x, ...p } : x)));
-  const pickItem = (n: number, id: string) => {
-    const it = items.find((x) => x.id === id);
-    setLine(n, { itemId: id, ...(it?.defaultRate && !lines[n].rate ? { rate: String(Number(it.defaultRate)) } : {}) });
-  };
   const placed = Boolean(placementId);
   const billToName = L.billTo.find((o) => o.value === billTo)?.label ?? null;
   const body = {
@@ -661,11 +646,7 @@ function InvoiceForm({ i, presetCandidate, onClose, onDone }: { i?: InvoiceData;
     costCentreId: cc || null,
     notes: notes.trim() || null,
     receivableAccountId: billTo || null,
-    lines: lines.map((l) =>
-      l.itemId
-        ? { itemId: l.itemId, quantity: l.qty.trim(), rate: l.rate.trim(), costCentreId: cc || null, costId: l.costId }
-        : { description: l.text, accountId: l.accountId, quantity: l.qty.trim(), rate: l.rate.trim(), costCentreId: cc || null, costId: l.costId },
-    ),
+    lines: lines.map((l) => ({ description: l.text.trim(), accountId: l.accountId || null, quantity: l.qty.trim(), rate: l.rate.trim(), costCentreId: cc || null, costId: l.costId })),
   };
   const m = useM<void, { id?: string; entryNo?: string | null }>(() => (i ? patch(`/invoices/${i.id}`, body) : post('/invoices/general', body)), {
     ok: (r) => (i ? (r.entryNo ? `Invoice updated. New sales voucher ${r.entryNo} posted.` : 'Invoice updated') : 'Draft invoice created'),
@@ -675,13 +656,12 @@ function InvoiceForm({ i, presetCandidate, onClose, onDone }: { i?: InvoiceData;
   const subtotal = lines.reduce((a, l) => a + lineCents(l), 0) / 100;
   const shownRate = taxRate.trim() || setup.data?.vatRate || '';
   const customerOk = placed || isPlacementEdit || Boolean(orgId) || Boolean(billTo);
-  const linesOk = lines.length > 0 && lines.every((l) => (l.itemId || (l.text && l.accountId)) && okQty(l.qty) && okMoney(l.rate) && lineCents(l) > 0);
+  const linesOk = lines.length > 0 && lines.every((l) => l.text.trim() && okQty(l.qty) && okMoney(l.rate) && lineCents(l) > 0);
   const taxOk = !applyTax || !taxRate.trim() || /^\d{1,2}(\.\d{1,2})?$/.test(taxRate.trim());
   const candOpts = (cands.data?.items ?? []).map((c) => {
     const r = (ready.data ?? []).find((u) => u.candidateId === c.id);
     return { value: c.id, label: c.fullName, hint: r ? `${c.refNo} · ready to bill ${r.organisation}` : c.refNo };
   });
-  const itemOpts = items.filter((x) => x.isActive).map((x) => ({ value: x.id, label: x.name, hint: x.ledgerName }));
   return (
     <Modal
       wide
@@ -710,18 +690,13 @@ function InvoiceForm({ i, presetCandidate, onClose, onDone }: { i?: InvoiceData;
         <Field label="Issue date"><DateInput value={issueDate} onChange={(e) => setIssueDate(e.target.value)} /></Field>
         <Field label="Due date (optional)" hint="Empty uses the payment terms"><DateInput value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></Field>
       </div>
-      <h4 style={{ margin: '16px 0 8px' }}>Items</h4>
-      {items.length === 0 && !setup.isLoading && <p className="mut">Add invoice items first (Invoices › Items).</p>}
+      <h4 style={{ margin: '16px 0 8px' }}>Lines</h4>
       <div className="inv-lines">
-        <div className="inv-line inv-lh"><span>Item</span><span className="r">Qty</span><span className="r">Rate</span><span className="r">Amount</span><span /></div>
+        <div className="inv-line inv-lh"><span>Description</span><span className="r">Qty</span><span className="r">Rate</span><span className="r">Amount</span><span /></div>
         {lines.map((l, n) => (
           <div key={n} className="inv-line">
             <div className="inv-desc">
-              {l.itemId || !l.text ? (
-                <Select className="inp" value={l.itemId} onChange={(v) => pickItem(n, v)} aria-label={`Line ${n + 1} item`} placeholder="Choose item" options={itemOpts} />
-              ) : (
-                <span className="inp" style={{ display: 'flex', alignItems: 'center', gap: 6, overflow: 'hidden' }} title={l.text}>{l.text}</span>
-              )}
+              <input className="inp" value={l.text} maxLength={300} placeholder="e.g. Placement fee, Visa processing…" onChange={(e) => setLine(n, { text: e.target.value })} aria-label={`Line ${n + 1} description`} />
               {l.costId && <span className="pill mu">Unbilled cost</span>}
             </div>
             <input className="inp" style={{ textAlign: 'right' }} inputMode="decimal" value={l.qty} disabled={Boolean(l.costId)} onChange={(e) => setLine(n, { qty: e.target.value })} aria-label={`Line ${n + 1} quantity`} />
@@ -736,7 +711,7 @@ function InvoiceForm({ i, presetCandidate, onClose, onDone }: { i?: InvoiceData;
         ))}
       </div>
       <div className="toolbar" style={{ justifyContent: 'space-between', marginTop: 8 }}>
-        <Btn small kind="s" icon="plus" disabled={lines.length >= 200} onClick={() => setLines([...lines, blankILine()])}>Item</Btn>
+        <Btn small kind="s" icon="plus" disabled={lines.length >= 200} onClick={() => setLines([...lines, blankILine()])}>Line</Btn>
         <span>Subtotal <b>{amt(subtotal)}</b></span>
       </div>
       {spare.length > 0 && (
