@@ -38,17 +38,15 @@ export function Invoices() {
   const { can } = useAuth();
   const nav = useNavigate();
   const ref = useEnter(tab);
-  const [newOpen, setNewOpen] = useState<'' | 'new' | 'bulk' | 'receipt'>('');
+  const [newOpen, setNewOpen] = useState<'' | 'new' | 'bulk'>('');
   const [preset, setPreset] = useState('');
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <PageHead title="Invoices" sub="Candidate invoices (placement fee, costs Careall paid, and VAT) and other invoices such as office services. One receipt can settle several invoices, in part or in full.">
-        {can('invoices', 'edit') && <Btn kind="g" icon="money" onClick={() => setNewOpen('receipt')}>Receive payment</Btn>}
+      <PageHead title="Invoices" sub="Candidate invoices (placement fee, costs Careall paid, and VAT) and other invoices such as office services.">
         {can('invoices', 'create') && <Btn kind="s" icon="plus" onClick={() => setNewOpen('bulk')}>Multiple entry</Btn>}
         {can('invoices', 'create') && <Btn kind="p" icon="plus" onClick={() => (setPreset(''), setNewOpen('new'))}>New invoice</Btn>}
       </PageHead>
       {newOpen === 'bulk' && <BulkInvoiceModal onClose={() => setNewOpen('')} onDone={() => (setNewOpen(''), setSp({ status: 'draft' }), list.refetch(), unbilled.refetch())} />}
-      {newOpen === 'receipt' && <ReceiptModal onClose={() => setNewOpen('')} onDone={() => (setNewOpen(''), list.refetch())} />}
       {newOpen === 'new' && <InvoiceForm presetCandidate={preset} onClose={() => setNewOpen('')} onDone={(id) => nav(`/staff/accounting/invoices/${id}`)} />}
       <div className="toolbar" data-a>
         <Tabs
@@ -513,106 +511,6 @@ function PayModal({ i, onClose, onDone }: { i: InvoiceData; onClose: () => void;
 
 type OpenInv = { id: string; invoiceNo: string; issueDate: string; dueDate: string; total: string; balance: string; organisationId: string | null; party: string };
 type Adj = { accountId: string; amount: string; memo: string };
-
-/**
- * One receipt for several invoices. Tick the invoices and how much of each is paid. Adjustments are what the client
- * did not send (withholding tax kept, bank charges, discount), each charged to its ledger.
- */
-function ReceiptModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
-  const orgs = useQ<Array<{ id: string; name: string }>>(['organisations'], '/organisations');
-  const [org, setOrg] = useState('');
-  const open = useQ<OpenInv[]>(['open-invoices', org], '/invoices/open', { organisationId: org || undefined });
-  const cb = useQ<CashBank[]>(['cash-bank'], '/accounting/cash-bank');
-  const ledgers = useQ<Ledger[]>(['ledgers'], '/accounting/ledgers');
-  const adjLedgers = (ledgers.data ?? []).filter((l) => l.isActive && !l.cashBank && (l.type === 'expense' || l.type === 'asset' || l.type === 'liability'));
-  const [v, setV] = useState({ paidOn: today(), method: 'bank_transfer', receivedIntoAccountId: '', reference: '', proofFileId: '' });
-  const [pick, setPick] = useState<Record<string, string>>({});
-  const [adj, setAdj] = useState<Adj[]>([]);
-  const rows = open.data ?? [];
-  const chosen = rows.filter((r) => pick[r.id] !== undefined);
-  const settled = chosen.reduce((a, r) => a + toC(pick[r.id]), 0);
-  const adjusted = adj.reduce((a, x) => a + toC(x.amount), 0);
-  const received = settled - adjusted;
-  const rowsOk = chosen.length > 0 && chosen.every((r) => toC(pick[r.id]) > 0 && toC(pick[r.id]) <= toC(r.balance));
-  const adjOk = adj.every((x) => x.accountId && toC(x.amount) > 0);
-  const ok = Boolean(v.receivedIntoAccountId) && rowsOk && adjOk && received > 0;
-  const m = useM(
-    () =>
-      post<{ entryNo: string }>('/invoices/receipts', {
-        ...v,
-        reference: v.reference || null,
-        proofFileId: v.proofFileId || null,
-        allocations: chosen.map((r) => ({ invoiceId: r.id, amount: pick[r.id].trim() })),
-        adjustments: adj.map((x) => ({ accountId: x.accountId, amount: x.amount.trim(), memo: x.memo.trim() || null })),
-      }),
-    { ok: (r) => `Receipt ${r.entryNo} posted`, invalidate: [['invoices'], ['open-invoices'], ['badges']], onDone },
-  );
-  const toggle = (r: OpenInv) => setPick((p) => {
-    const n = { ...p };
-    if (n[r.id] !== undefined) delete n[r.id];
-    else n[r.id] = String(Number(r.balance));
-    return n;
-  });
-  return (
-    <Modal wide title="Receive payment" onClose={onClose} footer={<Btn kind="g" busy={m.isPending} disabled={!ok} onClick={() => m.mutate(undefined)}>Record {money(received / 100)}</Btn>}>
-      <div className="fg">
-        <Field label="Client (optional)" hint="Shows only that client's open invoices"><Select value={org} onChange={(x) => (setOrg(x), setPick({}))} options={(orgs.data ?? []).map((o) => ({ value: o.id, label: o.name }))} placeholder="All clients" /></Field>
-        <Field label="Received on"><DateInput value={v.paidOn} onChange={(e) => setV({ ...v, paidOn: e.target.value })} /></Field>
-        <Field label="Method"><Select value={v.method} onChange={(x) => setV({ ...v, method: x, receivedIntoAccountId: '' })} options={METHODS} /></Field>
-        <Field label={v.method === 'cash' ? 'Cash account *' : 'Bank account *'}><Select value={v.receivedIntoAccountId} onChange={(x) => setV({ ...v, receivedIntoAccountId: x })} options={booksFor(cb.data, v.method).map((a) => ({ value: a.id, label: a.name }))} placeholder="Choose" /></Field>
-        <Field label="Reference"><input value={v.reference} maxLength={120} onChange={(e) => setV({ ...v, reference: e.target.value })} placeholder="Transfer or cheque no." /></Field>
-      </div>
-      <h4 style={{ margin: '16px 0 8px' }}>Invoices</h4>
-      <Loading q={open}>
-        {() =>
-          rows.length === 0 ? (
-            <Empty icon="check" title="No open invoices" />
-          ) : (
-            <div className="tw" style={{ maxHeight: 300, overflowY: 'auto' }}>
-              <table>
-                <thead><tr><th /><th>Invoice</th><th>Client</th><th>Due</th><th className="r">Balance</th><th className="r">Paying</th></tr></thead>
-                <tbody>
-                  {rows.map((r) => {
-                    const on = pick[r.id] !== undefined;
-                    return (
-                      <tr key={r.id}>
-                        <td><input type="checkbox" checked={on} onChange={() => toggle(r)} aria-label={`Pay ${r.invoiceNo}`} /></td>
-                        <td><b>{r.invoiceNo}</b></td>
-                        <td>{r.party}</td>
-                        <td>{date(r.dueDate)}</td>
-                        <td className="r">{money(r.balance)}</td>
-                        <td className="r" style={{ width: 130 }}>
-                          {on && <input className="inp" style={{ textAlign: 'right', width: 110 }} inputMode="decimal" value={pick[r.id]} onChange={(e) => setPick({ ...pick, [r.id]: e.target.value })} aria-label={`${r.invoiceNo} amount`} />}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )
-        }
-      </Loading>
-      <h4 style={{ margin: '16px 0 8px' }}>Adjustments (optional)</h4>
-      <p className="mut" style={{ fontSize: 13, marginTop: 0 }}>Withholding tax the client kept, bank charges or a discount. These are charged to their ledger and the rest goes to the bank.</p>
-      {adj.map((x, n) => (
-        <div key={n} className="toolbar" style={{ gap: 8, marginBottom: 6, flexWrap: 'nowrap' }}>
-          <Select className="inp" style={{ flex: 2, minWidth: 0 }} value={x.accountId} onChange={(id) => setAdj(adj.map((y, j) => (j === n ? { ...y, accountId: id } : y)))} options={adjLedgers.map((l) => ({ value: l.id, label: `${l.code} · ${l.name}`, hint: l.groupName }))} placeholder="Ledger" aria-label={`Adjustment ${n + 1} ledger`} />
-          <input className="inp" style={{ flex: 1.4, minWidth: 0 }} value={x.memo} maxLength={200} placeholder="Note" onChange={(e) => setAdj(adj.map((y, j) => (j === n ? { ...y, memo: e.target.value } : y)))} aria-label={`Adjustment ${n + 1} note`} />
-          <input className="inp" style={{ width: 100, textAlign: 'right' }} inputMode="decimal" value={x.amount} placeholder="0.00" onChange={(e) => setAdj(adj.map((y, j) => (j === n ? { ...y, amount: e.target.value } : y)))} aria-label={`Adjustment ${n + 1} amount`} />
-          <Btn small kind="ghost" icon="trash" aria-label={`Remove adjustment ${n + 1}`} onClick={() => setAdj(adj.filter((_, j) => j !== n))} />
-        </div>
-      ))}
-      <div className="toolbar"><Btn small kind="s" icon="plus" disabled={adj.length >= 20} onClick={() => setAdj([...adj, { accountId: '', amount: '', memo: '' }])}>Adjustment</Btn></div>
-      <div className="kv" style={{ marginTop: 14 }}>
-        <span className="mut">Invoices settled</span><b>{amt(settled / 100)}</b>
-        {adjusted > 0 && (<><span className="mut">Less adjustments</span><b>-{amt(adjusted / 100)}</b></>)}
-        <span className="mut">Received in {v.method === 'cash' ? 'cash' : 'bank'}</span><b>{money(received / 100)}</b>
-      </div>
-      <FileDrop kind="receipt" accept="image/*,application/pdf" label="Proof of payment" previewId={v.proofFileId || null} onUploaded={(id) => setV((x) => ({ ...x, proofFileId: id }))} />
-    </Modal>
-  );
-}
 
 /** A credit note lowers what the client owes on this invoice; VAT is credited in the invoice's own proportion. */
 function CreditNoteModal({ i, onClose, onDone }: { i: InvoiceData; onClose: () => void; onDone: () => void }) {
