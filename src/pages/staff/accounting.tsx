@@ -720,7 +720,11 @@ const okAmount = (s: string) => s === '' || /^\d+(\.\d{1,2})?$/.test(s);
 const toCents = (s: string) => Math.round(Number(s || 0) * 100);
 
 /** Search box for "Under": pick an existing group or create a new one by typing its name. */
-function GroupPicker({ value, options, disabled, onPick }: { value: string; options: Array<{ name: string; type: string }>; disabled?: boolean; onPick: (g: { name: string; type: string | null }) => void }) {
+/** The unders that hold the cash and bank books. */
+export const BOOK_UNDERS = ['Bank Accounts', 'Cash in Hand'];
+export const bookKind = (under: string): 'bank' | 'cash' | null => (under.toLowerCase() === 'bank accounts' ? 'bank' : under.toLowerCase() === 'cash in hand' ? 'cash' : null);
+
+function GroupPicker({ value, options, disabled, onPick }: { value: string; options: Array<{ name: string; type: string; parent?: string | null }>; disabled?: boolean; onPick: (g: { name: string; type: string | null }) => void }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const needle = q.trim().toLowerCase();
@@ -742,7 +746,7 @@ function GroupPicker({ value, options, disabled, onPick }: { value: string; opti
         <div className="dd" style={{ left: 0, right: 'auto', top: 48, width: '100%', maxHeight: 220, overflowY: 'auto', zIndex: 5 }}>
           {shown.map((o) => (
             <div key={`${o.type}|${o.name}`} className="it" onMouseDown={(e) => (e.preventDefault(), pick({ name: o.name, type: o.type }))}>
-              <b style={{ fontSize: 13 }}>{o.name}</b> <span className="mut" style={{ fontSize: 12 }}>{label(o.type)}</span>
+              <b style={{ fontSize: 13 }}>{o.name}</b> <span className="mut" style={{ fontSize: 12 }}>{o.parent ? `${o.parent} · ` : ''}{label(o.type)}</span>
             </div>
           ))}
           {canCreate && (
@@ -774,14 +778,14 @@ function LedgerModal({ l, existing, onClose, onDone }: { l: Ledger | null; exist
   const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement>) => setV({ ...v, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
 
   const unders = useQ<Under[]>(['unders'], '/accounting/groups');
-  const groups = new Map<string, { name: string; type: string }>();
-  for (const g of unders.data ?? []) if (!l || g.type === l.type) groups.set(`${g.type}|${g.name}`, { name: g.name, type: g.type });
-  for (const x of existing) if (!l || x.type === l.type) groups.set(`${x.type}|${x.groupName}`, { name: x.groupName, type: x.type });
-  if (!l || l.type === 'asset') for (const g of ['Bank accounts', 'Cash in hand']) groups.set(`asset|${g}`, { name: g, type: 'asset' });
+  const groups = new Map<string, { name: string; type: string; parent?: string | null }>();
+  for (const g of unders.data ?? []) if (!l || g.type === l.type) groups.set(`${g.type}|${g.name.toLowerCase()}`, { name: g.name, type: g.type, parent: g.parent });
+  for (const x of existing) if ((!l || x.type === l.type) && !groups.has(`${x.type}|${x.groupName.toLowerCase()}`)) groups.set(`${x.type}|${x.groupName.toLowerCase()}`, { name: x.groupName, type: x.type });
+  if (!l || l.type === 'asset') for (const g of BOOK_UNDERS) if (!groups.has(`asset|${g.toLowerCase()}`)) groups.set(`asset|${g.toLowerCase()}`, { name: g, type: 'asset' });
   const options = [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
-  const known = options.some((o) => o.name === v.groupName);
-  // "Bank accounts" and "Cash in hand" are the cash and bank books, so no separate selection is needed.
-  const kind: '' | 'cash' | 'bank' = l?.cashBank?.kind ?? (v.groupName === 'Bank accounts' ? 'bank' : v.groupName === 'Cash in hand' ? 'cash' : '');
+  const known = options.some((o) => o.name.toLowerCase() === v.groupName.toLowerCase());
+  // "Bank Accounts" and "Cash in Hand" are the cash and bank books, so no separate selection is needed.
+  const kind: '' | 'cash' | 'bank' = l?.cashBank?.kind ?? bookKind(v.groupName) ?? '';
 
   const net = debitSide(v.type) ? toCents(v.dr) - toCents(v.cr) : toCents(v.cr) - toCents(v.dr);
   const openingBalance = (net / 100).toFixed(2);
@@ -853,7 +857,27 @@ function LedgerModal({ l, existing, onClose, onDone }: { l: Ledger | null; exist
 
 // ---------- unders (ledger groups) ----------
 
-export interface Under { id: string; name: string; type: string; parentId: string | null; parent: string | null; isSystem: boolean; ledgers: number }
+export interface Under { id: string; code: string | null; name: string; type: string; parentId: string | null; parent: string | null; isSystem: boolean; ledgers: number; children: number }
+
+/** Unders in tree order (by code, then name) with their depth, for indenting. */
+function underTree(all: Under[]) {
+  const kids = new Map<string | null, Under[]>();
+  const ids = new Set(all.map((g) => g.id));
+  for (const g of all) {
+    const p = g.parentId && ids.has(g.parentId) ? g.parentId : null;
+    kids.set(p, [...(kids.get(p) ?? []), g]);
+  }
+  const order = (a: Under, b: Under) => (a.code ?? '~').localeCompare(b.code ?? '~') || a.name.localeCompare(b.name);
+  const out: Array<{ g: Under; depth: number }> = [];
+  const walk = (p: string | null, depth: number) => {
+    for (const g of (kids.get(p) ?? []).sort(order)) {
+      out.push({ g, depth });
+      walk(g.id, depth + 1);
+    }
+  };
+  walk(null, 0);
+  return out;
+}
 
 export function Unders() {
   const q = useQ<Under[]>(['unders'], '/accounting/groups');
@@ -864,10 +888,11 @@ export function Unders() {
   const ref = useEnter(q.data);
   const delM = useM((id: string) => del(`/accounting/groups/${id}`), { ok: 'Under deleted', invalidate: [['unders']], onDone: () => setGone(null) });
   const needle = search.trim().toLowerCase();
-  const shown = (q.data ?? []).filter((g) => !needle || g.name.toLowerCase().includes(needle) || (g.parent ?? '').toLowerCase().includes(needle));
+  const tree = useMemo(() => underTree(q.data ?? []), [q.data]);
+  const shown = tree.filter(({ g }) => !needle || g.name.toLowerCase().includes(needle) || (g.code ?? '').toLowerCase().includes(needle) || (g.parent ?? '').toLowerCase().includes(needle));
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <PageHead title="Unders" sub="The groups that ledgers sit under, such as Bank accounts, Sundry debtors or Indirect expenses.">
+      <PageHead title="Unders" sub="The groups that ledgers sit under, such as Bank Accounts, Sundry Debtors or Indirect Expenses. Any under without ledgers or sub-unders can be deleted.">
         {can('accounting', 'create') && <Btn kind="p" icon="plus" onClick={() => setEdit('new')}>New under</Btn>}
       </PageHead>
       <div className="toolbar" data-a>
@@ -882,22 +907,26 @@ export function Unders() {
             ) : (
               <div className="tw fit">
                 <table>
-                  <thead><tr><th>Under</th><th>Sits under</th><th className="r">Ledgers</th><th /></tr></thead>
+                  <thead><tr><th>Code</th><th>Under</th><th>Sits under</th><th className="r">Ledgers</th><th /></tr></thead>
                   <tbody>
                     {LEDGER_TYPES.map((t) => {
-                      const rows = shown.filter((g) => g.type === t);
+                      const rows = shown.filter(({ g }) => g.type === t);
                       if (rows.length === 0) return null;
                       return (
                         <Fragment key={t}>
-                          <tr className="grp"><td colSpan={4}>{label(t)}</td></tr>
-                          {rows.map((g) => (
+                          <tr className="grp"><td colSpan={5}>{label(t)}</td></tr>
+                          {rows.map(({ g, depth }) => (
                             <tr key={g.id}>
-                              <td><b>{g.name}</b> {g.isSystem && <span className="pill mu">Built-in</span>}</td>
+                              <td className="mut" style={{ fontVariantNumeric: 'tabular-nums' }}>{g.code ?? ''}</td>
+                              <td style={{ paddingLeft: 12 + (needle ? 0 : depth * 18) }}>
+                                {depth > 0 && !needle && <span className="mut" aria-hidden>└ </span>}
+                                {depth === 0 ? <b>{g.name}</b> : g.name} {g.isSystem && <span className="pill mu">Cash and bank books</span>}
+                              </td>
                               <td className="mut">{g.parent ?? 'Primary'}</td>
-                              <td className="r">{g.ledgers}</td>
+                              <td className="r">{g.ledgers || ''}</td>
                               <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
                                 {can('accounting', 'edit') && <Btn small kind="ghost" icon="edit" onClick={() => setEdit(g)}>Edit</Btn>}
-                                {can('accounting', 'delete') && !g.isSystem && g.ledgers === 0 && <Btn small kind="ghost" icon="trash" onClick={() => setGone(g)}>Delete</Btn>}
+                                {can('accounting', 'delete') && !g.isSystem && g.ledgers === 0 && g.children === 0 && <Btn small kind="ghost" icon="trash" onClick={() => setGone(g)}>Delete</Btn>}
                               </td>
                             </tr>
                           ))}
@@ -922,22 +951,33 @@ export function Unders() {
 }
 
 function UnderModal({ g, all, onClose }: { g: Under | null; all: Under[]; onClose: () => void }) {
-  const [v, setV] = useState({ name: g?.name ?? '', type: g?.type ?? '', parentId: g?.parentId ?? '' });
-  const parents = all.filter((x) => x.id !== g?.id && (!v.type || x.type === v.type));
+  const [v, setV] = useState({ name: g?.name ?? '', code: g?.code ?? '', type: g?.type ?? '', parentId: g?.parentId ?? '' });
+  // Not itself, and not one of its own sub-unders (that would make a loop).
+  const below = new Set<string>();
+  if (g) {
+    const add = (id: string) => all.filter((x) => x.parentId === id).forEach((x) => (below.add(x.id), add(x.id)));
+    add(g.id);
+  }
+  const parents = underTree(all).filter(({ g: x }) => x.id !== g?.id && !below.has(x.id) && (!v.type || x.type === v.type));
+  const typeLocked = Boolean(g && (g.ledgers > 0 || g.children > 0 || g.isSystem));
   const m = useM(
-    () => (g ? patch(`/accounting/groups/${g.id}`, { name: v.name.trim(), parentId: v.parentId || null }) : post('/accounting/groups', { name: v.name.trim(), type: v.type, parentId: v.parentId || null })),
+    () =>
+      g
+        ? patch(`/accounting/groups/${g.id}`, { name: v.name.trim(), code: v.code.trim() || null, parentId: v.parentId || null, ...(v.type !== g.type ? { type: v.type } : {}) })
+        : post('/accounting/groups', { name: v.name.trim(), code: v.code.trim() || null, type: v.type, parentId: v.parentId || null }),
     { ok: g ? 'Under saved' : 'Under created', invalidate: [['unders'], ['ledgers']], onDone: onClose },
   );
   const canSave = Boolean(v.name.trim() && v.type);
   return (
     <Modal title={g ? `Edit ${g.name}` : 'New under'} onClose={onClose} footer={<Btn kind="p" busy={m.isPending} disabled={!canSave} onClick={() => m.mutate(undefined)}>Save</Btn>}>
       <div className="fg">
-        <Field label="Name *"><input value={v.name} maxLength={60} onChange={(e) => setV({ ...v, name: e.target.value })} placeholder="e.g. Office expenses" /></Field>
-        <Field label="Holds ledgers of type *" hint={g ? 'The type cannot change once created' : undefined}>
-          <Select value={v.type} disabled={Boolean(g)} onChange={(x) => setV({ ...v, type: x, parentId: '' })} options={LEDGER_TYPES.map((t) => ({ value: t, label: label(t) }))} placeholder="Choose" />
+        <Field label="Name *"><input value={v.name} maxLength={60} disabled={Boolean(g?.isSystem)} onChange={(e) => setV({ ...v, name: e.target.value })} placeholder="e.g. Office expenses" /></Field>
+        <Field label="Code (optional)" hint="e.g. 6011"><input value={v.code} maxLength={12} onChange={(e) => setV({ ...v, code: e.target.value })} /></Field>
+        <Field label="Holds ledgers of type *" hint={typeLocked ? 'Fixed while it has ledgers or sub-unders' : undefined}>
+          <Select value={v.type} disabled={typeLocked} onChange={(x) => setV({ ...v, type: x, parentId: '' })} options={LEDGER_TYPES.map((t) => ({ value: t, label: label(t) }))} placeholder="Choose" />
         </Field>
         <Field label="Sits under (optional)">
-          <Select value={v.parentId} onChange={(x) => setV({ ...v, parentId: x })} options={parents.map((p) => ({ value: p.id, label: p.name }))} placeholder="Primary (top level)" />
+          <Select value={v.parentId} onChange={(x) => setV({ ...v, parentId: x })} options={parents.map(({ g: p, depth }) => ({ value: p.id, label: `${'  '.repeat(depth)}${p.name}`, hint: p.code ?? undefined }))} placeholder="Primary (top level)" />
         </Field>
       </div>
       {g && g.ledgers > 0 && v.name.trim() !== g.name && <p className="mut" style={{ fontSize: 13 }}>Renaming moves its {g.ledgers} ledger{g.ledgers === 1 ? '' : 's'} to the new name.</p>}

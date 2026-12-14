@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Btn, DateInput, PageHead, Select, useQ, useToast } from '../../components/ui';
 import { post } from '../../lib/api';
 import { amt, label, today } from '../../lib/format';
-import type { Ledger } from './accounting';
+import { BOOK_UNDERS, bookKind, type Ledger } from './accounting';
 import { CostCentreSelect } from './costcentres';
 
 /*
@@ -145,9 +145,9 @@ export function LedgerBulk() {
   // Every known group with its ledger type ("Under" decides the type).
   const groups = useMemo(() => {
     const m = new Map<string, { name: string; type: string }>();
-    for (const g of unders.data ?? []) m.set(g.name, { name: g.name, type: g.type });
-    for (const l of ledgers.data ?? []) if (!m.has(l.groupName)) m.set(l.groupName, { name: l.groupName, type: l.type });
-    for (const g of ['Bank accounts', 'Cash in hand']) m.set(g, { name: g, type: 'asset' });
+    for (const g of unders.data ?? []) m.set(g.name.toLowerCase(), { name: g.name, type: g.type });
+    for (const l of ledgers.data ?? []) if (!m.has(l.groupName.toLowerCase())) m.set(l.groupName.toLowerCase(), { name: l.groupName, type: l.type });
+    for (const g of BOOK_UNDERS) if (!m.has(g.toLowerCase())) m.set(g.toLowerCase(), { name: g, type: 'asset' });
     return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
   }, [unders.data, ledgers.data]);
   const typeOf = (g: string) => groups.find((x) => x.name === g)?.type ?? '';
@@ -178,7 +178,7 @@ export function LedgerBulk() {
         const type = typeOf(r.group);
         const debitSide = type === 'asset' || type === 'expense';
         const net = debitSide ? cents(r.dr) - cents(r.cr) : cents(r.cr) - cents(r.dr);
-        const kind = r.group === 'Bank accounts' ? 'bank' : r.group === 'Cash in hand' ? 'cash' : null;
+        const kind = bookKind(r.group);
         return { name: r.name.trim(), type, groupName: r.group, openingBalance: (net / 100).toFixed(2), cashBank: kind ? { kind, bankName: null, last4: null } : null };
       });
       const res = await post<{ created: number }>('/accounting/ledgers/bulk', { items });
