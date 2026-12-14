@@ -761,7 +761,7 @@ tbody tr.cl:focus, .vrow:focus, .dd .it:focus { outline: 2px solid #6366f1; outl
 
 /* Invoice form lines: description, income ledger, cost centre, amount. On phones each line becomes a small card. */
 .inv-lines { display: flex; flex-direction: column; gap: 8px; }
-.inv-line { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, .9fr) 120px 34px; gap: 8px; align-items: center; }
+.inv-line { display: grid; grid-template-columns: minmax(0, 2.2fr) 80px 120px 110px 34px; gap: 8px; align-items: center; }
 .inv-line .inp { height: 40px; min-width: 0; width: 100%; }
 .inv-desc { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .inv-desc .pill { align-self: flex-start; font-size: 11px; }
