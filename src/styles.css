@@ -671,10 +671,11 @@ tbody tr.cl:focus, .vrow:focus, .dd .it:focus { outline: 2px solid #6366f1; outl
 .vf .f input, .vf .inp, .vf .f select { height: 40px; }
 .vf .inp { min-width: 0; width: 100%; }
 .vf-head { display: grid; grid-template-columns: 170px minmax(150px, 230px) minmax(0, 1fr); gap: 12px; align-items: start; }
-.vf-head.vf-contra { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 160px; }
+.vf-head.vf-contra { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 160px minmax(0, 200px); }
 .vf-lines { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .vf-line { display: grid; grid-template-columns: minmax(0, 1fr) 160px 36px; gap: 8px; align-items: center; width: 100%; }
-.vf-line.vf-jl { grid-template-columns: minmax(0, 1fr) 140px 140px 36px; }
+.vf-line.vf-jl { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 170px) 120px 120px 36px; }
+.vf-line.vf-sl { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 170px) 140px 36px; }
 .vf-lh { font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--mut); }
 .vf-lh .r { text-align: right; }
 .vf-foot { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -684,6 +685,30 @@ tbody tr.cl:focus, .vrow:focus, .dd .it:focus { outline: 2px solid #6366f1; outl
   .vf-head.vf-contra { grid-template-columns: 1fr; }
   .vf-line { grid-template-columns: minmax(0, 1fr) 110px 32px; }
   .vf-line.vf-jl { grid-template-columns: minmax(0, 1fr) 84px 84px 32px; }
+}
+/* Narrow screens: the narration and cost centre of a voucher line drop to their own row under the ledger. */
+@media (max-width: 900px) {
+  .vf-line.vf-sl { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 110px 32px; }
+  .vf-line.vf-sl > :nth-child(2), .vf-line.vf-jl > :nth-child(2) { grid-column: 1 / 3; grid-row: 2; }
+  .vf-line.vf-sl > :nth-child(3), .vf-line.vf-jl > :nth-child(3) { grid-column: 3 / -1; grid-row: 2; }
+  .vf-line.vf-sl > :first-child { grid-column: 1 / 3; }
+  .vf-line.vf-jl { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 96px 96px 32px; }
+  .vf-line.vf-jl > :first-child { grid-column: 1 / 3; }
+  .vf-lh > :nth-child(2), .vf-lh > :nth-child(3) { display: none; }
+  .vf-lines .vf-line:not(.vf-lh) { padding-bottom: 8px; border-bottom: 1px dashed var(--line); }
+}
+@media (max-width: 640px) {
+  .vf-line.vf-sl, .vf-line.vf-jl { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 32px; }
+  .vf-line.vf-sl > :first-child, .vf-line.vf-jl > :first-child { grid-column: 1 / -1; grid-row: 1; }
+  .vf-line.vf-sl > :nth-child(2), .vf-line.vf-jl > :nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+  .vf-line.vf-sl > :nth-child(3) { grid-column: 1; grid-row: 3; }
+  .vf-line.vf-sl > :nth-child(4) { grid-column: 2; grid-row: 3; }
+  .vf-line.vf-sl > :nth-child(5) { grid-column: 3; grid-row: 3; }
+  .vf-line.vf-jl > :nth-child(3) { grid-column: 1 / -1; grid-row: 3; }
+  .vf-line.vf-jl > :nth-child(4) { grid-column: 1; grid-row: 4; }
+  .vf-line.vf-jl > :nth-child(5) { grid-column: 2; grid-row: 4; }
+  .vf-line.vf-jl > :nth-child(6) { grid-column: 3; grid-row: 4; }
+  .vf-lh.vf-sl, .vf-lh.vf-jl { display: none; }
 }
 
 /* Agents: photo beside the upload box in the agent form; photo beside the name on the agent page. */
@@ -717,7 +742,7 @@ tbody tr.cl:focus, .vrow:focus, .dd .it:focus { outline: 2px solid #6366f1; outl
 
 /* Bulk entry sheets (vouchers, ledgers): one grid row per entry; on phones each row becomes a small card. */
 .bk { display: flex; flex-direction: column; gap: 8px; }
-.bk-row { display: grid; grid-template-columns: 26px 150px 112px minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr) 110px minmax(0, 1fr) 34px; gap: 6px; align-items: center; padding: 4px; border-radius: 12px; }
+.bk-row { display: grid; grid-template-columns: 26px 140px 104px minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr) 104px minmax(0, 1fr) minmax(0, .9fr) 34px; gap: 6px; align-items: center; padding: 4px; border-radius: 12px; }
 .bk-row.bk-l { grid-template-columns: 26px minmax(0, 1.4fr) minmax(0, 1fr) 130px 130px 34px; }
 .bk-row .inp, .bk-row input { height: 40px; min-width: 0; width: 100%; }
 .bk-h { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--mut, #64748b); padding-bottom: 0; }
@@ -732,4 +757,19 @@ tbody tr.cl:focus, .vrow:focus, .dd .it:focus { outline: 2px solid #6366f1; outl
   .bk-row .bk-n::before { content: "Row "; }
   .bk-row > :nth-last-child(2):not(.bk-err), .bk-row > .btn:last-of-type { justify-self: end; }
   .bk-err { grid-column: 1 / -1; }
+}
+
+/* Invoice form lines: description, income ledger, cost centre, amount. On phones each line becomes a small card. */
+.inv-lines { display: flex; flex-direction: column; gap: 8px; }
+.inv-line { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, .9fr) 120px 34px; gap: 8px; align-items: center; }
+.inv-line .inp { height: 40px; min-width: 0; width: 100%; }
+.inv-desc { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.inv-desc .pill { align-self: flex-start; font-size: 11px; }
+.inv-lh { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--mut, #64748b); }
+.inv-lh .r { text-align: right; }
+@media (max-width: 760px) {
+  .inv-lh { display: none; }
+  .inv-line { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 10px; border: 1px solid var(--line); border-radius: 12px; }
+  .inv-line > .inv-desc { grid-column: 1 / -1; }
+  .inv-line > :last-child { justify-self: end; }
 }

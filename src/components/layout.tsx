@@ -75,6 +75,7 @@ export const ACCOUNTING_NAV: NavItem[] = [
   { label: 'Bank', icon: 'bank', tone: 'bg-c', to: '/staff/accounting/bank' },
   { label: 'Ledgers', icon: 'clip', tone: 'bg-c', to: '/staff/accounting/ledgers' },
   { label: 'Unders', icon: 'tag', tone: 'bg-a', to: '/staff/accounting/unders', perm: 'accounting' },
+  { label: 'Cost centres', icon: 'tag', tone: 'bg-a', to: '/staff/accounting/cost-centres', perm: 'accounting' },
   { label: 'Bills and vendors', icon: 'briefcase', tone: 'bg-v', to: '/staff/accounting/bills' },
   { label: 'Bank reconciliation', icon: 'check', tone: 'bg-p', to: '/staff/accounting/reconciliation' },
   {

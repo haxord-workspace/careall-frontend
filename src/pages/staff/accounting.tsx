@@ -7,6 +7,7 @@ import { Icon } from '../../components/icons';
 import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ, useToast, Paged, ShowMore, DateInput } from '../../components/ui';
 import { del, download, get, patch, post } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
+import { CostCentreSelect } from './costcentres';
 import { amt, date, label, money, monthStart, today, yearStart } from '../../lib/format';
 
 export interface Ledger {
@@ -84,7 +85,7 @@ export function DayBook() {
   const [from, setFrom] = useState(today());
   const [to, setTo] = useState(today());
   const [type, setType] = useState('');
-  const q = useQ<{ entries: Array<{ id: string; entryNo: string; date: string; type: string; typeName: string; narration: string; party: string | null; total: string; lines: Array<{ code: string; ledger: string; debit: string; credit: string; memo: string | null; candidate: string | null }> }>; totals: { debit: string; credit: string; vouchers: number }; byType: Array<{ type: string; typeName: string; count: number }> }>(['day-book'], '/accounting/day-book', { from, to, type });
+  const q = useQ<{ entries: Array<{ id: string; entryNo: string; date: string; type: string; typeName: string; narration: string; party: string | null; total: string; lines: Array<{ code: string; ledger: string; debit: string; credit: string; memo: string | null; candidate: string | null; costCentre: string | null }> }>; totals: { debit: string; credit: string; vouchers: number }; byType: Array<{ type: string; typeName: string; count: number }> }>(['day-book'], '/accounting/day-book', { from, to, type });
   const ref = useEnter(q.data);
   const nav = useNavigate();
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -180,6 +181,7 @@ export function DayBook() {
                                           {Number(l.credit) > 0 ? 'To ' : ''}{l.ledger}
                                           {l.candidate ? <span className="mut"> · {l.candidate}</span> : null}
                                           {l.memo ? <span className="mut"> · {l.memo}</span> : null}
+                                          {l.costCentre ? <span className="pill mu" style={{ marginLeft: 6 }}>{l.costCentre}</span> : null}
                                         </td>
                                         <td className="num">{Number(l.debit) > 0 ? `${amt(l.debit)} Dr` : `${amt(l.credit)} Cr`}</td>
                                       </tr>
@@ -284,8 +286,10 @@ export function Vouchers() {
   );
 }
 
-type Line = { accountId: string; debit: string; credit: string; memo: string };
-type Against = { accountId: string; amount: string; memo: string };
+type Line = { accountId: string; debit: string; credit: string; memo: string; cc: string };
+type Against = { accountId: string; amount: string; memo: string; cc: string };
+const blankLine = (): Line => ({ accountId: '', debit: '', credit: '', memo: '', cc: '' });
+const blankAgainst = (): Against => ({ accountId: '', amount: '', memo: '', cc: '' });
 
 export function VoucherNew() {
   const [sp] = useSearchParams();
@@ -294,9 +298,9 @@ export function VoucherNew() {
   const ledgers = useQ<Ledger[]>(['ledgers'], '/accounting/ledgers');
   const [d, setD] = useState({ date: today(), narration: '', reference: '', party: '' });
   const [cbId, setCbId] = useState('');
-  const [rows, setRows] = useState<Against[]>([{ accountId: '', amount: '', memo: '' }]);
-  const [contra, setContra] = useState({ from: '', to: '', amount: '' });
-  const [lines, setLines] = useState<Line[]>([{ accountId: '', debit: '', credit: '', memo: '' }, { accountId: '', debit: '', credit: '', memo: '' }]);
+  const [rows, setRows] = useState<Against[]>([blankAgainst()]);
+  const [contra, setContra] = useState({ from: '', to: '', amount: '', cc: '' });
+  const [lines, setLines] = useState<Line[]>([blankLine(), blankLine()]);
   const [candidateId, setCandidateId] = useState('');
   const [billId, setBillId] = useState('');
   const [viewBill, setViewBill] = useState(false);
@@ -331,7 +335,7 @@ export function VoucherNew() {
     get(`/accounting/vouchers/${alterId}`).then((v) => {
       setType(v.entryType);
       setD({ date: today(), narration: v.narration, reference: v.reference ?? '', party: v.party ?? '' });
-      setLines(v.lines.map((l: any) => ({ accountId: l.accountId, debit: Number(l.debit) ? l.debit : '', credit: Number(l.credit) ? l.credit : '', memo: l.memo ?? '' })));
+      setLines(v.lines.map((l: any) => ({ accountId: l.accountId, debit: Number(l.debit) ? l.debit : '', credit: Number(l.credit) ? l.credit : '', memo: l.memo ?? '', cc: l.costCentreId ?? '' })));
       setCandidateId(v.lines.find((l: any) => l.candidateId)?.candidateId ?? '');
       setBillId(v.attachmentFileId ?? '');
     });
@@ -341,13 +345,13 @@ export function VoucherNew() {
     if (simple) {
       const total = rows.reduce((a, r) => a + (Number(r.amount) || 0), 0);
       return [
-        ...(recv ? [{ accountId: cbId, debit: total.toFixed(2), credit: '0', memo: null }] : []),
-        ...rows.filter((r) => r.accountId && Number(r.amount) > 0).map((r) => (recv ? { accountId: r.accountId, debit: '0', credit: r.amount, memo: r.memo || null } : { accountId: r.accountId, debit: r.amount, credit: '0', memo: r.memo || null })),
-        ...(!recv ? [{ accountId: cbId, debit: '0', credit: total.toFixed(2), memo: null }] : []),
+        ...(recv ? [{ accountId: cbId, debit: total.toFixed(2), credit: '0', memo: null, costCentreId: null }] : []),
+        ...rows.filter((r) => r.accountId && Number(r.amount) > 0).map((r) => ({ accountId: r.accountId, debit: recv ? '0' : r.amount, credit: recv ? r.amount : '0', memo: r.memo.trim() || null, costCentreId: r.cc || null })),
+        ...(!recv ? [{ accountId: cbId, debit: '0', credit: total.toFixed(2), memo: null, costCentreId: null }] : []),
       ];
     }
-    if (type === 'contra' && !alterId) return [{ accountId: contra.to, debit: contra.amount, credit: '0', memo: null }, { accountId: contra.from, debit: '0', credit: contra.amount, memo: null }];
-    return lines.filter((l) => l.accountId).map((l) => ({ accountId: l.accountId, debit: l.debit || '0', credit: l.credit || '0', memo: l.memo || null }));
+    if (type === 'contra' && !alterId) return [{ accountId: contra.to, debit: contra.amount, credit: '0', memo: null, costCentreId: contra.cc || null }, { accountId: contra.from, debit: '0', credit: contra.amount, memo: null, costCentreId: contra.cc || null }];
+    return lines.filter((l) => l.accountId).map((l) => ({ accountId: l.accountId, debit: l.debit || '0', credit: l.credit || '0', memo: l.memo.trim() || null, costCentreId: l.cc || null }));
   }, [simple, recv, type, rows, cbId, contra, lines, alterId]);
   const dr = built.reduce((a, l) => a + Number(l.debit || 0), 0);
   const cr = built.reduce((a, l) => a + Number(l.credit || 0), 0);
@@ -419,33 +423,38 @@ export function VoucherNew() {
             <Field label="From"><Select value={contra.from} onChange={(x) => setContra({ ...contra, from: x })} options={opts(cashBankAll)} placeholder="Cash or bank" /></Field>
             <Field label="To"><Select value={contra.to} onChange={(x) => setContra({ ...contra, to: x })} options={opts(cashBankAll.filter((l) => l.id !== contra.from))} placeholder="Cash or bank" /></Field>
             <Field label="Amount"><input inputMode="decimal" style={{ textAlign: 'right' }} value={contra.amount} onChange={(e) => setContra({ ...contra, amount: e.target.value })} /></Field>
+            <Field label="Cost centre"><CostCentreSelect value={contra.cc} onChange={(x) => setContra({ ...contra, cc: x })} /></Field>
           </div>
         )}
         {simple && (
           <div className="vf-lines">
-            <div className="vf-line vf-lh"><span>{recv ? 'Received from (credit)' : 'Paid for (debit)'}</span><span className="r">Amount</span><span /></div>
+            <div className="vf-line vf-sl vf-lh"><span>{recv ? 'Received from (credit)' : 'Paid for (debit)'}</span><span>Narration</span><span>Cost centre</span><span className="r">Amount</span><span /></div>
             {rows.map((r, i) => (
-              <div key={i} className="vf-line">
+              <div key={i} className="vf-line vf-sl">
                 <Select className="inp" value={r.accountId} onChange={(v) => setRows(rows.map((x, j) => (j === i ? { ...x, accountId: v } : x)))} aria-label="Ledger" placeholder="Ledger" options={opts(other)} />
+                <input className="inp" placeholder="Line narration (optional)" aria-label="Line narration" maxLength={300} value={r.memo} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, memo: e.target.value } : x)))} />
+                <CostCentreSelect className="inp" value={r.cc} onChange={(v) => setRows(rows.map((x, j) => (j === i ? { ...x, cc: v } : x)))} />
                 <input className="inp" inputMode="decimal" placeholder="0.00" aria-label="Amount" style={{ textAlign: 'right' }} value={r.amount} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
                 {rows.length > 1 ? <Btn small kind="ghost" icon="trash" aria-label="Remove line" onClick={() => setRows(rows.filter((_, j) => j !== i))} /> : <span />}
               </div>
             ))}
-            <Btn small kind="s" icon="plus" onClick={() => setRows([...rows, { accountId: '', amount: '', memo: '' }])}>Line</Btn>
+            <Btn small kind="s" icon="plus" onClick={() => setRows([...rows, blankAgainst()])}>Line</Btn>
           </div>
         )}
         {(!simple && !(type === 'contra' && !alterId)) && (
           <div className="vf-lines">
-            <div className="vf-line vf-jl vf-lh"><span>Ledger</span><span className="r">Debit</span><span className="r">Credit</span><span /></div>
+            <div className="vf-line vf-jl vf-lh"><span>Ledger</span><span>Narration</span><span>Cost centre</span><span className="r">Debit</span><span className="r">Credit</span><span /></div>
             {lines.map((l, i) => (
               <div key={i} className="vf-line vf-jl">
                 <Select className="inp" value={l.accountId} onChange={(v) => setLines(lines.map((x, j) => (j === i ? { ...x, accountId: v } : x)))} aria-label="Ledger" placeholder="Ledger" options={opts(type === 'journal' ? other : all)} />
+                <input className="inp" placeholder="Line narration (optional)" aria-label="Line narration" maxLength={300} value={l.memo} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, memo: e.target.value } : x)))} />
+                <CostCentreSelect className="inp" value={l.cc} onChange={(v) => setLines(lines.map((x, j) => (j === i ? { ...x, cc: v } : x)))} />
                 <input className="inp" style={{ textAlign: 'right' }} inputMode="decimal" placeholder="0.00" aria-label="Debit" value={l.debit} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, debit: e.target.value, credit: e.target.value ? '' : x.credit } : x)))} />
                 <input className="inp" style={{ textAlign: 'right' }} inputMode="decimal" placeholder="0.00" aria-label="Credit" value={l.credit} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, credit: e.target.value, debit: e.target.value ? '' : x.debit } : x)))} />
                 {lines.length > 2 ? <Btn small kind="ghost" icon="trash" aria-label="Remove line" onClick={() => setLines(lines.filter((_, j) => j !== i))} /> : <span />}
               </div>
             ))}
-            <Btn small kind="s" icon="plus" onClick={() => setLines([...lines, { accountId: '', debit: '', credit: '', memo: '' }])}>Line</Btn>
+            <Btn small kind="s" icon="plus" onClick={() => setLines([...lines, blankLine()])}>Line</Btn>
           </div>
         )}
         <div className={withBill ? 'vf-tail' : undefined}>
@@ -549,7 +558,7 @@ export function VoucherDetail() {
             <Card flat>
               <div className="tw fit">
                 <table>
-                  <thead><tr><th>#</th><th>Ledger</th><th>Candidate</th><th>Memo</th><th className="r">Debit</th><th className="r">Credit</th></tr></thead>
+                  <thead><tr><th>#</th><th>Ledger</th><th>Candidate</th><th>Narration</th><th>Cost centre</th><th className="r">Debit</th><th className="r">Credit</th></tr></thead>
                   <tbody>
                     {v.lines.map((l: any) => (
                       <tr key={l.id} className="cl" onClick={() => nav(`/staff/accounting/ledgers/${l.accountId}`)}>
@@ -557,6 +566,7 @@ export function VoucherDetail() {
                         <td>{l.accountCode} · {l.accountName}</td>
                         <td onClick={(e) => e.stopPropagation()}>{l.candidate ? <Link to={`/staff/candidates/${l.candidate.id}`}>{l.candidate.fullName}</Link> : ''}{l.candidate && <div className="mut" style={{ fontSize: 12 }}>{l.candidate.refNo}</div>}</td>
                         <td className="mut">{l.memo ?? ''}{l.originalCurrency ? ` (${money(l.originalAmount, l.originalCurrency)} @ ${l.fxRate})` : ''}</td>
+                        <td>{l.costCentre ?? ''}</td>
                         <td className="r">{Number(l.debit) ? amt(l.debit) : ''}</td>
                         <td className="r">{Number(l.credit) ? amt(l.credit) : ''}</td>
                       </tr>
@@ -1003,7 +1013,7 @@ export function LedgerStatement() {
                         {rows.map((l: any, i: number) => (
                           <tr key={i} className="cl" onClick={() => nav(`/staff/accounting/vouchers/${l.entryId}`)}>
                             <td style={{ whiteSpace: 'nowrap' }}><b>{l.entryNo}</b><div className="mut" style={{ fontSize: 12 }}>{date(l.date)} · {l.typeName}</div></td>
-                            <td>{l.against}<div className="mut" style={{ fontSize: 12 }}>{l.narration}</div></td>
+                            <td>{l.against}<div className="mut" style={{ fontSize: 12 }}>{l.memo || l.narration}{l.costCentre ? <span className="pill mu" style={{ marginLeft: 6 }}>{l.costCentre}</span> : null}</div></td>
                             <td className="r">{Number(l.debit) ? amt(l.debit) : ''}</td>
                             <td className="r">{Number(l.credit) ? amt(l.credit) : ''}</td>
                             <td className="r">{amt(l.balance)}</td>
@@ -1195,8 +1205,8 @@ function BillModal({ vendors, onClose, onDone }: { vendors: any[]; onClose: () =
   const ledgers = useQ<Ledger[]>(['ledgers'], '/accounting/ledgers');
   const ref = useQ<{ costCategories: Array<{ code: string; name: string }> }>(['reference'], '/reference');
   const cands = useQ<{ items: Array<{ id: string; fullName: string; refNo: string }> }>(['candidates', 'all'], '/candidates', { limit: 200 });
-  const [v, setV] = useState({ vendorId: '', expenseAccountId: '', billDate: today(), dueDate: '', amount: '', candidateId: '', costCategory: '', notes: '', attachmentFileId: '' });
-  const m = useM(() => post('/accounting/bills', { ...v, dueDate: v.dueDate || undefined, candidateId: v.candidateId || null, costCategory: v.costCategory || null, notes: v.notes || null, attachmentFileId: v.attachmentFileId || null }), { ok: 'Bill posted', onDone });
+  const [v, setV] = useState({ vendorId: '', expenseAccountId: '', billDate: today(), dueDate: '', amount: '', candidateId: '', costCategory: '', notes: '', attachmentFileId: '', costCentreId: '' });
+  const m = useM(() => post('/accounting/bills', { ...v, dueDate: v.dueDate || undefined, candidateId: v.candidateId || null, costCategory: v.costCategory || null, notes: v.notes || null, attachmentFileId: v.attachmentFileId || null, costCentreId: v.costCentreId || null }), { ok: 'Bill posted', onDone });
   return (
     <Modal wide title="New vendor bill" onClose={onClose} footer={<Btn kind="p" busy={m.isPending} onClick={() => m.mutate(undefined)}>Post bill</Btn>}>
       <div className="fg">
@@ -1207,6 +1217,7 @@ function BillModal({ vendors, onClose, onDone }: { vendors: any[]; onClose: () =
         <Field label="Due date" hint="Default 30 days"><DateInput value={v.dueDate} onChange={(e) => setV({ ...v, dueDate: e.target.value })} /></Field>
         <Field label="For candidate"><Select value={v.candidateId} onChange={(x) => setV({ ...v, candidateId: x })} options={(cands.data?.items ?? []).map((c) => ({ value: c.id, label: `${c.fullName} · ${c.refNo}` }))} placeholder="Not for a candidate" /></Field>
         {v.candidateId && <Field label="Cost type (to bill the client)"><Select value={v.costCategory} onChange={(x) => setV({ ...v, costCategory: x })} options={(ref.data?.costCategories ?? []).map((c) => ({ value: c.code, label: c.name }))} placeholder="Do not bill" /></Field>}
+        <Field label="Cost centre"><CostCentreSelect value={v.costCentreId} onChange={(x) => setV({ ...v, costCentreId: x })} /></Field>
         <Field label="Notes" span><input value={v.notes} onChange={(e) => setV({ ...v, notes: e.target.value })} /></Field>
       </div>
       <FileDrop paste kind="receipt" accept="image/*,application/pdf" label="Bill copy" previewId={v.attachmentFileId || null} onUploaded={(id) => setV((x) => ({ ...x, attachmentFileId: id }))} />

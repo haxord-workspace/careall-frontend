@@ -4,6 +4,7 @@ import { Btn, DateInput, PageHead, Select, useQ, useToast } from '../../componen
 import { post } from '../../lib/api';
 import { amt, label, today } from '../../lib/format';
 import type { Ledger } from './accounting';
+import { CostCentreSelect } from './costcentres';
 
 /*
  * Multiple entry: type several rows in one sheet and save them together.
@@ -15,8 +16,8 @@ const rowOf = (msg: string) => Number(/^Row (\d+):/.exec(msg)?.[1] ?? 0);
 
 // ---------- vouchers ----------
 
-type VRow = { date: string; kind: 'receipt' | 'payment'; cbId: string; accountId: string; candidateId: string; amount: string; narration: string };
-const blankV = (from?: Partial<VRow>): VRow => ({ date: from?.date ?? today(), kind: from?.kind ?? 'payment', cbId: from?.cbId ?? '', accountId: '', candidateId: '', amount: '', narration: '' });
+type VRow = { date: string; kind: 'receipt' | 'payment'; cbId: string; accountId: string; candidateId: string; amount: string; narration: string; cc: string };
+const blankV = (from?: Partial<VRow>): VRow => ({ date: from?.date ?? today(), kind: from?.kind ?? 'payment', cbId: from?.cbId ?? '', accountId: '', candidateId: '', amount: '', narration: '', cc: from?.cc ?? '' });
 
 /** Several receipts and payments in one sheet. */
 export function VoucherBulk() {
@@ -61,8 +62,8 @@ export function VoucherBulk() {
       const items = filled.map(({ r }) => {
         const a = r.amount.trim();
         const c = r.candidateId || null;
-        const book = { accountId: r.cbId, candidateId: c, memo: null };
-        const other = { accountId: r.accountId, candidateId: c, memo: null };
+        const book = { accountId: r.cbId, candidateId: c, memo: null, costCentreId: null };
+        const other = { accountId: r.accountId, candidateId: c, memo: r.narration.trim() || null, costCentreId: r.cc || null };
         const lines = r.kind === 'receipt' ? [{ ...book, debit: a, credit: '0' }, { ...other, debit: '0', credit: a }] : [{ ...other, debit: a, credit: '0' }, { ...book, debit: '0', credit: a }];
         return { type: `${kindOf(r.cbId)}_${r.kind}`, date: r.date, narration: r.narration.trim(), reference: null, party: null, lines, post: postIt };
       });
@@ -86,7 +87,7 @@ export function VoucherBulk() {
       <PageHead title={title} sub="Type several receipts and payments, then save them together. Empty rows are skipped. If one row has a mistake, nothing is saved until it is fixed." />
       <div className="card bk">
         <div className="bk-row bk-h">
-          <span>#</span><span>Date</span><span>Type</span><span>Cash or bank</span><span>Ledger</span><span>Candidate</span><span className="r">Amount</span><span>Narration</span><span />
+          <span>#</span><span>Date</span><span>Type</span><span>Cash or bank</span><span>Ledger</span><span>Candidate</span><span className="r">Amount</span><span>Narration</span><span>Cost centre</span><span />
         </div>
         {rows.map((r, i) => {
           const err = (used(r) && problem(r)) || '';
@@ -100,6 +101,7 @@ export function VoucherBulk() {
               <Select className="inp" value={r.candidateId} onChange={(x) => set(i, { candidateId: x })} aria-label={`Row ${i + 1} candidate`} placeholder="No candidate" options={candOpts} />
               <input className="inp" inputMode="decimal" placeholder="0.00" style={{ textAlign: 'right' }} aria-label={`Row ${i + 1} amount`} value={r.amount} onChange={(e) => set(i, { amount: e.target.value })} />
               <input className="inp" placeholder="Narration (optional)" aria-label={`Row ${i + 1} narration`} value={r.narration} onChange={(e) => set(i, { narration: e.target.value })} />
+              <CostCentreSelect className="inp" value={r.cc} onChange={(x) => set(i, { cc: x })} label={`Row ${i + 1} cost centre`} />
               {rows.length > 1 ? <Btn small kind="ghost" icon="trash" aria-label={`Remove row ${i + 1}`} onClick={() => setRows(rows.filter((_, j) => j !== i))} /> : <span />}
               {err && <small className="bk-err">{err}</small>}
             </div>
@@ -108,7 +110,7 @@ export function VoucherBulk() {
         <div className="toolbar" style={{ gap: 8 }}>
           <Btn small kind="s" icon="plus" onClick={() => setRows([...rows, blankV(rows[rows.length - 1])])}>Row</Btn>
           <Btn small kind="ghost" icon="plus" onClick={() => setRows([...rows, ...Array.from({ length: 5 }, () => blankV(rows[rows.length - 1]))])}>5 rows</Btn>
-          <span className="mut" style={{ fontSize: 12.5 }}>New rows copy the date, type and cash/bank of the row above.</span>
+          <span className="mut" style={{ fontSize: 12.5 }}>New rows copy the date, type, cash/bank and cost centre of the row above.</span>
         </div>
         <div className="vf-foot">
           <span><b>{filled.length}</b> vouchers</span>

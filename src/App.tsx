@@ -11,6 +11,7 @@ import { Costs, Guarantee, PlacementDetail, ProcessingBoard } from './pages/staf
 import { AgentDetail, Agents, ClientDetail, Clients } from './pages/staff/clients';
 import { InvoiceDetail, Invoices } from './pages/staff/invoices';
 import { LedgerBulk, VoucherBulk } from './pages/staff/bulk';
+import { CostCentres } from './pages/staff/costcentres';
 import { Bills, CashBank, DayBook, LedgerStatement, Ledgers, Reconciliation, Unders, VoucherDetail, VoucherNew, Vouchers } from './pages/staff/accounting';
 import { BalanceSheet, CandidateWise, ClientWise, ProfitLoss, TrialBalance } from './pages/staff/reports';
 import { EditLocks, Lists, Periods, SettingsPage, UsersRoles } from './pages/staff/settings';
@@ -86,6 +87,7 @@ export function App() {
         <Route path="accounting/ledgers/bulk" element={<LedgerBulk />} />
         <Route path="accounting/ledgers/:id" element={<LedgerStatement />} />
         <Route path="accounting/unders" element={<Unders />} />
+        <Route path="accounting/cost-centres" element={<CostCentres />} />
         <Route path="accounting/bills" element={<Bills />} />
         <Route path="accounting/reconciliation" element={<Reconciliation />} />
         <Route path="accounting/reports/trial-balance" element={<TrialBalance />} />
