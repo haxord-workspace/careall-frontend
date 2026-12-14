@@ -305,7 +305,7 @@ export function PortalInvoices() {
   const ref = useEnter(q.data);
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <PageHead title="Invoices" sub="Pay each invoice in full and quote the invoice number with your transfer." />
+      <PageHead title="Invoices" sub="Quote the invoice number with your transfer." />
       <Card flat>
         <Loading q={q}>
           {() =>
