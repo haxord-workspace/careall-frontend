@@ -18,6 +18,8 @@ interface NavItem {
   /** Count key when it differs from `to` (the badges API is keyed by page path). */
   badge?: string;
   perm?: string;
+  /** Sits at the bottom of the sidebar (Settings). */
+  bottom?: boolean;
   children?: Array<{ label: string; to: string; perm?: string; action?: 'view' | 'create' | 'edit' | 'approve' }>;
 }
 
@@ -46,7 +48,7 @@ export const STAFF_NAV: NavItem[] = [
   // Accounting is its own section: opening it swaps the sidebar for ACCOUNTING_NAV.
   { label: 'Accounting', icon: 'book', tone: 'bg-r', to: '/staff/accounting/day-book', badge: '/staff/accounting/vouchers', perm: 'accounting' },
   {
-    label: 'Settings', icon: 'gear', tone: 'bg-v', perm: 'settings',
+    label: 'Settings', icon: 'gear', tone: 'bg-v', perm: 'settings', bottom: true,
     children: [
       { label: 'Company and tax', to: '/staff/settings' },
       { label: 'Countries and skills', to: '/staff/settings/lists' },
@@ -173,6 +175,7 @@ function Sidebar({ items, open, onNav, portal, section, rail, badges }: { items:
           i.children ? (
             <div
               key={i.label}
+              className={i.bottom ? 'nv-end' : undefined}
               onMouseEnter={rail ? (e) => setFly({ label: i.label, top: e.currentTarget.getBoundingClientRect().top }) : undefined}
               onMouseLeave={rail ? () => setFly(null) : undefined}
             >
@@ -184,7 +187,9 @@ function Sidebar({ items, open, onNav, portal, section, rail, badges }: { items:
                 onClick={(e) =>
                   rail
                     ? setFly((f) => (f?.label === i.label ? null : { label: i.label, top: e.currentTarget.getBoundingClientRect().top }))
-                    : setExp((x) => ({ ...x, [i.label]: !x[i.label] }))
+                    : (setExp((x) => ({ ...x, [i.label]: !x[i.label] })),
+                      // The bottom menu (Settings) opens below the fold: bring its links into view.
+                      i.bottom && !exp[i.label] && ((el) => setTimeout(() => el?.scrollIntoView({ block: 'end', behavior: 'smooth' }), 0))(e.currentTarget.parentElement))
                 }
               >
                 <span className="ch">

@@ -904,3 +904,8 @@ tbody tr.cl:focus, .vrow:focus, .dd .it:focus { outline: 2px solid #6366f1; outl
 .bk-top .tabs { align-self: flex-end; }
 .bk-top .f { min-width: 220px; }
 @media (min-width: 1101px) { .bk-row.bk-v { grid-template-columns: var(--bk-cols); } }
+
+/* Settings sits at the bottom of the sidebar, below a thin line. */
+.side-nav { display: flex; flex-direction: column; }
+.side-nav > * { flex: none; }
+.side-nav > .nv-end { margin-top: auto; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, .12); }
