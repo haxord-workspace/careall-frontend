@@ -428,11 +428,10 @@ export function VoucherNew() {
         )}
         {simple && (
           <div className="vf-lines">
-            <div className="vf-line vf-sl vf-lh"><span>{recv ? 'Received from (credit)' : 'Paid for (debit)'}</span><span>Narration</span><span>Cost centre</span><span className="r">Amount</span><span /></div>
+            <div className="vf-line vf-sl vf-lh"><span>{recv ? 'Received from (credit)' : 'Paid for (debit)'}</span><span>Cost centre</span><span className="r">Amount</span><span /></div>
             {rows.map((r, i) => (
               <div key={i} className="vf-line vf-sl">
                 <Select className="inp" value={r.accountId} onChange={(v) => setRows(rows.map((x, j) => (j === i ? { ...x, accountId: v } : x)))} aria-label="Ledger" placeholder="Ledger" options={opts(other)} />
-                <input className="inp" placeholder="Line narration (optional)" aria-label="Line narration" maxLength={300} value={r.memo} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, memo: e.target.value } : x)))} />
                 <CostCentreSelect className="inp" value={r.cc} onChange={(v) => setRows(rows.map((x, j) => (j === i ? { ...x, cc: v } : x)))} />
                 <input className="inp" inputMode="decimal" placeholder="0.00" aria-label="Amount" style={{ textAlign: 'right' }} value={r.amount} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
                 {rows.length > 1 ? <Btn small kind="ghost" icon="trash" aria-label="Remove line" onClick={() => setRows(rows.filter((_, j) => j !== i))} /> : <span />}
@@ -443,11 +442,10 @@ export function VoucherNew() {
         )}
         {(!simple && !(type === 'contra' && !alterId)) && (
           <div className="vf-lines">
-            <div className="vf-line vf-jl vf-lh"><span>Ledger</span><span>Narration</span><span>Cost centre</span><span className="r">Debit</span><span className="r">Credit</span><span /></div>
+            <div className="vf-line vf-jl vf-lh"><span>Ledger</span><span>Cost centre</span><span className="r">Debit</span><span className="r">Credit</span><span /></div>
             {lines.map((l, i) => (
               <div key={i} className="vf-line vf-jl">
                 <Select className="inp" value={l.accountId} onChange={(v) => setLines(lines.map((x, j) => (j === i ? { ...x, accountId: v } : x)))} aria-label="Ledger" placeholder="Ledger" options={opts(type === 'journal' ? other : all)} />
-                <input className="inp" placeholder="Line narration (optional)" aria-label="Line narration" maxLength={300} value={l.memo} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, memo: e.target.value } : x)))} />
                 <CostCentreSelect className="inp" value={l.cc} onChange={(v) => setLines(lines.map((x, j) => (j === i ? { ...x, cc: v } : x)))} />
                 <input className="inp" style={{ textAlign: 'right' }} inputMode="decimal" placeholder="0.00" aria-label="Debit" value={l.debit} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, debit: e.target.value, credit: e.target.value ? '' : x.credit } : x)))} />
                 <input className="inp" style={{ textAlign: 'right' }} inputMode="decimal" placeholder="0.00" aria-label="Credit" value={l.credit} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, credit: e.target.value, debit: e.target.value ? '' : x.debit } : x)))} />
