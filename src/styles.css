@@ -898,3 +898,9 @@ tbody tr.cl:focus, .vrow:focus, .dd .it:focus { outline: 2px solid #6366f1; outl
 :root[data-theme='dark'] .sub a.on { background: rgba(99, 102, 241, .18); color: #e0e7ff; }
 :root[data-theme='dark'] .brand small, :root[data-theme='dark'] .swc p { color: #8191ad; }
 :root[data-theme='dark'] .swc { background: rgba(148, 163, 184, .06); border-color: rgba(148, 163, 184, .14); }
+
+/* Multiple entry: entry kind, top date and cash/bank above the sheet; columns depend on the kind (set inline as --bk-cols). */
+.bk-top { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; margin-bottom: 6px; }
+.bk-top .tabs { align-self: flex-end; }
+.bk-top .f { min-width: 220px; }
+@media (min-width: 1101px) { .bk-row.bk-v { grid-template-columns: var(--bk-cols); } }

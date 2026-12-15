@@ -241,7 +241,7 @@ export function Vouchers() {
               {name}
             </Btn>
           ))}
-        {can('accounting', 'create') && (!group || group === 'receipt' || group === 'payment') && (
+        {can('accounting', 'create') && (!group || group === 'receipt' || group === 'payment' || group === 'journal') && (
           <Btn kind="s" icon="plus" onClick={() => nav(`/staff/accounting/vouchers/bulk${group ? `?kind=${group}` : ''}`)}>Multiple entry</Btn>
         )}
       </PageHead>

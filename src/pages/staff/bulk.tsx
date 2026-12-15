@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { Btn, DateInput, PageHead, Select, useQ, useToast } from '../../components/ui';
+import { Btn, DateInput, Field, PageHead, Select, Tabs, useQ, useToast } from '../../components/ui';
 import { post } from '../../lib/api';
 import { amt, label, today } from '../../lib/format';
 import { BOOK_UNDERS, bookKind, type Ledger } from './accounting';
-import { CostCentreSelect } from './costcentres';
+import { CostCentreSelect, useCostCentres } from './costcentres';
 
 /*
  * Multiple entry: type several rows in one sheet and save them together.
@@ -14,26 +14,36 @@ import { CostCentreSelect } from './costcentres';
 const okAmt = (s: string) => /^\d+(\.\d{1,2})?$/.test(s.trim()) && Number(s) > 0;
 const rowOf = (msg: string) => Number(/^Row (\d+):/.exec(msg)?.[1] ?? 0);
 
-// ---------- vouchers ----------
+// ---------- vouchers and invoices ----------
 
-type VRow = { date: string; kind: 'receipt' | 'payment'; cbId: string; accountId: string; candidateId: string; amount: string; narration: string; cc: string };
-const blankV = (from?: Partial<VRow>): VRow => ({ date: from?.date ?? today(), kind: from?.kind ?? 'payment', cbId: from?.cbId ?? '', accountId: '', candidateId: '', amount: '', narration: '', cc: from?.cc ?? '' });
+/** One kind of entry per sheet: the tab at the top decides what every row is. */
+type Kind = 'receipt' | 'payment' | 'journal' | 'invoice';
+type VRow = { date: string; accountId: string; creditId: string; candidateId: string; amount: string; narration: string; cc: string };
+const blankV = (from?: Partial<VRow>): VRow => ({ date: from?.date ?? today(), accountId: '', creditId: '', candidateId: '', amount: '', narration: '', cc: from?.cc ?? '' });
+const KINDS: Array<[Kind, string]> = [['receipt', 'Receipts'], ['payment', 'Payments'], ['journal', 'Journal entries'], ['invoice', 'Invoices']];
+const COLS: Record<Kind, string> = {
+  receipt: '26px 150px minmax(0, 1.3fr) minmax(0, 1.1fr) 120px minmax(0, 1.2fr) minmax(0, 1fr) 34px',
+  payment: '26px 150px minmax(0, 1.3fr) minmax(0, 1.1fr) 120px minmax(0, 1.2fr) minmax(0, 1fr) 34px',
+  journal: '26px 150px minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 1fr) 120px minmax(0, 1.2fr) 34px',
+  invoice: '26px 150px minmax(0, 1.1fr) minmax(0, 1.3fr) minmax(0, 1fr) 120px minmax(0, 1.2fr) 34px',
+};
+const asKind = (k: string | null): Kind => (k === 'receipt' || k === 'payment' || k === 'journal' || k === 'invoice' ? k : 'receipt');
 
-/** Several receipts and payments in one sheet. */
+/**
+ * Multiple entry: receipts, payments, journal entries or invoices, one kind at a time. The date (and the cash or bank
+ * ledger for receipts and payments) is set once at the top; each row has its own ledger, candidate, amount and narration.
+ */
 export function VoucherBulk() {
-  // ?kind=receipt|payment starts every row as that type; ?book=cash|bank preselects the book when there is one of that kind.
-  const [sp] = useSearchParams();
-  const startKind: VRow['kind'] = sp.get('kind') === 'receipt' ? 'receipt' : 'payment';
+  // ?kind=receipt|payment|journal|invoice opens that tab; ?book=cash|bank preselects the book when there is one of that kind.
+  const [sp, setSp] = useSearchParams();
+  const kind = asKind(sp.get('kind'));
   const book = sp.get('book');
   const ledgers = useQ<Ledger[]>(['ledgers'], '/accounting/ledgers');
   const cands = useQ<{ items: Array<{ id: string; fullName: string; refNo: string }> }>(['candidates', 'all'], '/candidates', { limit: 200 });
-  const [rows, setRows] = useState<VRow[]>(() => [0, 1, 2].map(() => blankV({ kind: startKind })));
-  useEffect(() => {
-    if (book !== 'cash' && book !== 'bank') return;
-    const mine = (ledgers.data ?? []).filter((l) => l.isActive && l.cashBank?.kind === book);
-    if (mine.length === 1) setRows((rs) => rs.map((r) => (r.cbId ? r : { ...r, cbId: mine[0].id })));
-  }, [ledgers.data, book]);
-  const title = sp.get('kind') === 'receipt' ? 'Multiple receipts' : sp.get('kind') === 'payment' ? 'Multiple payments' : 'Multiple entry';
+  const ccOpts = useCostCentres();
+  const [date, setDate] = useState(today());
+  const [cbId, setCbId] = useState('');
+  const [rows, setRows] = useState<VRow[]>(() => [0, 1, 2, 3, 4].map(() => blankV()));
   const [busy, setBusy] = useState(false);
   const [bad, setBad] = useState(0);
   const toast = useToast();
@@ -41,31 +51,97 @@ export function VoucherBulk() {
 
   const active = (ledgers.data ?? []).filter((l) => l.isActive);
   const books = active.filter((l) => l.cashBank);
-  const others = active.filter((l) => !l.cashBank);
-  const opt = (xs: Ledger[]) => xs.map((l) => ({ value: l.id, label: `${l.code} · ${l.name}` }));
+  useEffect(() => {
+    if (book !== 'cash' && book !== 'bank') return;
+    const mine = books.filter((l) => l.cashBank?.kind === book);
+    if (mine.length === 1) setCbId((c) => c || mine[0].id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ledgers.data, book]);
+  const opt = (xs: Ledger[]) => xs.map((l) => ({ value: l.id, label: `${l.code} · ${l.name}`, hint: l.groupName }));
+  const others = opt(active.filter((l) => !l.cashBank));
+  const all = opt(active);
+  const billTo = opt(active.filter((l) => l.type === 'asset' && !l.cashBank));
   const candOpts = (cands.data?.items ?? []).map((c) => ({ value: c.id, label: c.fullName, hint: c.refNo }));
+  const isVoucher = kind !== 'invoice';
+  const needsBook = kind === 'receipt' || kind === 'payment';
 
   const set = (i: number, patch: Partial<VRow>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
-  // A row counts once anything but the carried-over date/type/book is filled in.
-  const used = (r: VRow) => Boolean(r.accountId || r.amount.trim() || r.candidateId || r.narration.trim());
+  // The top date fills every row that still has the old top date; a row can keep its own.
+  const setTopDate = (d: string) => {
+    setRows((rs) => rs.map((r) => (r.date === date ? { ...r, date: d } : r)));
+    setDate(d);
+  };
+  const used = (r: VRow) => Boolean(r.accountId || r.creditId || r.amount.trim() || r.candidateId || r.narration.trim());
   const filled = rows.map((r, i) => ({ r, i })).filter(({ r }) => used(r));
-  const problem = (r: VRow) => (!r.cbId ? 'Choose cash or bank' : !r.accountId ? 'Choose the ledger' : !okAmt(r.amount) ? 'Enter the amount' : !r.date ? 'Enter the date' : '');
+  const problem = (r: VRow) =>
+    !r.date ? 'Enter the date'
+    : !r.accountId ? (kind === 'journal' ? 'Choose the debit ledger' : kind === 'invoice' ? 'Choose the bill-to ledger' : 'Choose the ledger')
+    : kind === 'journal' && !r.creditId ? 'Choose the credit ledger'
+    : kind === 'journal' && r.creditId === r.accountId ? 'Debit and credit must be different ledgers'
+    : !okAmt(r.amount) ? 'Enter the amount'
+    : '';
   const firstProblem = filled.find(({ r }) => problem(r));
+  const bookMissing = needsBook && filled.length > 0 && !cbId;
   const total = filled.reduce((a, { r }) => a + (okAmt(r.amount) ? Number(r.amount) : 0), 0);
-  const kindOf = (id: string) => books.find((b) => b.id === id)?.cashBank?.kind ?? 'cash';
+  const canSave = filled.length > 0 && !firstProblem && !bookMissing;
 
+  function switchKind(k: Kind) {
+    if (k === kind) return;
+    if (filled.length && !window.confirm('Switching clears the rows you have typed. Continue?')) return;
+    setRows([0, 1, 2, 3, 4].map(() => blankV({ date })));
+    setBad(0);
+    const next = new URLSearchParams(sp);
+    next.set('kind', k);
+    setSp(next, { replace: true });
+  }
+
+  const ccName = (id: string) => ccOpts.find((o) => o.value === id)?.label.replace(/ \(off\)$/, '') ?? '';
   async function save(postIt: boolean) {
-    if (!filled.length || firstProblem) return;
+    if (!canSave) return;
     setBusy(true);
     setBad(0);
     try {
+      if (kind === 'invoice') {
+        const items = filled.map(({ r }) => {
+          const l = active.find((x) => x.id === r.accountId);
+          return {
+            candidateId: r.candidateId || null,
+            organisationId: l?.organisationId ?? null,
+            customerName: l?.organisationId ? null : (l?.name ?? null),
+            issueDate: r.date,
+            dueDate: null,
+            applyTax: false,
+            costCentreId: r.cc || null,
+            notes: null,
+            receivableAccountId: r.accountId,
+            lines: [{ description: r.narration.trim() || ccName(r.cc) || 'Services', accountId: null, quantity: '1', rate: r.amount.trim(), costCentreId: r.cc || null, costId: null }],
+          };
+        });
+        const res = await post<{ created: number }>('/invoices/general/bulk', { items });
+        toast(`${res.created} draft invoices created`);
+        nav('/staff/accounting/invoices?status=draft');
+        return;
+      }
+      const kindOfBook = books.find((b) => b.id === cbId)?.cashBank?.kind ?? 'cash';
       const items = filled.map(({ r }) => {
         const a = r.amount.trim();
         const c = r.candidateId || null;
-        const book = { accountId: r.cbId, candidateId: c, memo: null, costCentreId: null };
-        const other = { accountId: r.accountId, candidateId: c, memo: r.narration.trim() || null, costCentreId: r.cc || null };
-        const lines = r.kind === 'receipt' ? [{ ...book, debit: a, credit: '0' }, { ...other, debit: '0', credit: a }] : [{ ...other, debit: a, credit: '0' }, { ...book, debit: '0', credit: a }];
-        return { type: `${kindOf(r.cbId)}_${r.kind}`, date: r.date, narration: r.narration.trim(), reference: null, party: null, lines, post: postIt };
+        const memo = r.narration.trim() || null;
+        let lines;
+        let type: string;
+        if (kind === 'journal') {
+          type = 'journal';
+          lines = [
+            { accountId: r.accountId, candidateId: c, memo, costCentreId: r.cc || null, debit: a, credit: '0' },
+            { accountId: r.creditId, candidateId: c, memo, costCentreId: r.cc || null, debit: '0', credit: a },
+          ];
+        } else {
+          type = `${kindOfBook}_${kind}`;
+          const bk = { accountId: cbId, candidateId: c, memo: null, costCentreId: null };
+          const other = { accountId: r.accountId, candidateId: c, memo, costCentreId: r.cc || null };
+          lines = kind === 'receipt' ? [{ ...bk, debit: a, credit: '0' }, { ...other, debit: '0', credit: a }] : [{ ...other, debit: a, credit: '0' }, { ...bk, debit: '0', credit: a }];
+        }
+        return { type, date: r.date, narration: r.narration.trim(), reference: null, party: null, lines, post: postIt };
       });
       const res = await post<{ created: number }>('/accounting/vouchers/bulk', { items });
       toast(`${res.created} vouchers ${postIt ? 'posted' : 'saved as drafts'}`);
@@ -81,44 +157,80 @@ export function VoucherBulk() {
     }
   }
 
+  const ledgerHead = kind === 'receipt' ? 'Ledger (received from)' : kind === 'payment' ? 'Ledger (paid to)' : 'Debit ledger';
+  const cols = { ['--bk-cols' as string]: COLS[kind] } as React.CSSProperties;
+  const head =
+    kind === 'invoice' ? ['Candidate', 'Bill to ledger', 'Cost centre', 'Amount', 'Narration']
+    : kind === 'journal' ? ['Debit ledger', 'Credit ledger', 'Candidate', 'Amount', 'Narration']
+    : [ledgerHead, 'Candidate', 'Amount', 'Narration', 'Cost centre'];
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <div className="crumb"><Link to="/staff/accounting/vouchers">Vouchers</Link> / {title}</div>
-      <PageHead title={title} sub="Type several receipts and payments, then save them together. Empty rows are skipped. If one row has a mistake, nothing is saved until it is fixed." />
+      <div className="crumb"><Link to={isVoucher ? '/staff/accounting/vouchers' : '/staff/accounting/invoices'}>{isVoucher ? 'Vouchers' : 'Invoices'}</Link> / Multiple entry</div>
+      <PageHead title="Multiple entry" sub="One kind of entry at a time. Empty rows are skipped. If one row has a mistake, nothing is saved until it is fixed." />
       <div className="card bk">
-        <div className="bk-row bk-h">
-          <span>#</span><span>Date</span><span>Type</span><span>Cash or bank</span><span>Ledger</span><span>Candidate</span><span className="r">Amount</span><span>Narration</span><span>Cost centre</span><span />
+        <div className="bk-top">
+          <Tabs value={kind} onChange={switchKind} items={KINDS} />
+          <Field label="Date for every row (a row can have its own)">
+            <DateInput value={date} onChange={(e) => setTopDate(e.target.value)} />
+          </Field>
+          {needsBook && (
+            <Field label={kind === 'receipt' ? 'Received into (cash or bank) *' : 'Paid from (cash or bank) *'}>
+              <Select value={cbId} onChange={setCbId} placeholder="Choose cash or bank" options={opt(books)} />
+            </Field>
+          )}
+        </div>
+        <div className="bk-row bk-v bk-h" style={cols}>
+          <span>#</span><span>Date</span>
+          {head.map((h) => <span key={h} className={h === 'Amount' ? 'r' : undefined}>{h}</span>)}
+          <span />
         </div>
         {rows.map((r, i) => {
           const err = (used(r) && problem(r)) || '';
+          const n = i + 1;
+          const ledger = (ph: string, options: Array<{ value: string; label: string }>) => (
+            <Select className="inp" value={r.accountId} onChange={(x) => set(i, { accountId: x })} aria-label={`Row ${n} ${ph.toLowerCase()}`} placeholder={ph} options={options} />
+          );
+          const cand = <Select className="inp" value={r.candidateId} onChange={(x) => set(i, { candidateId: x })} aria-label={`Row ${n} candidate`} placeholder="No candidate" options={candOpts} />;
+          const amount = <input className="inp" inputMode="decimal" placeholder="0.00" style={{ textAlign: 'right' }} aria-label={`Row ${n} amount`} value={r.amount} onChange={(e) => set(i, { amount: e.target.value })} />;
+          const narr = <input className="inp" placeholder="Narration (optional)" aria-label={`Row ${n} narration`} value={r.narration} onChange={(e) => set(i, { narration: e.target.value })} />;
+          const cc = <CostCentreSelect className="inp" value={r.cc} onChange={(x) => set(i, { cc: x })} label={`Row ${n} cost centre`} />;
           return (
-            <div key={i} className={`bk-row ${bad === i + 1 ? 'bk-bad' : ''}`}>
-              <span className="bk-n">{i + 1}</span>
-              <DateInput value={r.date} onChange={(e) => set(i, { date: e.target.value })} aria-label={`Row ${i + 1} date`} />
-              <Select className="inp" value={r.kind} onChange={(x) => set(i, { kind: x as VRow['kind'] })} aria-label={`Row ${i + 1} type`} options={[{ value: 'payment', label: 'Payment' }, { value: 'receipt', label: 'Receipt' }]} />
-              <Select className="inp" value={r.cbId} onChange={(x) => set(i, { cbId: x })} aria-label={`Row ${i + 1} cash or bank`} placeholder={r.kind === 'receipt' ? 'Into' : 'From'} options={opt(books)} />
-              <Select className="inp" value={r.accountId} onChange={(x) => set(i, { accountId: x })} aria-label={`Row ${i + 1} ledger`} placeholder={r.kind === 'receipt' ? 'Received from' : 'Paid for'} options={opt(others)} />
-              <Select className="inp" value={r.candidateId} onChange={(x) => set(i, { candidateId: x })} aria-label={`Row ${i + 1} candidate`} placeholder="No candidate" options={candOpts} />
-              <input className="inp" inputMode="decimal" placeholder="0.00" style={{ textAlign: 'right' }} aria-label={`Row ${i + 1} amount`} value={r.amount} onChange={(e) => set(i, { amount: e.target.value })} />
-              <input className="inp" placeholder="Narration (optional)" aria-label={`Row ${i + 1} narration`} value={r.narration} onChange={(e) => set(i, { narration: e.target.value })} />
-              <CostCentreSelect className="inp" value={r.cc} onChange={(x) => set(i, { cc: x })} label={`Row ${i + 1} cost centre`} />
-              {rows.length > 1 ? <Btn small kind="ghost" icon="trash" aria-label={`Remove row ${i + 1}`} onClick={() => setRows(rows.filter((_, j) => j !== i))} /> : <span />}
+            <div key={i} className={`bk-row bk-v ${bad === n ? 'bk-bad' : ''}`} style={cols}>
+              <span className="bk-n">{n}</span>
+              <DateInput value={r.date} onChange={(e) => set(i, { date: e.target.value })} aria-label={`Row ${n} date`} />
+              {kind === 'invoice' ? (
+                <>{cand}{ledger('Bill to ledger', billTo)}{cc}{amount}{narr}</>
+              ) : kind === 'journal' ? (
+                <>
+                  {ledger('Debit ledger', all)}
+                  <Select className="inp" value={r.creditId} onChange={(x) => set(i, { creditId: x })} aria-label={`Row ${n} credit ledger`} placeholder="Credit ledger" options={all} />
+                  {cand}{amount}{narr}
+                </>
+              ) : (
+                <>{ledger(kind === 'receipt' ? 'Received from' : 'Paid to', others)}{cand}{amount}{narr}{cc}</>
+              )}
+              {rows.length > 1 ? <Btn small kind="ghost" icon="x" aria-label={`Remove row ${n}`} onClick={() => setRows(rows.filter((_, j) => j !== i))} /> : <span />}
               {err && <small className="bk-err">{err}</small>}
             </div>
           );
         })}
         <div className="toolbar" style={{ gap: 8 }}>
-          <Btn small kind="s" icon="plus" onClick={() => setRows([...rows, blankV(rows[rows.length - 1])])}>Row</Btn>
-          <Btn small kind="ghost" icon="plus" onClick={() => setRows([...rows, ...Array.from({ length: 5 }, () => blankV(rows[rows.length - 1]))])}>5 rows</Btn>
-          <span className="mut" style={{ fontSize: 12.5 }}>New rows copy the date, type, cash/bank and cost centre of the row above.</span>
+          <Btn small kind="s" icon="plus" onClick={() => setRows([...rows, blankV({ date, cc: rows[rows.length - 1]?.cc })])}>Row</Btn>
+          <Btn small kind="ghost" icon="plus" onClick={() => setRows([...rows, ...Array.from({ length: 5 }, () => blankV({ date }))])}>5 rows</Btn>
         </div>
         <div className="vf-foot">
-          <span><b>{filled.length}</b> vouchers</span>
+          <span><b>{filled.length}</b> to save</span>
           <span>Total <b>{amt(total)}</b></span>
-          {firstProblem && <span className="pill bd">Row {firstProblem.i + 1}: {problem(firstProblem.r)}</span>}
+          {bookMissing ? <span className="pill bd">Choose the cash or bank ledger at the top</span> : firstProblem && <span className="pill bd">Row {firstProblem.i + 1}: {problem(firstProblem.r)}</span>}
           <div style={{ flex: 1 }} />
-          <Btn busy={busy} disabled={!filled.length || Boolean(firstProblem)} onClick={() => save(false)}>Save all as drafts</Btn>
-          <Btn kind="p" icon="check" busy={busy} disabled={!filled.length || Boolean(firstProblem)} onClick={() => save(true)}>Post all</Btn>
+          {isVoucher ? (
+            <>
+              <Btn busy={busy} disabled={!canSave} onClick={() => save(false)}>Save all as drafts</Btn>
+              <Btn kind="p" icon="check" busy={busy} disabled={!canSave} onClick={() => save(true)}>Post all</Btn>
+            </>
+          ) : (
+            <Btn kind="p" icon="check" busy={busy} disabled={!canSave} onClick={() => save(false)}>Create {filled.length || ''} draft invoices</Btn>
+          )}
         </div>
       </div>
     </div>
