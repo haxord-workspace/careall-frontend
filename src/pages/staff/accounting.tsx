@@ -903,11 +903,27 @@ export function Unders() {
   const [edit, setEdit] = useState<Under | 'new' | null>(null);
   const [search, setSearch] = useState('');
   const [gone, setGone] = useState<Under | null>(null);
+  // Unders whose sub-unders are folded away.
+  const [shut, setShut] = useState<Set<string>>(new Set());
   const ref = useEnter(q.data);
   const delM = useM((id: string) => del(`/accounting/groups/${id}`), { ok: 'Under deleted', invalidate: [['unders']], onDone: () => setGone(null) });
   const needle = search.trim().toLowerCase();
   const tree = useMemo(() => underTree(q.data ?? []), [q.data]);
-  const shown = tree.filter(({ g }) => !needle || g.name.toLowerCase().includes(needle) || (g.code ?? '').toLowerCase().includes(needle) || (g.parent ?? '').toLowerCase().includes(needle));
+  const byId = useMemo(() => new Map((q.data ?? []).map((g) => [g.id, g])), [q.data]);
+  // Hidden when any under above it is folded (searching shows every match).
+  const folded = (g: Under) => {
+    for (let p = g.parentId ? byId.get(g.parentId) : undefined; p; p = p.parentId ? byId.get(p.parentId) : undefined) if (shut.has(p.id)) return true;
+    return false;
+  };
+  const matches = tree.filter(({ g }) => !needle || g.name.toLowerCase().includes(needle) || (g.code ?? '').toLowerCase().includes(needle) || (g.parent ?? '').toLowerCase().includes(needle));
+  const shown = needle ? matches : matches.filter(({ g }) => !folded(g));
+  const parents = tree.filter(({ g }) => g.children > 0).map(({ g }) => g.id);
+  const toggle = (id: string) => setShut((x) => {
+    const n = new Set(x);
+    if (n.has(id)) n.delete(id);
+    else n.add(id);
+    return n;
+  });
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <PageHead title="Unders" sub="The groups that ledgers sit under, such as Bank Accounts, Sundry Debtors or Indirect Expenses. Any under without ledgers or sub-unders can be deleted.">
@@ -915,7 +931,13 @@ export function Unders() {
       </PageHead>
       <div className="toolbar" data-a>
         <SearchBox value={search} onChange={setSearch} placeholder="Search unders" />
-        {q.data && <span className="mut" style={{ fontSize: 13 }}>{shown.length} of {q.data.length}</span>}
+        {q.data && <span className="mut" style={{ fontSize: 13 }}>{matches.length} of {q.data.length}</span>}
+        {parents.length > 0 && !needle && (
+          <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
+            <Btn small kind="ghost" onClick={() => setShut(new Set())}>Expand all</Btn>
+            <Btn small kind="ghost" onClick={() => setShut(new Set(parents))}>Collapse all</Btn>
+          </span>
+        )}
       </div>
       <Card flat>
         <Loading q={q}>
@@ -936,9 +958,20 @@ export function Unders() {
                           {rows.map(({ g, depth }) => (
                             <tr key={g.id}>
                               <td className="mut" style={{ fontVariantNumeric: 'tabular-nums' }}>{g.code ?? ''}</td>
-                              <td style={{ paddingLeft: 12 + (needle ? 0 : depth * 18) }}>
-                                {depth > 0 && !needle && <span className="mut" aria-hidden>└ </span>}
-                                {depth === 0 ? <b>{g.name}</b> : g.name} {g.isSystem && <span className="pill mu">Cash and bank books</span>}
+                              <td>
+                                <div className="ut">
+                                  {!needle && Array.from({ length: depth }, (_, k) => <span key={k} className="ut-rail" aria-hidden />)}
+                                  {g.children > 0 && !needle ? (
+                                    <button type="button" className={`ut-tog ${shut.has(g.id) ? '' : 'open'}`} onClick={() => toggle(g.id)} aria-expanded={!shut.has(g.id)} aria-label={`${shut.has(g.id) ? 'Show' : 'Hide'} sub-unders of ${g.name}`}>
+                                      <Icon n="right" />
+                                    </button>
+                                  ) : (
+                                    <span className="ut-dot" aria-hidden />
+                                  )}
+                                  <span className={depth === 0 ? 'ut-main' : 'ut-sub'}>{g.name}</span>
+                                  {g.children > 0 && <span className="pill mu">{g.children} sub-under{g.children === 1 ? '' : 's'}</span>}
+                                  {g.isSystem && <span className="pill mu">Cash and bank books</span>}
+                                </div>
                               </td>
                               <td className="mut">{g.parent ?? 'Primary'}</td>
                               <td className="r">{g.ledgers || ''}</td>
