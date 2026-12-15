@@ -5,6 +5,7 @@ import { post } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { ago } from '../lib/format';
 import { applyUpdate, installApp, isIos, isStandalone, usePwa } from '../lib/pwa';
+import { useTheme } from '../lib/theme';
 import { Avatar } from './files';
 import { Icon } from './icons';
 import { Btn, Modal, useQ } from './ui';
@@ -262,7 +263,7 @@ function Notifications() {
                 if (n.link) nav(n.link);
               }}
             >
-              <span className={`av sm ${n.readAt ? '' : 'bg-p'}`} style={n.readAt ? { background: '#E2E8F0', color: '#64748B' } : undefined}>
+              <span className={`av sm ${n.readAt ? '' : 'bg-p'}`} style={n.readAt ? { background: 'var(--line2, #E2E8F0)', color: 'var(--mut, #64748B)' } : undefined}>
                 <Icon n="bell" size="sm" />
               </span>
               <div>
@@ -359,6 +360,18 @@ function UserMenu() {
 }
 
 /** Top-bar install button (browsers with an install dialog only; iPhone users use the account menu). */
+/** Switches between the light and dark look; the choice is kept in this browser. */
+function ThemeButton() {
+  const { theme, toggle } = useTheme();
+  const dark = theme === 'dark';
+  const label = dark ? 'Switch to light mode' : 'Switch to dark mode';
+  return (
+    <button type="button" className="iconb theme-b" aria-label={label} title={label} aria-pressed={dark} onClick={toggle}>
+      <Icon n={dark ? 'sun' : 'moon'} />
+    </button>
+  );
+}
+
 function InstallButton() {
   const inst = useInstall();
   if (!inst.quick) return null;
@@ -462,6 +475,7 @@ export function Shell({ portal }: { portal: boolean }) {
           <BackButton home={portal ? '/portal' : '/staff'} />
           <span className="ttl">{titleFor(items, loc.pathname)}</span>
           <div style={{ flex: 1 }} />
+          <ThemeButton />
           <InstallButton />
           <Notifications />
           <UserMenu />

@@ -212,7 +212,7 @@ export function PlacementDetail() {
               </div>
             </section>
             {p.cancelReason && (
-              <div className="card" data-a style={{ background: '#FFF1F2', borderColor: '#FECDD3' }}>
+              <div className="card" data-a style={{ background: 'var(--bad-bg, #FFF1F2)', borderColor: 'var(--bad-line, #FECDD3)' }}>
                 <b>{label(p.status)}:</b> {p.cancelReason}
               </div>
             )}

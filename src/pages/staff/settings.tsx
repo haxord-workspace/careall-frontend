@@ -161,7 +161,7 @@ function Rates() {
         <div className="toolbar" style={{ marginBottom: 12 }}>
           <span className="mut">Currencies:</span>
           {['ETB', 'AED', 'KWD', 'SAR', 'QAR', 'OMR', 'BHD', 'JOD', 'EUR'].map((c) => (
-            <label key={c} className="check chip" style={{ background: auto.currencies.includes(c) ? '#EEF2FF' : '#fff' }}>
+            <label key={c} className="check chip" style={{ background: auto.currencies.includes(c) ? 'var(--tint, #EEF2FF)' : 'var(--sf, #fff)' }}>
               <input type="checkbox" disabled={!edit} checked={auto.currencies.includes(c)} onChange={(e) => setAuto.mutate({ ...auto, currencies: e.target.checked ? [...auto.currencies, c] : auto.currencies.filter((x) => x !== c) })} />
               {c}
             </label>
