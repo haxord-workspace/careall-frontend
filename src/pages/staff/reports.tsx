@@ -202,13 +202,17 @@ export function CandidateWise() {
 }
 
 function CandidateAccount({ id, onBack }: { id: string; onBack: () => void }) {
-  const q = useQ<{ summary: Record<string, string>; lines: Array<{ entryId: string; entryNo: string; date: string; typeName: string; narration: string; ledgerCode: string; ledger: string; debit: string; credit: string; originalCurrency: string | null; originalAmount: string | null }> }>(['candidate-account', id], `/accounting/candidate-wise/${id}`);
+  const q = useQ<{ candidate: { id: string; refNo: string; fullName: string; client: string | null }; summary: Record<string, string>; lines: Array<{ entryId: string; entryNo: string; date: string; typeName: string; narration: string; ledgerCode: string; ledger: string; debit: string; credit: string; originalCurrency: string | null; originalAmount: string | null }> }>(['candidate-account', id], `/accounting/candidate-wise/${id}`);
   const nav = useNavigate();
   return (
     <Loading q={q}>
       {() => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-          <PageHead title="Candidate account" crumb={<a onClick={onBack} style={{ cursor: 'pointer' }}>Candidate-wise</a>}>
+          <PageHead
+            title={q.data!.candidate.fullName}
+            sub={[q.data!.candidate.refNo, q.data!.candidate.client, 'Candidate account'].filter(Boolean).join(' · ')}
+            crumb={<a onClick={onBack} style={{ cursor: 'pointer' }}>Candidate-wise</a>}
+          >
             <Link className="btn s" to={`/staff/candidates/${id}`}>Profile</Link>
           </PageHead>
           <div className="kpis">
