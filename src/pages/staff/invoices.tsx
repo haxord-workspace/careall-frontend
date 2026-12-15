@@ -319,7 +319,7 @@ export function InvoiceView({ i }: { i: InvoiceData }) {
 
       <table className="iv-items">
         <thead>
-          <tr><th style={{ width: 56 }}>#</th><th>Description</th><th className="r">Amount ({i.currency})</th></tr>
+          <tr><th style={{ width: 56 }}>#</th><th>Item</th></tr>
         </thead>
         <tbody>
           {lines.map((l, n) => (
@@ -327,9 +327,8 @@ export function InvoiceView({ i }: { i: InvoiceData }) {
               <td>{n + 1}</td>
               <td>
                 {l.description}
-                {l.quantity && Number(l.quantity) !== 1 && <div className="iv-mut iv-sm">{Number(l.quantity)} × {amt(l.rate ?? '0')}</div>}
+                {l.quantity && Number(l.quantity) !== 1 && <div className="iv-mut iv-sm">× {Number(l.quantity)}</div>}
               </td>
-              <td className="r">{amt(l.amount)}</td>
             </tr>
           ))}
         </tbody>
@@ -378,7 +377,8 @@ export function invoiceShareText(i: InvoiceData) {
     i.candidate ? `Candidate: ${i.candidate.fullName} (${i.candidate.refNo})` : null,
     `Date: ${date(i.issueDate)} · Due: ${date(i.dueDate)}`,
     '',
-    ...i.lines.filter((l) => l.kind !== 'tax').map((l) => `${l.description}${l.quantity && Number(l.quantity) !== 1 ? ` × ${Number(l.quantity)}` : ''}: ${amt(l.amount)}`),
+    ...i.lines.filter((l) => l.kind !== 'tax').map((l, n) => `${n + 1}. ${l.description}${l.quantity && Number(l.quantity) !== 1 ? ` × ${Number(l.quantity)}` : ''}`),
+    '',
     Number(i.taxAmount) > 0 ? `VAT ${Number(i.taxRate)}%: ${amt(i.taxAmount)}` : null,
     `Total: ${money(i.total, i.currency)}`,
     Number(i.paidAmount ?? 0) + Number(i.creditedAmount ?? 0) > 0 ? `Balance due: ${money(i.balance, i.currency)}` : null,
@@ -554,12 +554,10 @@ type Unbilled = { placementId: string; candidateId: string; organisationId: stri
 type PreviewCost = { id: string; category: string; amountUsd: string; incurredOn: string; reimbursable: boolean };
 const okMoney = (s: string) => /^\d+(\.\d{1,2})?$/.test(s.trim());
 const toCents = (s: string) => (okMoney(s) ? Math.round(Number(s.trim()) * 100) : 0);
-/** One part of the invoice: a cost centre and its amount. `desc` keeps an older line's wording when it has no cost centre. */
-type Part = { cc: string; amount: string; desc: string };
 
 /**
- * The one invoice form (new and edit), used for every kind of sale. The invoice is split by cost centre (medical, visa
- * processing, ticket…): each cost centre and its amount is one line on the printed invoice. Candidate and client are
+ * The one invoice form (new and edit), used for every kind of sale. One total amount; the cost centres (medical, visa
+ * processing, ticket…) are listed on the printed invoice as items, without amounts of their own. Candidate and client are
  * optional; a client is billed to its own ledger (created here in one click if it has none). Choosing a candidate who
  * is ready to bill sets the client and fills in the fee plus unbilled costs.
  */
@@ -581,12 +579,16 @@ function InvoiceForm({ i, presetCandidate, onClose, onDone }: { i?: InvoiceData;
   const [notes, setNotes] = useState(i?.notes ?? '');
   const [billTo, setBillTo] = useState(i?.receivableAccountId ?? '');
   const [billToTouched, setBillToTouched] = useState(Boolean(i?.receivableAccountId));
-  const [parts, setParts] = useState<Part[]>(() =>
-    oldLines.length ? oldLines.map((l) => ({ cc: l.costCentreId ?? '', amount: Number(l.amount).toFixed(2), desc: l.description })) : [{ cc: '', amount: '', desc: '' }],
-  );
+  const [ccs, setCcs] = useState<string[]>(() => {
+    const old = oldLines.map((l) => l.costCentreId ?? '').filter(Boolean);
+    return old.length ? old : [''];
+  });
+  const [amount, setAmount] = useState(() => (oldLines.length ? oldLines.reduce((a, l) => a + Number(l.amount), 0).toFixed(2) : ''));
+  // An older line without a cost centre keeps its wording.
+  const oldDesc = oldLines.find((l) => !l.costCentreId)?.description ?? '';
   const [filled, setFilled] = useState('');
-  const ccOpts = useCostCentres(parts.map((p) => p.cc));
-  const setPart = (n: number, p: Partial<Part>) => setParts((ps) => ps.map((x, j) => (j === n ? { ...x, ...p } : x)));
+  const ccOpts = useCostCentres(ccs);
+  const setCc = (n: number, v: string) => setCcs((cs) => cs.map((x, j) => (j === n ? v : x)));
   const pickClient = (id: string) => {
     setOrgId(id);
     // A client is always billed to its own ledger.
@@ -609,7 +611,7 @@ function InvoiceForm({ i, presetCandidate, onClose, onDone }: { i?: InvoiceData;
       void get<{ placementFee: string; costs: PreviewCost[] }>(`/invoices/preview/${u.placementId}`).then((p) => {
         const costs = p.costs.filter((c) => c.reimbursable).reduce((a, c) => a + toCents(c.amountUsd), 0);
         const fee = toCents(p.placementFee);
-        setParts([{ cc: '', amount: ((fee + costs) / 100).toFixed(2), desc: '' }]);
+        setAmount(((fee + costs) / 100).toFixed(2));
         setFilled(costs ? `Fee ${amt(fee / 100)} + unbilled costs ${amt(costs / 100)}` : 'Placement fee');
       });
     } else if (placementId) {
@@ -624,9 +626,13 @@ function InvoiceForm({ i, presetCandidate, onClose, onDone }: { i?: InvoiceData;
   }, [presetCandidate, ready.data]);
   const placed = Boolean(placementId);
   const billToName = L.billTo.find((o) => o.value === billTo)?.label ?? null;
-  // Each printed line: the cost centre's name, else what the line said before, else a plain label.
-  const describe = (p: Part) => ccOpts.find((o) => o.value === p.cc)?.label.replace(/ \(off\)$/, '') ?? (p.desc || (placed || isPlacementEdit ? 'Placement fee' : 'Services'));
-  const firstCc = parts.find((p) => p.cc)?.cc ?? '';
+  const ccName = (cc: string) => ccOpts.find((o) => o.value === cc)?.label.replace(/ \(off\)$/, '') ?? 'Services';
+  const picked = [...new Set(ccs.filter(Boolean))];
+  const firstCc = picked[0] ?? '';
+  // Each cost centre is one printed item; the whole amount sits on the first, so the books keep one total.
+  const lines = picked.length
+    ? picked.map((cc, k) => ({ description: ccName(cc), accountId: null, quantity: '1', rate: k ? '0' : amount.trim(), costCentreId: cc, costId: null }))
+    : [{ description: oldDesc || (placed || isPlacementEdit ? 'Placement fee' : 'Services'), accountId: null, quantity: '1', rate: amount.trim(), costCentreId: null, costId: null }];
   const body = {
     candidateId: candidateId || null,
     placementId: !i && placed ? placementId : null,
@@ -641,18 +647,18 @@ function InvoiceForm({ i, presetCandidate, onClose, onDone }: { i?: InvoiceData;
     costCentreId: firstCc || null,
     notes: notes.trim() || null,
     receivableAccountId: billTo || null,
-    lines: parts.map((p) => ({ description: describe(p), accountId: null, quantity: '1', rate: p.amount.trim(), costCentreId: p.cc || null, costId: null })),
+    lines,
   };
   const m = useM<void, { id?: string; entryNo?: string | null }>(() => (i ? patch(`/invoices/${i.id}`, body) : post('/invoices/general', body)), {
     ok: (r) => (i ? (r.entryNo ? `Invoice updated. New sales voucher ${r.entryNo} posted.` : 'Invoice updated') : 'Draft invoice created'),
     invalidate: [['invoices'], ['unbilled']],
     onDone: (r) => onDone(i?.id ?? r.id!),
   });
-  const cents = parts.reduce((a, p) => a + toCents(p.amount), 0);
+  const cents = toCents(amount);
   const shownRate = taxRate.trim() || setup.data?.vatRate || '';
   const vat = applyTax ? Math.round((cents * Number(shownRate || 0)) / 100) : 0;
   const customerOk = orgId ? Boolean(billTo) : placed || isPlacementEdit || Boolean(billTo);
-  const amountOk = parts.every((p) => toCents(p.amount) > 0);
+  const amountOk = cents > 0;
   const taxOk = !applyTax || !taxRate.trim() || /^\d{1,2}(\.\d{1,2})?$/.test(taxRate.trim());
   const candOpts = (cands.data?.items ?? []).map((c) => {
     const r = (ready.data ?? []).find((u) => u.candidateId === c.id);
@@ -690,22 +696,20 @@ function InvoiceForm({ i, presetCandidate, onClose, onDone }: { i?: InvoiceData;
               <Select value={billTo} onChange={(x) => (setBillTo(x), setBillToTouched(true))} placeholder={orgId ? 'Choose the client\'s ledger' : 'Choose ledger'} options={orgId ? clientLedgers : L.billTo} />
             )}
           </Field>
-          {parts.map((p, n) => (
-            <div key={n} className="inv-part">
-              <Field label={n ? `Cost centre ${n + 1}` : 'Cost centre (optional)'}>
-                <Select value={p.cc} onChange={(x) => setPart(n, { cc: x })} placeholder="No cost centre" options={ccOpts} />
-              </Field>
-              <Field label={n ? `Amount ${n + 1}` : 'Amount *'} hint={!n && filled ? filled : undefined}>
-                <div className="inv-amt">
-                  <input inputMode="decimal" placeholder="0.00" style={{ textAlign: 'right' }} value={p.amount} onChange={(e) => (setPart(n, { amount: e.target.value }), setFilled(''))} aria-label={`Amount ${n + 1}`} />
-                  {parts.length > 1 && <Btn small kind="ghost" icon="trash" aria-label={`Remove cost centre ${n + 1}`} onClick={() => setParts(parts.filter((_, j) => j !== n))} />}
+          <Field label="Cost centres (optional)">
+            <div className="inv-ccs">
+              {ccs.map((cc, n) => (
+                <div key={n} className="inv-cc">
+                  <Select value={cc} onChange={(x) => setCc(n, x)} placeholder="No cost centre" options={ccOpts} aria-label={`Cost centre ${n + 1}`} />
+                  {ccs.length > 1 && <Btn small kind="ghost" icon="trash" aria-label={`Remove cost centre ${n + 1}`} onClick={() => setCcs(ccs.filter((_, j) => j !== n))} />}
                 </div>
-              </Field>
+              ))}
+              <Btn small kind="s" icon="plus" disabled={ccs.length >= 20} onClick={() => setCcs([...ccs, ''])}>Cost centre</Btn>
             </div>
-          ))}
-          <div className="inv-part inv-add">
-            <Btn small kind="s" icon="plus" disabled={parts.length >= 20} onClick={() => setParts([...parts, { cc: '', amount: '', desc: '' }])}>Cost centre</Btn>
-          </div>
+          </Field>
+          <Field label="Amount *" hint={filled || undefined}>
+            <input inputMode="decimal" placeholder="0.00" style={{ textAlign: 'right' }} value={amount} onChange={(e) => (setAmount(e.target.value), setFilled(''))} />
+          </Field>
         </div>
         <div className="toolbar" style={{ gap: 10, alignItems: 'center' }}>
           <label className="check" style={{ margin: 0 }}>
