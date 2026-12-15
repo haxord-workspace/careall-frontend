@@ -6,7 +6,7 @@ import { ShareButton } from '../../components/share';
 import { Icon } from '../../components/icons';
 import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ, Paged, DateInput } from '../../components/ui';
 import { get, patch, post } from '../../lib/api';
-import { CostCentreSelect } from './costcentres';
+import { CostCentreSelect, useCostCentres } from './costcentres';
 import type { Ledger } from './accounting';
 import { useAuth } from '../../lib/auth';
 import { amt, date, label, money, today } from '../../lib/format';
@@ -548,20 +548,15 @@ function SentWarning() {
   );
 }
 
-/** A line is a description × quantity × rate. The server credits fees (4000) or cost recoveries (4100); older lines keep their own ledger. */
-type ILine = { qty: string; rate: string; costId: string | null; text: string; accountId: string };
 type Unbilled = { placementId: string; candidateId: string; organisationId: string; organisation: string; candidateRef: string; candidateName: string; unbilledCosts: string };
 type PreviewCost = { id: string; category: string; amountUsd: string; incurredOn: string; reimbursable: boolean };
 const okMoney = (s: string) => /^\d+(\.\d{1,2})?$/.test(s.trim());
-const okQty = (s: string) => /^\d+(\.\d{1,2})?$/.test(s.trim()) && Number(s) > 0;
-const blankILine = (): ILine => ({ qty: '1', rate: '', costId: null, text: '', accountId: '' });
-/** Line amount in cents, rounded like the server (half up). */
-const lineCents = (l: ILine) => (okMoney(l.rate) && okQty(l.qty) ? Math.round(Math.round(Number(l.rate) * 100) * Number(l.qty)) : 0);
+const toCents = (s: string) => (okMoney(s) ? Math.round(Number(s.trim()) * 100) : 0);
 
 /**
- * The one invoice form (new and edit). Candidate and client are optional. Choosing a candidate who is ready to bill
- * makes it that placement's invoice: the client is set and the fee line and unbilled costs are filled in.
- * Each line is a description × quantity × rate. One cost centre covers the whole invoice.
+ * The one invoice form (new and edit), used for every kind of sale. An invoice is one amount; the cost centre says what
+ * it was for (medical, visa processing, ticket…) and names the line on the printed invoice. Candidate and client are
+ * optional. Choosing a candidate who is ready to bill sets the client and fills in the fee plus unbilled costs.
  */
 function InvoiceForm({ i, presetCandidate, onClose, onDone }: { i?: InvoiceData; presetCandidate?: string; onClose: () => void; onDone: (id: string) => void }) {
   const orgs = useQ<Array<{ id: string; name: string }>>(['organisations'], '/organisations');
@@ -570,6 +565,7 @@ function InvoiceForm({ i, presetCandidate, onClose, onDone }: { i?: InvoiceData;
   const setup = useQ<{ vatRate: string }>(['invoice-setup'], '/invoices/setup');
   const L = useInvoiceLedgers();
   const isPlacementEdit = i?.kind === 'placement';
+  const oldLines = (i?.lines ?? []).filter((l) => l.kind !== 'tax');
   const [candidateId, setCandidateId] = useState(i?.candidateId ?? '');
   const [placementId, setPlacementId] = useState(i?.placementId ?? '');
   const [orgId, setOrgId] = useState(i?.organisationId ?? '');
@@ -581,28 +577,9 @@ function InvoiceForm({ i, presetCandidate, onClose, onDone }: { i?: InvoiceData;
   const [billTo, setBillTo] = useState(i?.receivableAccountId ?? '');
   const [billToTouched, setBillToTouched] = useState(Boolean(i?.receivableAccountId));
   const [cc, setCc] = useState(() => i?.lines.find((l) => l.costCentreId)?.costCentreId ?? '');
-  const [lines, setLines] = useState<ILine[]>(() =>
-    i
-      ? i.lines
-          .filter((l) => l.kind !== 'tax')
-          .map((l) => ({ qty: l.quantity ? String(Number(l.quantity)) : '1', rate: l.rate ?? l.amount, costId: l.costId, text: l.description, accountId: l.accountId ?? '' }))
-      : [blankILine()],
-  );
-  const [spare, setSpare] = useState<PreviewCost[]>([]);
-  // Unbilled costs of the placement that are not on the invoice yet, to add with one click.
-  const costLine = (c: PreviewCost): ILine => ({ qty: '1', rate: c.amountUsd, costId: c.id, text: c.incurredOn ? `${c.category} (${c.incurredOn})` : c.category, accountId: '' });
-  const loadSpare = (pid: string, fill: boolean) =>
-    get<{ placementFee: string; costs: PreviewCost[] }>(`/invoices/preview/${pid}`).then((p) => {
-      if (fill) {
-        const fee = Number(p.placementFee) > 0 ? p.placementFee : '';
-        setLines([{ ...blankILine(), text: 'Placement fee', rate: fee }, ...p.costs.filter((c) => c.reimbursable).map(costLine)]);
-        setSpare(p.costs.filter((c) => !c.reimbursable));
-      } else setSpare(p.costs);
-    });
-  useEffect(() => {
-    if (isPlacementEdit && i?.placementId) void loadSpare(i.placementId, false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const [amount, setAmount] = useState(() => (i ? (oldLines.reduce((a, l) => a + toCents(String(l.amount)), 0) / 100).toFixed(2) : ''));
+  const [filled, setFilled] = useState('');
+  const ccOpts = useCostCentres([cc]);
   const pickClient = (id: string) => {
     setOrgId(id);
     if (!billToTouched) setBillTo(id ? L.forClient(id) : '');
@@ -614,14 +591,15 @@ function InvoiceForm({ i, presetCandidate, onClose, onDone }: { i?: InvoiceData;
     if (u) {
       setPlacementId(u.placementId);
       pickClient(u.organisationId);
-      void loadSpare(u.placementId, true);
+      void get<{ placementFee: string; costs: PreviewCost[] }>(`/invoices/preview/${u.placementId}`).then((p) => {
+        const costs = p.costs.filter((c) => c.reimbursable).reduce((a, c) => a + toCents(c.amountUsd), 0);
+        const fee = toCents(p.placementFee);
+        setAmount(((fee + costs) / 100).toFixed(2));
+        setFilled(costs ? `Fee ${amt(fee / 100)} + unbilled costs ${amt(costs / 100)}` : 'Placement fee');
+      });
     } else if (placementId) {
       setPlacementId('');
-      setSpare([]);
-      setLines((ls) => {
-        const kept = ls.filter((l) => !l.costId);
-        return kept.length ? kept : [blankILine()];
-      });
+      setFilled('');
     }
   };
   // "Ready to bill" › Create invoice opens the form with that candidate chosen.
@@ -629,9 +607,11 @@ function InvoiceForm({ i, presetCandidate, onClose, onDone }: { i?: InvoiceData;
     if (presetCandidate && ready.data && !candidateId) pickCandidate(presetCandidate);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [presetCandidate, ready.data]);
-  const setLine = (n: number, p: Partial<ILine>) => setLines(lines.map((x, j) => (j === n ? { ...x, ...p } : x)));
   const placed = Boolean(placementId);
   const billToName = L.billTo.find((o) => o.value === billTo)?.label ?? null;
+  const ccName = ccOpts.find((o) => o.value === cc)?.label.replace(/ \(off\)$/, '');
+  // The printed line: the cost centre's name, else what the invoice said before, else a plain label.
+  const description = ccName ?? (oldLines.length === 1 ? oldLines[0].description : placed || isPlacementEdit ? 'Placement fee' : 'Services');
   const body = {
     candidateId: candidateId || null,
     placementId: !i && placed ? placementId : null,
@@ -646,17 +626,18 @@ function InvoiceForm({ i, presetCandidate, onClose, onDone }: { i?: InvoiceData;
     costCentreId: cc || null,
     notes: notes.trim() || null,
     receivableAccountId: billTo || null,
-    lines: lines.map((l) => ({ description: l.text.trim(), accountId: l.accountId || null, quantity: l.qty.trim(), rate: l.rate.trim(), costCentreId: cc || null, costId: l.costId })),
+    lines: [{ description, accountId: null, quantity: '1', rate: amount.trim(), costCentreId: cc || null, costId: null }],
   };
   const m = useM<void, { id?: string; entryNo?: string | null }>(() => (i ? patch(`/invoices/${i.id}`, body) : post('/invoices/general', body)), {
     ok: (r) => (i ? (r.entryNo ? `Invoice updated. New sales voucher ${r.entryNo} posted.` : 'Invoice updated') : 'Draft invoice created'),
     invalidate: [['invoices'], ['unbilled']],
     onDone: (r) => onDone(i?.id ?? r.id!),
   });
-  const subtotal = lines.reduce((a, l) => a + lineCents(l), 0) / 100;
+  const cents = toCents(amount);
   const shownRate = taxRate.trim() || setup.data?.vatRate || '';
+  const vat = applyTax ? Math.round((cents * Number(shownRate || 0)) / 100) : 0;
   const customerOk = placed || isPlacementEdit || Boolean(orgId) || Boolean(billTo);
-  const linesOk = lines.length > 0 && lines.every((l) => l.text.trim() && okQty(l.qty) && okMoney(l.rate) && lineCents(l) > 0);
+  const amountOk = cents > 0;
   const taxOk = !applyTax || !taxRate.trim() || /^\d{1,2}(\.\d{1,2})?$/.test(taxRate.trim());
   const candOpts = (cands.data?.items ?? []).map((c) => {
     const r = (ready.data ?? []).find((u) => u.candidateId === c.id);
@@ -670,73 +651,48 @@ function InvoiceForm({ i, presetCandidate, onClose, onDone }: { i?: InvoiceData;
       footer={
         <>
           {!customerOk && <span className="pill bd">Choose a client or a bill-to ledger</span>}
-          <Btn kind="p" busy={m.isPending} disabled={!customerOk || !linesOk || !taxOk} onClick={() => m.mutate(undefined)}>{i ? 'Save' : 'Create draft invoice'}</Btn>
+          <span className="inv-total">Total <b>{amt((cents + vat) / 100)}</b></span>
+          <Btn kind="p" busy={m.isPending} disabled={!customerOk || !amountOk || !taxOk} onClick={() => m.mutate(undefined)}>{i ? 'Save' : 'Create draft invoice'}</Btn>
         </>
       }
     >
-      <div className="fg">
-        <Field label="Candidate (optional)" hint={placed ? 'Ready to bill: fee and unbilled costs are filled in below' : 'Tags the invoice and its voucher to this candidate'}>
-          <Select value={candidateId} onChange={pickCandidate} disabled={isPlacementEdit} options={candOpts} placeholder="Not for a candidate" />
-        </Field>
-        <Field label="Client (optional)" hint={placed || isPlacementEdit ? "The candidate's client" : undefined}>
-          <Select value={orgId} onChange={pickClient} disabled={placed || isPlacementEdit} options={(orgs.data ?? []).map((o) => ({ value: o.id, label: o.name }))} placeholder="No client" />
-        </Field>
-        <Field label={orgId || placed ? 'Bill to ledger' : 'Bill to ledger *'} hint="Charged here and cleared when paid">
-          <Select value={billTo} onChange={(x) => (setBillTo(x), setBillToTouched(true))} placeholder={orgId || placed || isPlacementEdit ? 'Accounts receivable (default)' : 'Choose ledger'} options={L.billTo} />
-        </Field>
-        <Field label="Cost centre (optional)">
-          <CostCentreSelect value={cc} onChange={setCc} />
-        </Field>
-        <Field label="Issue date"><DateInput value={issueDate} onChange={(e) => setIssueDate(e.target.value)} /></Field>
-        <Field label="Due date (optional)" hint="Empty uses the payment terms"><DateInput value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></Field>
-      </div>
-      <h4 style={{ margin: '16px 0 8px' }}>Lines</h4>
-      <div className="inv-lines">
-        <div className="inv-line inv-lh"><span>Description</span><span className="r">Qty</span><span className="r">Rate</span><span className="r">Amount</span><span /></div>
-        {lines.map((l, n) => (
-          <div key={n} className="inv-line">
-            <div className="inv-desc">
-              <input className="inp" value={l.text} maxLength={300} placeholder="e.g. Placement fee, Visa processing…" onChange={(e) => setLine(n, { text: e.target.value })} aria-label={`Line ${n + 1} description`} />
-              {l.costId && <span className="pill mu">Unbilled cost</span>}
-            </div>
-            <input className="inp" style={{ textAlign: 'right' }} inputMode="decimal" value={l.qty} disabled={Boolean(l.costId)} onChange={(e) => setLine(n, { qty: e.target.value })} aria-label={`Line ${n + 1} quantity`} />
-            <input className="inp" style={{ textAlign: 'right' }} inputMode="decimal" placeholder="0.00" value={l.rate} onChange={(e) => setLine(n, { rate: e.target.value })} aria-label={`Line ${n + 1} rate`} />
-            <span className="r" style={{ fontVariantNumeric: 'tabular-nums' }}>{amt(lineCents(l) / 100)}</span>
-            {lines.length > 1 ? (
-              <Btn small kind="ghost" icon="trash" aria-label={`Remove line ${n + 1}`} onClick={() => (l.costId && setSpare((s) => [...s, { id: l.costId!, category: l.text, amountUsd: l.rate, incurredOn: '', reimbursable: true }]), setLines(lines.filter((_, j) => j !== n)))} />
-            ) : (
-              <span />
-            )}
-          </div>
-        ))}
-      </div>
-      <div className="toolbar" style={{ justifyContent: 'space-between', marginTop: 8 }}>
-        <Btn small kind="s" icon="plus" disabled={lines.length >= 200} onClick={() => setLines([...lines, blankILine()])}>Line</Btn>
-        <span>Subtotal <b>{amt(subtotal)}</b></span>
-      </div>
-      {spare.length > 0 && (
-        <div className="toolbar" style={{ gap: 6, marginTop: 10 }}>
-          <span className="mut" style={{ fontSize: 13 }}>Other unbilled costs:</span>
-          {spare.map((c) => (
-            <button key={c.id} type="button" className="chip" onClick={() => (setLines([...lines, costLine(c)]), setSpare(spare.filter((x) => x.id !== c.id)))}>
-              + {c.category} · {money(c.amountUsd)}
-            </button>
-          ))}
+      <div className="inv-form">
+        <div className="fg inv-r4">
+          <Field label="Candidate (optional)">
+            <Select value={candidateId} onChange={pickCandidate} disabled={isPlacementEdit} options={candOpts} placeholder="Not for a candidate" />
+          </Field>
+          <Field label="Client (optional)">
+            <Select value={orgId} onChange={pickClient} disabled={placed || isPlacementEdit} options={(orgs.data ?? []).map((o) => ({ value: o.id, label: o.name }))} placeholder="No client" />
+          </Field>
+          <Field label="Issue date"><DateInput value={issueDate} onChange={(e) => setIssueDate(e.target.value)} /></Field>
+          <Field label="Due date (optional)"><DateInput value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></Field>
         </div>
-      )}
-      <div className="toolbar" style={{ gap: 10, marginTop: 12, alignItems: 'center' }}>
-        <label className="check" style={{ margin: 0 }}>
-          <input type="checkbox" checked={applyTax} onChange={(e) => setApplyTax(e.target.checked)} /> Add VAT
-        </label>
-        {applyTax && (
-          <>
-            <input className="inp" style={{ width: 90, textAlign: 'right' }} inputMode="decimal" value={taxRate} placeholder={setup.data?.vatRate ?? '15'} onChange={(e) => setTaxRate(e.target.value)} aria-label="VAT rate %" />
-            <span className="mut" style={{ fontSize: 13 }}>% {taxRate.trim() ? '' : "(client's rate, or the company default)"} · about {amt((subtotal * Number(shownRate || 0)) / 100)}</span>
-          </>
-        )}
+        <div className="fg inv-r3">
+          <Field label={orgId || placed ? 'Bill to ledger' : 'Bill to ledger *'}>
+            <Select value={billTo} onChange={(x) => (setBillTo(x), setBillToTouched(true))} placeholder={orgId || placed || isPlacementEdit ? 'Accounts receivable (default)' : 'Choose ledger'} options={L.billTo} />
+          </Field>
+          <Field label="Cost centre (optional)">
+            <Select value={cc} onChange={setCc} placeholder="No cost centre" options={ccOpts} />
+          </Field>
+          <Field label="Amount *" hint={filled || undefined}>
+            <input inputMode="decimal" placeholder="0.00" style={{ textAlign: 'right' }} value={amount} onChange={(e) => (setAmount(e.target.value), setFilled(''))} />
+          </Field>
+        </div>
+        <div className="toolbar" style={{ gap: 10, alignItems: 'center' }}>
+          <label className="check" style={{ margin: 0 }}>
+            <input type="checkbox" checked={applyTax} onChange={(e) => setApplyTax(e.target.checked)} /> Add VAT
+          </label>
+          {applyTax && (
+            <>
+              <input className="inp" style={{ width: 90, height: 38, textAlign: 'right' }} inputMode="decimal" value={taxRate} placeholder={setup.data?.vatRate ?? '15'} onChange={(e) => setTaxRate(e.target.value)} aria-label="VAT rate %" />
+              <span className="mut" style={{ fontSize: 13 }}>% {taxRate.trim() ? '' : "(client's rate, or the company default)"} · VAT {amt(vat / 100)}</span>
+            </>
+          )}
+        </div>
+        <Field label="Notes (optional)"><textarea className="inv-notes" value={notes} maxLength={1000} onChange={(e) => setNotes(e.target.value)} placeholder="Shown on the invoice" /></Field>
+        {oldLines.length > 1 && <p className="mut" style={{ margin: 0, fontSize: 13 }}>This invoice had {oldLines.length} lines. Saving replaces them with one line of the amount above.</p>}
+        {i?.status === 'sent' && <SentWarning />}
       </div>
-      <Field label="Notes (optional)"><textarea value={notes} maxLength={1000} onChange={(e) => setNotes(e.target.value)} /></Field>
-      {i?.status === 'sent' && <SentWarning />}
     </Modal>
   );
 }
