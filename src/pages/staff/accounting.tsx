@@ -789,7 +789,7 @@ function LedgerModal({ l, existing, onClose, onDone }: { l: Ledger | null; exist
     return !abs ? { dr: '', cr: '' } : onDebit ? { dr: abs.toFixed(2), cr: '' } : { dr: '', cr: abs.toFixed(2) };
   })();
   const [v, setV] = useState({
-    code: l?.code ?? '', name: l?.name ?? '', groupName: l?.groupName ?? '', type: l?.type ?? '', ...opening, currency: l?.currency ?? 'USD',
+    code: l?.code ?? '', name: l?.name ?? '', groupName: l?.groupName ?? '', type: l?.type ?? '', ...opening,
     subtype: l?.subtype ?? '', organisationId: l?.organisationId ?? '', contactName: l?.contactName ?? '', email: l?.email ?? '', phone: l?.phone ?? '', whatsapp: l?.whatsapp ?? '', address: l?.address ?? '',
     bankName: l?.cashBank?.bankName ?? '', last4: l?.cashBank?.last4 ?? '', isActive: l?.isActive ?? true,
   });
@@ -812,7 +812,7 @@ function LedgerModal({ l, existing, onClose, onDone }: { l: Ledger | null; exist
     () =>
       l
         ? patch(`/accounting/ledgers/${l.id}`, { code: v.code || undefined, name: v.name, groupName: v.groupName, openingBalance, isActive: v.isActive, ...details, ...(l.cashBank ? { bankName: v.bankName || null, last4: v.last4 || null } : {}) })
-        : post('/accounting/ledgers', { code: v.code || undefined, name: v.name, type: v.type, groupName: v.groupName, openingBalance, currency: v.currency, ...details, cashBank: kind ? { kind, bankName: v.bankName || null, last4: v.last4 || null } : null }),
+        : post('/accounting/ledgers', { name: v.name, type: v.type, groupName: v.groupName, openingBalance, ...details, cashBank: kind ? { kind, bankName: v.bankName || null, last4: v.last4 || null } : null }),
     { ok: 'Ledger saved', onDone },
   );
 
@@ -832,7 +832,7 @@ function LedgerModal({ l, existing, onClose, onDone }: { l: Ledger | null; exist
   return (
     <Modal wide title={l ? `Edit ${l.name}` : 'New ledger'} onClose={onClose} footer={<Btn kind="p" busy={m.isPending} disabled={!canSave} onClick={() => m.mutate(undefined)}>Save</Btn>}>
       <div className="fg">
-        <Field label="Ledger name *"><input value={v.name} onChange={set('name')} /></Field>
+        <Field label="Ledger name *" span><input value={v.name} onChange={set('name')} /></Field>
         <Field label="Under *">
           <GroupPicker value={v.groupName} options={options} disabled={Boolean(l?.cashBank)} onPick={(g) => setV({ ...v, groupName: g.name, type: g.type ?? l?.type ?? '' })} />
         </Field>
@@ -855,8 +855,7 @@ function LedgerModal({ l, existing, onClose, onDone }: { l: Ledger | null; exist
         <Field label="Address (optional)" span><input value={v.address} onChange={set('address')} placeholder="Street, city, state, PIN" /></Field>
         <Field label="Opening balance Dr"><input inputMode="decimal" value={v.dr} onChange={set('dr')} placeholder="0.00" /></Field>
         <Field label="Opening balance Cr"><input inputMode="decimal" value={v.cr} onChange={set('cr')} placeholder="0.00" /></Field>
-        <Field label="Code" hint="Leave empty to use the next free code"><input value={v.code} onChange={set('code')} inputMode="numeric" /></Field>
-        {!l && <Field label="Currency"><Select value={v.currency} onChange={(x) => setV({ ...v, currency: x })} options={['USD', 'ETB'].map((c) => ({ value: c, label: c }))} /></Field>}
+        {l && <Field label="Code"><input value={v.code} onChange={set('code')} inputMode="numeric" /></Field>}
         {kind === 'bank' && (
           <>
             <Field label="Bank name"><input value={v.bankName} onChange={set('bankName')} /></Field>
