@@ -763,9 +763,9 @@ tbody tr.cl:focus, .vrow:focus, .dd .it:focus { outline: 2px solid #6366f1; outl
 .inv-form { display: flex; flex-direction: column; gap: 14px; }
 .inv-form .fg { gap: 12px; }
 .inv-r4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.inv-r3 { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
+.inv-r3 { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1.2fr) minmax(0, .7fr); align-items: start; }
 /* Each cost centre and amount pair takes columns 2 and 3; the bill-to ledger stays alone in column 1. */
-.inv-part { grid-column: 2 / 4; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.inv-part { grid-column: 2 / 4; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .7fr); gap: 12px; }
 .inv-add { margin-top: -4px; }
 .inv-amt { display: flex; gap: 6px; align-items: center; }
 .inv-amt input { flex: 1; min-width: 0; }
