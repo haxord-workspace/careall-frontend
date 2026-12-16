@@ -85,10 +85,16 @@ export function DayBook() {
   const [from, setFrom] = useState(today());
   const [to, setTo] = useState(today());
   const [type, setType] = useState('');
-  const q = useQ<{ entries: Array<{ id: string; entryNo: string; date: string; type: string; typeName: string; narration: string; party: string | null; total: string; lines: Array<{ code: string; ledger: string; debit: string; credit: string; memo: string | null; candidate: string | null; costCentre: string | null }> }>; totals: { debit: string; credit: string; vouchers: number }; byType: Array<{ type: string; typeName: string; count: number }> }>(['day-book'], '/accounting/day-book', { from, to, type });
+  const q = useQ<{ entries: Array<{ id: string; entryNo: string; date: string; type: string; typeName: string; narration: string; party: string | null; total: string; lines: Array<{ code: string; ledger: string; debit: string; credit: string; memo: string | null; candidate: string | null; costCentre: string | null }> }>; totals: { debit: string; credit: string; vouchers: number }; company?: { name: string; address: string | null }; byType: Array<{ type: string; typeName: string; count: number }> }>(['day-book'], '/accounting/day-book', { from, to, type });
   const ref = useEnter(q.data);
   const nav = useNavigate();
   const [open, setOpen] = useState<Set<string>>(new Set());
+  // PDF: render every voucher (no "Show more"), then open the print dialog, where "Save as PDF" is offered.
+  const [printing, setPrinting] = useState(false);
+  const printPdf = () => {
+    setPrinting(true);
+    setTimeout(() => (window.print(), setPrinting(false)), 80);
+  };
   const toggle = (id: string) => setOpen((s) => {
     const n = new Set(s);
     if (n.has(id)) n.delete(id);
@@ -111,11 +117,25 @@ export function DayBook() {
   const totOut = [...flows.values()].reduce((a, f) => a + f.out, 0);
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <PageHead title="Day book" sub="Every posted voucher for the period. Click a voucher to see its lines.">
-        <Link className="btn p" to="/staff/accounting/vouchers"><Icon n="doc" size="sm" /> View vouchers</Link>
-        <ExportButtons path="/accounting/day-book" name={`day-book-${from}-${to}`} query={{ from, to, type: type || undefined }} />
-      </PageHead>
-      <div className="toolbar" data-a>
+      <div className="noprint">
+        <PageHead title="Day book" sub="Every posted voucher for the period. Click a voucher to see its lines.">
+          <Link className="btn p" to="/staff/accounting/vouchers"><Icon n="doc" size="sm" /> View vouchers</Link>
+          <ExportButtons path="/accounting/day-book" name={`day-book-${from}-${to}`} query={{ from, to, type: type || undefined }} />
+          <Btn small kind="p" icon="print" onClick={printPdf}>PDF</Btn>
+        </PageHead>
+      </div>
+      <div className="print-only stmt-head">
+        <div>
+          <h2 style={{ margin: 0 }}>{q.data?.company?.name ?? ''}</h2>
+          {q.data?.company?.address && <div className="mut" style={{ whiteSpace: 'pre-line' }}>{q.data.company.address}</div>}
+        </div>
+        <div style={{ textAlign: 'right' }}>
+          <h3 style={{ margin: 0 }}>Day book</h3>
+          <div>{date(from)} to {date(to)}</div>
+          {type && <div className="mut">{VTYPES[type]?.name}</div>}
+        </div>
+      </div>
+      <div className="toolbar noprint" data-a>
         <DateRange from={from} to={to} onChange={(f, t) => (setFrom(f), setTo(t))} />
         <Select className="inp" value={type} onChange={setType} aria-label="Voucher type" placeholder="All voucher types" options={Object.entries(VTYPES).map(([k, v]) => ({ value: k, label: v.name }))} />
       </div>
@@ -132,7 +152,7 @@ export function DayBook() {
             <Card
               flat
               title={`${all.length} voucher${all.length === 1 ? '' : 's'}`}
-              actions={all.length > 0 && (
+              actions={all.length > 0 && !printing && (
                 <Btn small icon={allOpen ? 'chev' : 'right'} onClick={() => setOpen(allOpen ? new Set() : new Set(all.map((e) => e.id)))}>
                   {allOpen ? 'Collapse all' : 'Expand all'}
                 </Btn>
@@ -141,7 +161,7 @@ export function DayBook() {
               {all.length === 0 ? (
                 <Empty icon="book" title="No vouchers in this period" />
               ) : (
-                <ShowMore items={all} step={100}>
+                <ShowMore items={all} step={printing ? Math.max(all.length, 1) : 100}>
                   {(rows) => (
                     <div className="tw fit">
                       <table className="dbk">
