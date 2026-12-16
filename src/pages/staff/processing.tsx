@@ -4,7 +4,7 @@ import { ItemHistoryModal } from '../../components/controls';
 import { DocPanel, type ClientDoc } from '../../components/docpanel';
 import { FileButton, FileDrop } from '../../components/files';
 import { Icon } from '../../components/icons';
-import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ, Paged, DateInput } from '../../components/ui';
+import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ, Paged, DateInput, usePagedQ, PageOf } from '../../components/ui';
 import { patch, post, put } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { amt, date, dateTime, label, money, today } from '../../lib/format';
@@ -540,17 +540,17 @@ function GuaranteeModal({ placementId, onClose, onDone }: { placementId: string;
 }
 
 export function Costs() {
-  const q = useQ<Array<{ id: string; candidateId: string; candidateRef: string; candidateName: string; category: string; amountUsd: string; originalCurrency: string; originalAmount: string; incurredOn: string; paidFrom: string | null; entryNo: string; voidedAt: string | null; invoiceId: string | null }>>(['costs'], '/costs');
-  const ref = useEnter(q.data);
-  const total = (q.data ?? []).filter((c) => !c.voidedAt).reduce((a, c) => a + Number(c.amountUsd), 0);
+  const { q, pager } = usePagedQ<{ id: string; candidateId: string; candidateRef: string; candidateName: string; category: string; amountUsd: string; originalCurrency: string; originalAmount: string; incurredOn: string; paidFrom: string | null; entryNo: string; voidedAt: string | null; invoiceId: string | null }, { activeTotal: string }>(['costs'], '/costs');
+  const ref = useEnter(q.data?.total);
+  const total = q.data?.activeTotal ?? '0';
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <PageHead title="Candidate costs" sub={`Everything Careall paid for candidates. Active total ${money(total)}.`} />
       <Card flat>
         <Loading q={q}>
           {() =>
-            q.data!.length === 0 ? <Empty icon="money" title="No costs yet">Add costs from a placement on the LMIS board.</Empty> : (
-              <Paged items={q.data!} size={25}>
+            q.data!.total === 0 ? <Empty icon="money" title="No costs yet">Add costs from a placement on the LMIS board.</Empty> : (
+              <PageOf rows={q.data!.items} pager={pager}>
                 {(rows) => (
                   <div className="tw">
                     <table>
@@ -573,7 +573,7 @@ export function Costs() {
                     </table>
                   </div>
                 )}
-              </Paged>
+              </PageOf>
             )
           }
         </Loading>

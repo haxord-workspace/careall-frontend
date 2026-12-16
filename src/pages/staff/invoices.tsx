@@ -4,7 +4,7 @@ import { HistoryCard, LockNotice, useControls } from '../../components/controls'
 import { FileDrop } from '../../components/files';
 import { ShareButton } from '../../components/share';
 import { Icon } from '../../components/icons';
-import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ, Paged, DateInput } from '../../components/ui';
+import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ, Paged, DateInput, usePagedQ, PageOf } from '../../components/ui';
 import { get, patch, post } from '../../lib/api';
 import { CostCentreSelect, useCostCentres } from './costcentres';
 import type { Ledger } from './accounting';
@@ -34,7 +34,7 @@ export function Invoices() {
   const [q, setQ] = useState('');
   const [kind, setKind] = useState('');
   const dq = useDebounced(q);
-  const list = useQ<InvRow[]>(['invoices'], tab === 'unbilled' ? null : '/invoices', { status: tab === 'all' ? undefined : tab, q: dq, kind: kind || undefined });
+  const { q: list, pager } = usePagedQ<InvRow>(['invoices'], tab === 'unbilled' ? null : '/invoices', { status: tab === 'all' ? undefined : tab, q: dq || undefined, kind: kind || undefined });
   const unbilled = useQ<Array<{ placementId: string; candidateId: string; status: string; organisation: string; candidateRef: string; candidateName: string; unbilledCosts: string; selectedAt: string }>>(['unbilled'], tab === 'unbilled' ? '/invoices/unbilled' : null);
   const { can } = useAuth();
   const nav = useNavigate();
@@ -104,10 +104,10 @@ export function Invoices() {
         ) : (
           <Loading q={list}>
             {() =>
-              list.data!.length === 0 ? (
+              list.data!.total === 0 ? (
                 <Empty icon="doc" title="No invoices" />
               ) : (
-                <Paged items={list.data!} size={25}>
+                <PageOf rows={list.data!.items} pager={pager}>
                   {(rows) => (
                     <div className="tw">
                       <table>
@@ -134,7 +134,7 @@ export function Invoices() {
                       </table>
                     </div>
                   )}
-                </Paged>
+                </PageOf>
               )
             }
           </Loading>

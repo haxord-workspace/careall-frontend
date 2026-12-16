@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Avatar, FileDrop, LogoImg } from '../../components/files';
 import { Icon } from '../../components/icons';
-import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Paged, Pill, Select, useEnter, useM, useQ, useToast, DateInput } from '../../components/ui';
+import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Paged, Pill, Select, useEnter, useM, useQ, useToast, DateInput, usePagedQ } from '../../components/ui';
 import { CountryName, Flag } from '../../components/flag';
 import { fileUrl, patch, post } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
@@ -44,12 +44,12 @@ export function TempPassword({ who, password, onClose }: { who: string; password
 }
 
 export function Clients() {
-  const q = useQ<Org[]>(['organisations'], '/organisations');
+  const { q, pager } = usePagedQ<Org>(['organisations'], '/organisations', {}, 25);
   const [add, setAdd] = useState(false);
   const [temp, setTemp] = useState<{ who: string; password: string } | null>(null);
   const { can } = useAuth();
   const nav = useNavigate();
-  const ref = useEnter(q.data);
+  const ref = useEnter(q.data?.items);
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <PageHead title="Clients" sub="Recruitment agencies abroad, their partners and their users.">
@@ -61,13 +61,14 @@ export function Clients() {
       </PageHead>
       <Loading q={q}>
         {() =>
-          q.data!.length === 0 ? (
+          q.data!.total === 0 ? (
             <Card>
               <Empty icon="building" title="No clients yet" />
             </Card>
           ) : (
+            <>
             <div className="cg">
-              {q.data!.map((o) => (
+              {q.data!.items.map((o) => (
                 <div key={o.id} className="card" data-a style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 10 }} onClick={() => nav(`/staff/clients/${o.id}`)}>
                   <div className="who">
                     {o.logoFileId ? (
@@ -105,6 +106,8 @@ export function Clients() {
                 </div>
               ))}
             </div>
+            {pager}
+            </>
           )
         }
       </Loading>
@@ -505,11 +508,11 @@ export function ClientUserEditModal({ user, partners, portal, roles, onClose, on
 // ---------- agents ----------
 
 export function Agents() {
-  const q = useQ<Array<{ id: string; name: string; phone: string | null; region: string | null; area: string | null; photoFileId: string | null; status: string; since: string | null; people: number; candidates: number }>>(['agents'], '/agents');
+  const { q, pager } = usePagedQ<{ id: string; name: string; phone: string | null; region: string | null; area: string | null; photoFileId: string | null; status: string; since: string | null; people: number; candidates: number }>(['agents'], '/agents', {}, 25);
   const [add, setAdd] = useState(false);
   const { can } = useAuth();
   const nav = useNavigate();
-  const ref = useEnter(q.data);
+  const ref = useEnter(q.data?.items);
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <PageHead title="Agents" sub="Brokers who bring candidates. Recorded for tracing only; agents are not paid through the system.">
@@ -517,11 +520,12 @@ export function Agents() {
       </PageHead>
       <Loading q={q}>
         {() =>
-          q.data!.length === 0 ? (
+          q.data!.total === 0 ? (
             <Card><Empty icon="briefcase" title="No agents yet" /></Card>
           ) : (
+            <>
             <div className="cg">
-              {q.data!.map((a) => (
+              {q.data!.items.map((a) => (
                 <div key={a.id} className="card" data-a style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 10 }} onClick={() => nav(`/staff/agents/${a.id}`)}>
                   <div className="who">
                     <Avatar name={a.name} fileId={a.photoFileId} size="lg" />
@@ -538,6 +542,8 @@ export function Agents() {
                 </div>
               ))}
             </div>
+            {pager}
+            </>
           )
         }
       </Loading>

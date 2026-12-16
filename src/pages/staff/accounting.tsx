@@ -4,7 +4,7 @@ import { HistoryCard, ItemHistoryModal, LockNotice, useControls } from '../../co
 import { FileButton, FileDrop, FilePreview } from '../../components/files';
 import { ShareButton } from '../../components/share';
 import { Icon } from '../../components/icons';
-import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ, useToast, Paged, ShowMore, DateInput } from '../../components/ui';
+import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ, useToast, Paged, ShowMore, DateInput, usePagedQ, PageOf } from '../../components/ui';
 import { del, download, get, patch, post } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { CostCentreSelect } from './costcentres';
@@ -220,11 +220,11 @@ export function Vouchers() {
   const status = sp.get('status') ?? '';
   const [q, setQ] = useState('');
   const dq = useDebounced(q);
-  const list = useQ<Array<{ id: string; entryNo: string; date: string; type: string; typeName: string; narration: string; party: string | null; status: string; amount: string; reversed: boolean; sourceType: string | null }>>(['vouchers'], '/accounting/vouchers', { status, q: dq });
+  const { q: list, pager } = usePagedQ<{ id: string; entryNo: string; date: string; type: string; typeName: string; narration: string; party: string | null; status: string; amount: string; reversed: boolean; sourceType: string | null }>(['vouchers'], '/accounting/vouchers', { status: status || undefined, q: dq || undefined, group: group || undefined }, 50);
   const { can } = useAuth();
   const nav = useNavigate();
   const ref = useEnter(group);
-  const rows = (list.data ?? []).filter((v) => !group || GROUPS[group]?.includes(v.type));
+  const rows = list.data?.items ?? [];
   // One button per kind of voucher; receipts and payments become cash or bank from the ledger chosen in the form.
   const NEW: Array<[string, string, string, string]> = [
     ['receipt', 'Receipt', 'g', 'plus'],
@@ -256,8 +256,8 @@ export function Vouchers() {
             rows.length === 0 ? (
               <Empty icon="book" title="No vouchers" />
             ) : (
-              <Paged items={rows} size={50}>
-                {(rows) => (
+              <>
+                {
                   <div className="tw fit">
                     <table>
                       <thead>
@@ -276,8 +276,9 @@ export function Vouchers() {
                       </tbody>
                     </table>
                   </div>
-                )}
-              </Paged>
+                }
+                {pager}
+              </>
             )
           }
         </Loading>
@@ -1171,7 +1172,7 @@ export function CashBank({ kind }: { kind: 'cash' | 'bank' }) {
 
 export function Bills() {
   const [tab, setTab] = useState<'bills' | 'vendors'>('bills');
-  const bills = useQ<any[]>(['bills'], '/accounting/bills');
+  const { q: bills, pager: billsPager } = usePagedQ<any>(['bills'], '/accounting/bills');
   const vendors = useQ<any[]>(['vendors'], '/accounting/vendors');
   const [modal, setModal] = useState<'' | 'bill' | 'vendor'>('');
   const [editVendor, setEditVendor] = useState<any | null>(null);
@@ -1197,8 +1198,8 @@ export function Bills() {
         {tab === 'bills' ? (
           <Loading q={bills}>
             {() =>
-              bills.data!.length === 0 ? <Empty icon="doc" title="No bills" /> : (
-                <Paged items={bills.data!} size={25}>
+              bills.data!.total === 0 ? <Empty icon="doc" title="No bills" /> : (
+                <PageOf rows={bills.data!.items} pager={billsPager}>
                   {(rows) => (
                     <div className="tw fit">
                       <table>
@@ -1225,7 +1226,7 @@ export function Bills() {
                       </table>
                     </div>
                   )}
-                </Paged>
+                </PageOf>
               )
             }
           </Loading>

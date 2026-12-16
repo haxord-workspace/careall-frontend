@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import gsap from 'gsap';
 import { cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -11,6 +11,26 @@ import { Icon } from './icons';
 
 export function useQ<T = any>(key: QueryKey, path: string | null, query?: Record<string, string | number | boolean | null | undefined>) {
   return useQuery<T>({ queryKey: [...key, query ?? {}], queryFn: () => get<T>(path!, query), enabled: Boolean(path) });
+}
+
+/**
+ * One page of a list paged by the API (`limit`/`offset` in, `{ total, items }` out), plus the pager to show under it.
+ * Goes back to page 1 whenever the filters in `query` change, and keeps the old page on screen while the next loads.
+ */
+export function usePagedQ<T, X extends object = object>(key: QueryKey, path: string | null, query: Record<string, string | number | boolean | null | undefined> = {}, initialSize = 25) {
+  const filters = JSON.stringify(query);
+  const [st, setSt] = useState({ filters, page: 0 });
+  const [size, setSize] = useState(initialSize);
+  const page = st.filters === filters ? st.page : 0;
+  const setPage = (p: number) => setSt({ filters, page: p });
+  const q = useQuery<{ total: number; items: T[] } & X>({
+    queryKey: [...key, 'page', query, page, size],
+    queryFn: () => get(path!, { ...query, limit: size, offset: page * size }),
+    enabled: Boolean(path),
+    placeholderData: keepPreviousData,
+  });
+  const pager = q.data ? <Pager page={page} size={size} total={q.data.total} onPage={setPage} onSize={(s) => (setSize(s), setPage(0))} /> : null;
+  return { q, pager };
 }
 
 /** Mutation with a success toast, error toast and cache refresh. */
@@ -653,6 +673,16 @@ export function Paged<T>({ items, size: initial = 25, resetKey, children }: { it
     <>
       {children(items.slice(p * size, (p + 1) * size))}
       <Pager page={p} size={size} total={items.length} onPage={setPage} onSize={(s) => (setSize(s), setPage(0))} />
+    </>
+  );
+}
+
+/** One page from `usePagedQ` and its pager: the server-paged twin of `Paged`. */
+export function PageOf<T>({ rows, pager, children }: { rows: T[]; pager: ReactNode; children: (rows: T[]) => ReactNode }) {
+  return (
+    <>
+      {children(rows)}
+      {pager}
     </>
   );
 }
