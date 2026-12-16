@@ -5,6 +5,7 @@ import { FileButton, FileDrop, FilePreview } from '../../components/files';
 import { ShareButton } from '../../components/share';
 import { Icon } from '../../components/icons';
 import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ, useToast, Paged, ShowMore, DateInput, usePagedQ, PageOf } from '../../components/ui';
+import { DocFoot, DocHead } from '../../components/docPrint';
 import { del, download, get, patch, post } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { CostCentreSelect } from './costcentres';
@@ -116,7 +117,7 @@ export function DayBook() {
   const totIn = [...flows.values()].reduce((a, f) => a + f.inc, 0);
   const totOut = [...flows.values()].reduce((a, f) => a + f.out, 0);
   return (
-    <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+    <div ref={ref} className="doc-print" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <div className="noprint">
         <PageHead title="Day book" sub="Every posted voucher for the period. Click a voucher to see its lines.">
           <Link className="btn p" to="/staff/accounting/vouchers"><Icon n="doc" size="sm" /> View vouchers</Link>
@@ -124,17 +125,7 @@ export function DayBook() {
           <Btn small kind="p" icon="print" onClick={printPdf}>PDF</Btn>
         </PageHead>
       </div>
-      <div className="print-only stmt-head">
-        <div>
-          <h2 style={{ margin: 0 }}>{q.data?.company?.name ?? ''}</h2>
-          {q.data?.company?.address && <div className="mut" style={{ whiteSpace: 'pre-line' }}>{q.data.company.address}</div>}
-        </div>
-        <div style={{ textAlign: 'right' }}>
-          <h3 style={{ margin: 0 }}>Day book</h3>
-          <div>{date(from)} to {date(to)}</div>
-          {type && <div className="mut">{VTYPES[type]?.name}</div>}
-        </div>
-      </div>
+      <DocHead title="Day book" lines={[`Period: ${date(from)} to ${date(to)}`, type ? `Voucher type: ${VTYPES[type]?.name}` : null]} />
       <div className="toolbar noprint" data-a>
         <DateRange from={from} to={to} onChange={(f, t) => (setFrom(f), setTo(t))} />
         <Select className="inp" value={type} onChange={setType} aria-label="Voucher type" placeholder="All voucher types" options={Object.entries(VTYPES).map(([k, v]) => ({ value: k, label: v.name }))} />
@@ -225,6 +216,7 @@ export function DayBook() {
                 </ShowMore>
               )}
             </Card>
+            <DocFoot />
           </>
         )}
       </Loading>
@@ -584,8 +576,20 @@ export function VoucherDetail() {
           `Total: ${amt(dr)}`,
         ].filter((x) => x !== null).join('\n');
         return (
-          <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-            <div className="crumb" data-a><Link to="/staff/accounting/vouchers">Vouchers</Link> / {v.entryNo}</div>
+          <div ref={ref} className="doc-print" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <div className="crumb noprint" data-a><Link to="/staff/accounting/vouchers">Vouchers</Link> / {v.entryNo}</div>
+            <DocHead
+              title={`${VTYPES[v.entryType]?.name ?? 'Journal'} voucher`}
+              lines={[`No. ${v.entryNo}`, `Date: ${date(v.entryDate)}`, v.status !== 'posted' ? `Status: ${label(v.status)}` : null]}
+              party={(v.party || v.reference || v.narration) && (
+                <>
+                  {v.party && <div><span className="mut">Party:</span> <b>{v.party}</b></div>}
+                  {v.reference && <div><span className="mut">Reference:</span> {v.reference}</div>}
+                  {v.narration && <div><span className="mut">Narration:</span> {v.narration}</div>}
+                </>
+              )}
+            />
+            <div className="noprint">
             <PageHead title={`${v.entryNo} · ${VTYPES[v.entryType]?.name}`} sub={`${date(v.entryDate)}${v.narration ? ` · ${v.narration}` : ''}${v.party ? ` · ${v.party}` : ''}`}>
               <Pill s={v.status} />
               {v.status === 'draft' && can('accounting', 'approve') && <Btn kind="g" icon="check" busy={postM.isPending} disabled={locked} onClick={() => postM.mutate(undefined)}>Post</Btn>}
@@ -600,16 +604,17 @@ export function VoucherDetail() {
               <ShareButton small={false} title={`${VTYPES[v.entryType]?.name ?? 'Voucher'} ${v.entryNo}`} text={shareText} />
               <Btn icon="print" onClick={() => window.print()}>Print</Btn>
             </PageHead>
-            {manual && <LockNotice type="voucher" id={v.id} c={ctl.data} />}
+            </div>
+            {manual && <div className="noprint"><LockNotice type="voucher" id={v.id} c={ctl.data} /></div>}
             {(v.reversedBy || v.reversalOfId || v.amendedFromId || v.amendedBy) && (
-              <div className="card" data-a style={{ background: 'var(--warn-bg, #FFFBEB)', borderColor: 'var(--warn-line, #FDE68A)' }}>
+              <div className="card noprint" data-a style={{ background: 'var(--warn-bg, #FFFBEB)', borderColor: 'var(--warn-line, #FDE68A)' }}>
                 {v.reversedBy && <div>Reversed by <Link to={`/staff/accounting/vouchers/${v.reversedBy.id}`}>{v.reversedBy.entryNo}</Link></div>}
                 {v.reversalOfId && <div>This reverses <Link to={`/staff/accounting/vouchers/${v.reversalOfId}`}>{v.reference}</Link></div>}
                 {v.amendedFromId && <div>Corrected version of <Link to={`/staff/accounting/vouchers/${v.amendedFromId}`}>the original voucher</Link></div>}
                 {v.amendedBy && <div>Replaced by <Link to={`/staff/accounting/vouchers/${v.amendedBy.id}`}>{v.amendedBy.entryNo}</Link></div>}
               </div>
             )}
-            {!manual && <p className="mut" data-a>Posted automatically from {label(v.sourceType)}. Change it from the {label(v.sourceType)} itself.</p>}
+            {!manual && <p className="mut noprint" data-a>Posted automatically from {label(v.sourceType)}. Change it from the {label(v.sourceType)} itself.</p>}
             <Card flat>
               <div className="tw fit">
                 <table>
@@ -626,12 +631,13 @@ export function VoucherDetail() {
                         <td className="r">{Number(l.credit) ? amt(l.credit) : ''}</td>
                       </tr>
                     ))}
-                    <tr className="tot"><td colSpan={3}>Total</td><td className="r">{amt(dr)}</td><td className="r">{amt(dr)}</td></tr>
+                    <tr className="tot"><td colSpan={5}>Total</td><td className="r">{amt(dr)}</td><td className="r">{amt(dr)}</td></tr>
                   </tbody>
                 </table>
               </div>
             </Card>
-            <HistoryCard c={ctl.data} />
+            <DocFoot signatures={['Prepared by', 'Checked by', 'Approved by', ...(v.entryType.endsWith('_payment') ? ['Received by'] : [])]} />
+            <div className="noprint"><HistoryCard c={ctl.data} /></div>
             {bill && v.attachmentFileId && (
               <Modal wide title={`Bill copy · ${v.entryNo}`} onClose={() => setBill(false)} footer={<FileButton id={v.attachmentFileId}>Open full size</FileButton>}>
                 <div className="docview"><FilePreview id={v.attachmentFileId} alt={`Bill copy ${v.entryNo}`} /></div>
@@ -1098,6 +1104,12 @@ export function LedgerStatement() {
   const [to, setTo] = useState(today());
   const q = useQ<any>(['statement', id], `/accounting/ledgers/${id}/statement`, { from, to });
   const nav = useNavigate();
+  // PDF: render every line (no "Show more"), then open the print dialog.
+  const [printing, setPrinting] = useState(false);
+  const printPdf = () => {
+    setPrinting(true);
+    setTimeout(() => (window.print(), setPrinting(false)), 80);
+  };
   const ref = useEnter(q.data?.ledger?.id);
   return (
     <Loading q={q}>
@@ -1115,32 +1127,28 @@ export function LedgerStatement() {
           s.company?.name ? `\n${s.company.name}` : '',
         ].join('\n');
         return (
-          <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <div ref={ref} className="doc-print" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
             <div className="crumb noprint" data-a><Link to={L.cashBank ? `/staff/accounting/${L.cashBank.kind === 'cash' ? 'cash' : 'bank'}` : '/staff/accounting/ledgers'}>{L.cashBank ? (L.cashBank.kind === 'cash' ? 'Cash' : 'Bank') : 'Ledgers'}</Link> / {L.code}</div>
             <div className="noprint">
               <PageHead title={L.name} sub={`${L.code} · ${L.groupName} · ${label(L.type)}`}>
                 <ExportButtons path={`/accounting/ledgers/${id}/statement`} name={`ledger-${L.code}-${from}-${to}`} query={{ from, to }} />
-                <Btn small kind="p" icon="print" onClick={() => window.print()}>PDF</Btn>
+                <Btn small kind="p" icon="print" onClick={printPdf}>PDF</Btn>
                 <ShareButton title={`Statement: ${L.name}`} text={shareText} />
               </PageHead>
             </div>
             <div className="toolbar noprint" data-a><DateRange from={from} to={to} onChange={(f, t) => (setFrom(f), setTo(t))} /></div>
-            <div className="print-only stmt-head">
-              <div>
-                <h2 style={{ margin: 0 }}>{s.company?.name ?? ''}</h2>
-                {s.company?.address && <div className="mut" style={{ whiteSpace: 'pre-line' }}>{s.company.address}</div>}
-              </div>
-              <div style={{ textAlign: 'right' }}>
-                <h3 style={{ margin: 0 }}>Statement of account</h3>
-                <div>{date(from)} to {date(to)}</div>
-              </div>
-              <div style={{ gridColumn: '1 / -1', borderTop: '1px solid var(--line)', paddingTop: 8 }}>
-                <b>{L.name}</b> <span className="mut">({L.code})</span>
-                {L.contactName && <div>{L.contactName}</div>}
-                {L.address && <div style={{ whiteSpace: 'pre-line' }}>{L.address}</div>}
-                {(L.phone || L.email) && <div className="mut">{[L.phone, L.email].filter(Boolean).join(' · ')}</div>}
-              </div>
-            </div>
+            <DocHead
+              title={L.cashBank ? (L.cashBank.kind === 'cash' ? 'Cash book' : 'Bank book') : 'Statement of account'}
+              lines={[`Period: ${date(from)} to ${date(to)}`]}
+              party={
+                <>
+                  <b>{L.name}</b> <span className="mut">({L.code}{L.cashBank?.bankName ? ` · ${L.cashBank.bankName}` : ''})</span>
+                  {L.contactName && <div>{L.contactName}</div>}
+                  {L.address && <div style={{ whiteSpace: 'pre-line' }}>{L.address}</div>}
+                  {(L.phone || L.email) && <div className="mut">{[L.phone, L.email].filter(Boolean).join(' · ')}</div>}
+                </>
+              }
+            />
             <div className="kpis">
               <Kpi icon="book" tone="p" value={`${amt(s.opening)} ${s.ledger.nature}`} label="Opening balance" />
               <Kpi icon="right" tone="g" value={amt(s.totalDebit)} label="Debits" />
@@ -1148,7 +1156,7 @@ export function LedgerStatement() {
               <Kpi icon="check" tone="v" value={`${amt(s.closing)} ${s.ledger.nature}`} label="Closing balance" />
             </div>
             <Card flat>
-              <ShowMore items={s.lines} step={100}>
+              <ShowMore items={s.lines} step={printing ? Math.max(s.lines.length, 1) : 100}>
                 {(rows) => (
                   <div className="tw fit">
                     <table>
@@ -1171,6 +1179,7 @@ export function LedgerStatement() {
                 )}
               </ShowMore>
             </Card>
+            <DocFoot />
           </div>
         );
       }}
