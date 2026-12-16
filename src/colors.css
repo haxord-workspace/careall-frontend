@@ -1,0 +1,78 @@
+/*
+ * Careall standard colours.
+ *
+ * One brand colour (indigo) for actions and identity, neutral greys for text and lines, and four status colours that
+ * always mean the same thing: green = done, blue = in progress, amber = needs attention, red = problem.
+ *
+ * This file is loaded after styles.css and only overrides it. To go back to the old colours, remove the
+ * `import './colors.css'` line in src/main.tsx (or check out the git tag `colours-before-standard`).
+ *
+ * The `:is(:root, :root[data-theme])` prefix gives these rules enough weight to win over the old light and dark rules.
+ */
+
+:root {
+  --st-brand: #4338ca;
+  --st-brand-bg: #eef2ff;
+  --st-brand-line: #c7d2fe;
+  --st-brand-ink: #3730a3;
+  --st-ok: #059669;
+  --st-ok-bg: #d1fae5;
+  --st-ok-ink: #065f46;
+  --st-info: #2563eb;
+  --st-info-bg: #dbeafe;
+  --st-info-ink: #1e40af;
+  --st-warn: #d97706;
+  --st-warn-bg: #fef3c7;
+  --st-warn-ink: #92400e;
+  --st-bad: #e11d48;
+  --st-bad-bg: #ffe4e6;
+  --st-bad-ink: #9f1239;
+  --st-mute-bg: #eef2f7;
+  --st-mute-ink: #475569;
+}
+
+@media screen {
+  :root[data-theme='dark'] {
+    --st-brand-bg: #1f2a4b;
+    --st-brand-line: #2e3b58;
+    --st-brand-ink: #a5b4fc;
+    --st-ok-bg: rgba(16, 185, 129, .16);
+    --st-ok-ink: #6ee7b7;
+    --st-info-bg: rgba(59, 130, 246, .18);
+    --st-info-ink: #93c5fd;
+    --st-warn-bg: rgba(245, 158, 11, .16);
+    --st-warn-ink: #fcd34d;
+    --st-bad-bg: rgba(244, 63, 94, .16);
+    --st-bad-ink: #fda4af;
+    --st-mute-bg: rgba(148, 163, 184, .16);
+    --st-mute-ink: #cbd5e1;
+  }
+  /* CVs, invoices and templates are documents: they stay light, as before. */
+  :root[data-theme='dark'] :is(.cv, .cv4, .inv, .tpl) {
+    --st-brand-bg: #eef2ff; --st-brand-line: #c7d2fe; --st-brand-ink: #3730a3;
+    --st-ok-bg: #d1fae5; --st-ok-ink: #065f46; --st-info-bg: #dbeafe; --st-info-ink: #1e40af;
+    --st-warn-bg: #fef3c7; --st-warn-ink: #92400e; --st-bad-bg: #ffe4e6; --st-bad-ink: #9f1239;
+    --st-mute-bg: #eef2f7; --st-mute-ink: #475569;
+  }
+}
+
+/* Status labels: one colour per meaning. Violet and pink labels become "in progress" blue. */
+:is(:root, :root[data-theme]) .ok { background: var(--st-ok-bg); color: var(--st-ok-ink); }
+:is(:root, :root[data-theme]) :is(.in, .vi, .pk) { background: var(--st-info-bg); color: var(--st-info-ink); }
+:is(:root, :root[data-theme]) .wa { background: var(--st-warn-bg); color: var(--st-warn-ink); }
+:is(:root, :root[data-theme]) .bd { background: var(--st-bad-bg); color: var(--st-bad-ink); }
+:is(:root, :root[data-theme]) .mu { background: var(--st-mute-bg); color: var(--st-mute-ink); }
+
+/* Buttons: primary (indigo, kept), secondary (light indigo), ghost, and danger (red, delete or void only).
+   The old green, amber, cyan and violet buttons become secondary. */
+:is(:root, :root[data-theme]) .btn:is(.g, .v, .c, .w, .s) { background: var(--st-brand-bg); color: var(--st-brand-ink); border-color: transparent; box-shadow: none; }
+:is(:root, :root[data-theme]) .btn.d { background: var(--st-bad); color: #fff; border-color: transparent; box-shadow: none; }
+:is(:root, :root[data-theme]) .btn.o { border-color: var(--st-brand-line); color: var(--st-brand-ink); }
+
+/* Summary tiles: the same quiet indigo icon, amber only for "needs attention" and red only for real problems. */
+:is(:root, :root[data-theme]) .kpi .ci { background: var(--st-brand-bg); color: var(--st-brand-ink) !important; }
+:is(:root, :root[data-theme]) .kpi .ci:is(.bg-a, .bg-o) { background: var(--st-warn-bg); color: var(--st-warn-ink) !important; }
+:is(:root, :root[data-theme]) .kpi .ci.bg-x { background: var(--st-bad-bg); color: var(--st-bad-ink) !important; }
+
+/* Avatars and book icons (cash, bank): brand indigo, the icon tells them apart. */
+:is(:root, :root[data-theme]) .av:is(.bg-g, .bg-c, .bg-v, .bg-r, .bg-a) { background: var(--g-p); color: #fff !important; }

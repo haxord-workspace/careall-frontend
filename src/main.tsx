@@ -10,6 +10,8 @@ import { installKeyNav } from './lib/keynav';
 import { registerPwa } from './lib/pwa';
 import { initTheme } from './lib/theme';
 import './styles.css';
+// Standard colours (one brand colour, four status colours). Remove this line to go back to the old colours.
+import './colors.css';
 
 initTheme();
 registerPwa();
