@@ -577,7 +577,8 @@ export function useDebounced<T>(v: T, ms = 300) {
 
 // ---------- charts ----------
 
-export const PALETTE = ['#4338CA', '#06B6D4', '#059669', '#F59E0B', '#E11D48', '#7C3AED', '#2563EB', '#0D9488', '#C026D3', '#64748B'];
+/** Chart colours in a fixed order: brand indigo first, then teal, amber, slate, blue, rose, and lighter indigo and slate. */
+export const PALETTE = ['#4338CA', '#0D9488', '#F59E0B', '#64748B', '#2563EB', '#E11D48', '#818CF8', '#94A3B8'];
 
 export function Donut({ data, empty = 'No data yet' }: { data: Array<{ name: string; value: number }>; empty?: string }) {
   const rows = data.filter((d) => d.value > 0);

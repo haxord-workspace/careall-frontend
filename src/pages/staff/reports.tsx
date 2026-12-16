@@ -410,7 +410,7 @@ export function Ageing() {
                 <Kpi icon="money" tone="p" value={money(t.total)} label="Owed to us" />
                 <Kpi icon="check" tone="g" value={money(t.current)} label="Not due yet" />
                 <Kpi icon="clock" tone="o" value={money(Number(t.d30) + Number(t.d60))} label="1–60 days overdue" />
-                <Kpi icon="x" tone="r" value={money(Number(t.d90) + Number(t.over90))} label="Over 60 days" />
+                <Kpi icon="x" tone="x" value={money(Number(t.d90) + Number(t.over90))} label="Over 60 days" />
               </div>
               <Card flat>
                 {q.data!.invoices.length === 0 ? (
@@ -486,7 +486,7 @@ export function SalesReport() {
               <div className="kpis">
                 <Kpi icon="chart" tone="p" value={money(d.totals.net)} label="Net sales" />
                 <Kpi icon="doc" tone="b" value={d.totals.invoices} label="Invoices" />
-                <Kpi icon="money" tone="o" value={money(d.totals.vat)} label="VAT charged" />
+                <Kpi icon="money" tone="p" value={money(d.totals.vat)} label="VAT charged" />
                 <Kpi icon="x" tone="r" value={money(d.totals.credits)} label="Credit notes" />
               </div>
               <Card title="By month">

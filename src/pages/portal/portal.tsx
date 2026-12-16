@@ -37,7 +37,7 @@ export function PortalHome() {
               <Kpi icon="clip" tone="p" value={q.data.active} label="In process" />
               <Kpi icon="upload" tone="a" value={q.data.awaitingVisa} label="Waiting for your visa" />
               <Kpi icon="plane" tone="g" value={q.data.departed} label="Departed" />
-              <Kpi icon="doc" tone="r" value={q.data.openInvoices} label={`Open invoices${q.data.overdueInvoices ? ` (${q.data.overdueInvoices} overdue)` : ''}`} />
+              <Kpi icon="doc" tone={q.data.overdueInvoices ? 'x' : 'p'} value={q.data.openInvoices} label={`Open invoices${q.data.overdueInvoices ? ` (${q.data.overdueInvoices} overdue)` : ''}`} />
             </div>
             <Card title="Latest selections" actions={<Link className="btn sm s" to="/portal/selections">All</Link>}>
               {q.data.recent.length === 0 ? (

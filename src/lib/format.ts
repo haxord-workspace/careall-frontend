@@ -45,9 +45,11 @@ export function tone(s: string | null | undefined): string {
   switch (s) {
     case 'Published': case 'paid': case 'active': case 'posted': case 'done': case 'arrived': case 'departed': case 'Departed': case 'valid': case 'accepted': case 'completed': case 'issued': case 'verified':
       return 'ok';
-    case 'Draft': case 'draft': case 'pending': case 'new': case 'open': case 'selected': case 'submitted':
+    case 'pending': case 'new': case 'open': case 'submitted':
       return 'wa';
-    case 'In process': case 'processing': case 'sent': case 'part_paid': case 'visa_received': case 'checked': case 'payment_verified':
+    case 'Draft': case 'draft':
+      return 'mu';
+    case 'In process': case 'processing': case 'selected': case 'sent': case 'part_paid': case 'visa_received': case 'checked': case 'payment_verified':
       return 'in';
     case 'Rejected': case 'overdue': case 'void': case 'cancelled': case 'released': case 'suspended': case 'expired': case 'declined': case 'rejected':
       return 'bd';

@@ -101,7 +101,7 @@ export function Dashboard() {
                         <XAxis dataKey="m" tick={{ fontSize: 11 }} tickFormatter={(m: string) => new Date(`${m}-01`).toLocaleString('en', { month: 'short' })} />
                         <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
                         <Tooltip />
-                        <Bar dataKey="selected" name="Selected" fill="#06B6D4" radius={[6, 6, 2, 2]} />
+                        <Bar dataKey="selected" name="Selected" fill="#2563EB" radius={[6, 6, 2, 2]} />
                         <Bar dataKey="departed" name="Departed" fill="#059669" radius={[6, 6, 2, 2]} />
                       </BarChart>
                     </ResponsiveContainer>

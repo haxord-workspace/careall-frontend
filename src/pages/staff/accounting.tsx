@@ -228,9 +228,9 @@ export function Vouchers() {
   // One button per kind of voucher; receipts and payments become cash or bank from the ledger chosen in the form.
   const NEW: Array<[string, string, string, string]> = [
     ['receipt', 'Receipt', 'g', 'plus'],
-    ['payment', 'Payment', 'd', 'plus'],
+    ['payment', 'Payment', 's', 'plus'],
     ['contra', 'Contra', 'w', 'swap'],
-    ['journal', 'Journal', 'p', 'plus'],
+    ['journal', 'Journal', 's', 'plus'],
   ];
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -1173,7 +1173,7 @@ export function CashBank({ kind }: { kind: 'cash' | 'bank' }) {
         {can('accounting', 'create') && (
           <>
             <Btn kind="g" icon="plus" onClick={() => nav(`/staff/accounting/vouchers/new?type=${kind}_receipt`)}>Receipt</Btn>
-            <Btn kind="d" icon="plus" onClick={() => nav(`/staff/accounting/vouchers/new?type=${kind}_payment`)}>Payment</Btn>
+            <Btn kind="s" icon="plus" onClick={() => nav(`/staff/accounting/vouchers/new?type=${kind}_payment`)}>Payment</Btn>
             <Btn kind="w" icon="swap" onClick={() => nav('/staff/accounting/vouchers/new?type=contra')}>Contra</Btn>
             <Btn kind="s" icon="plus" onClick={() => nav(`/staff/accounting/vouchers/bulk?book=${kind}`)}>Multiple entry</Btn>
           </>
