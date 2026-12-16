@@ -722,7 +722,14 @@ tbody tr.cl:focus, .vrow:focus, .dd .it:focus { outline: 2px solid #6366f1; outl
 
 /* Voucher form: candidate beside the cash/bank ledger; narration beside the bill copy. */
 .vf-head.vf-4 { grid-template-columns: 150px minmax(0, 170px) minmax(0, 260px) minmax(0, 260px); }
-.vf-tail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.vf-tail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: stretch; }
+/* The narration box grows to the height of the bill copy beside it. */
+.vf-tail > .f { display: flex; flex-direction: column; }
+.vf-tail > .f textarea { flex: 1; min-height: 96px; resize: vertical; }
+/* Receipt / payment lines: ledger and amount, then cash or bank and amount, then ledgers for the rest. */
+.vf-rp { max-width: 760px; width: 100%; }
+.vf-rp .vf-lh:not(:first-child) { margin-top: 6px; }
+.vf-kind { font-style: normal; font-weight: 500; text-transform: none; letter-spacing: 0; }
 .vf-bill { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .vf-bl { font-size: 13px; font-weight: 600; color: var(--ink-2, var(--mut2, #475569)); }
 .vf-bill-on { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 6px 4px 12px; border: 1px solid var(--line); border-radius: 12px; background: #F0FDF4; }

@@ -288,9 +288,11 @@ export function Vouchers() {
 }
 
 type Line = { accountId: string; debit: string; credit: string; memo: string; cc: string };
-type Against = { accountId: string; amount: string; memo: string; cc: string };
+/** A ledger on the cash/bank side of a receipt or payment for what the cash or bank amount does not cover (discount, charges…). */
+type Adj = { accountId: string; amount: string };
 const blankLine = (): Line => ({ accountId: '', debit: '', credit: '', memo: '', cc: '' });
-const blankAgainst = (): Against => ({ accountId: '', amount: '', memo: '', cc: '' });
+const toC = (s: string) => Math.round((Number(s) || 0) * 100);
+const fromC = (c: number) => (c / 100).toFixed(2);
 
 export function VoucherNew() {
   const [sp] = useSearchParams();
@@ -299,7 +301,11 @@ export function VoucherNew() {
   const ledgers = useQ<Ledger[]>(['ledgers'], '/accounting/ledgers');
   const [d, setD] = useState({ date: today(), narration: '', reference: '', party: '' });
   const [cbId, setCbId] = useState('');
-  const [rows, setRows] = useState<Against[]>([blankAgainst()]);
+  // Receipt / payment: one party ledger, the cash or bank ledger under it, then ledgers for anything the cash or bank amount does not cover.
+  const [party, setParty] = useState({ accountId: '', amount: '' });
+  const [cc, setCc] = useState('');
+  const [cbAmt, setCbAmt] = useState<string | null>(null); // null: same as the party amount
+  const [adj, setAdj] = useState<Adj[]>([]);
   const [contra, setContra] = useState({ from: '', to: '', amount: '', cc: '' });
   const [lines, setLines] = useState<Line[]>([blankLine(), blankLine()]);
   const [candidateId, setCandidateId] = useState('');
@@ -342,28 +348,35 @@ export function VoucherNew() {
     });
   }, [alterId]);
 
+  const partyC = toC(party.amount);
+  const cbC = cbAmt === null ? partyC : toC(cbAmt);
+  const restC = partyC - cbC - adj.reduce((a, r) => a + toC(r.amount), 0);
+  // What the cash or bank amount does not cover goes on a new ledger row, filled with the rest; it repeats until balanced.
+  const adjRows: Array<Adj & { auto?: boolean }> = simple && restC > 0 ? [...adj, { accountId: '', amount: fromC(restC), auto: true }] : adj;
   const built = useMemo(() => {
     if (simple) {
-      const total = rows.reduce((a, r) => a + (Number(r.amount) || 0), 0);
+      const book = (c: number) => (recv ? { debit: fromC(c), credit: '0' } : { debit: '0', credit: fromC(c) });
+      const against = (c: number) => (recv ? { debit: '0', credit: fromC(c) } : { debit: fromC(c), credit: '0' });
       return [
-        ...(recv ? [{ accountId: cbId, debit: total.toFixed(2), credit: '0', memo: null, costCentreId: null }] : []),
-        ...rows.filter((r) => r.accountId && Number(r.amount) > 0).map((r) => ({ accountId: r.accountId, debit: recv ? '0' : r.amount, credit: recv ? r.amount : '0', memo: r.memo.trim() || null, costCentreId: r.cc || null })),
-        ...(!recv ? [{ accountId: cbId, debit: '0', credit: total.toFixed(2), memo: null, costCentreId: null }] : []),
+        { accountId: party.accountId, ...against(partyC), memo: null, costCentreId: cc || null },
+        { accountId: cbId, ...book(cbC), memo: null, costCentreId: null },
+        ...adjRows.filter((r) => toC(r.amount) > 0).map((r) => ({ accountId: r.accountId, ...book(toC(r.amount)), memo: null, costCentreId: cc || null })),
       ];
     }
     if (type === 'contra' && !alterId) return [{ accountId: contra.to, debit: contra.amount, credit: '0', memo: null, costCentreId: contra.cc || null }, { accountId: contra.from, debit: '0', credit: contra.amount, memo: null, costCentreId: contra.cc || null }];
     return lines.filter((l) => l.accountId).map((l) => ({ accountId: l.accountId, debit: l.debit || '0', credit: l.credit || '0', memo: l.memo.trim() || null, costCentreId: l.cc || null }));
-  }, [simple, recv, type, rows, cbId, contra, lines, alterId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [simple, recv, type, party, cc, cbId, cbAmt, adj, contra, lines, alterId]);
   const dr = built.reduce((a, l) => a + Number(l.debit || 0), 0);
   const cr = built.reduce((a, l) => a + Number(l.credit || 0), 0);
   const missingAccount =
     built.some((l) => !l.accountId) ||
     (simple
-      ? !cbId || rows.some((r) => Number(r.amount) > 0 && !r.accountId)
+      ? !cbId || !party.accountId || adjRows.some((r) => toC(r.amount) > 0 && !r.accountId)
       : type === 'contra' && !alterId
         ? !contra.from || !contra.to
         : lines.some((l) => (Number(l.debit) > 0 || Number(l.credit) > 0) && !l.accountId));
-  const canSave = built.length >= 2 && !missingAccount && dr > 0 && Math.abs(dr - cr) <= 0.001;
+  const canSave = built.length >= 2 && !missingAccount && dr > 0 && Math.abs(dr - cr) <= 0.001 && (!simple || cbC > 0);
 
   async function save(postIt: boolean) {
     if (!canSave) return;
@@ -404,18 +417,16 @@ export function VoucherNew() {
         <div className={`vf-head ${simple ? 'vf-4' : ''}`}>
           <Field label="Date"><DateInput value={d.date} onChange={(e) => setD({ ...d, date: e.target.value })} /></Field>
           <Field label="Reference (optional)"><input value={d.reference} placeholder="Cheque, receipt or bill no." onChange={(e) => setD({ ...d, reference: e.target.value })} /></Field>
-          {simple && (
-            <div className="wide">
-              <Field label={recv ? 'Into (cash or bank)' : 'From (cash or bank)'} hint={kind ? `Saved as a ${kind} ${ui}.` : undefined}>
-                <Select value={cbId} onChange={setCbId} options={opts(cashBankAll)} placeholder="Choose cash or bank ledger" />
-              </Field>
-            </div>
-          )}
           {withCandidate && (
             <div className="wide">
               <Field label="Candidate (optional)">
                 <Select value={candidateId} onChange={setCandidateId} options={(cands.data?.items ?? []).map((c) => ({ value: c.id, label: c.fullName, hint: c.refNo }))} placeholder="Not for a candidate" />
               </Field>
+            </div>
+          )}
+          {simple && (
+            <div className="wide">
+              <Field label="Cost centre (optional)"><CostCentreSelect value={cc} onChange={setCc} /></Field>
             </div>
           )}
         </div>
@@ -428,17 +439,37 @@ export function VoucherNew() {
           </div>
         )}
         {simple && (
-          <div className="vf-lines">
-            <div className="vf-line vf-sl vf-lh"><span>{recv ? 'Received from (credit)' : 'Paid for (debit)'}</span><span>Cost centre</span><span className="r">Amount</span><span /></div>
-            {rows.map((r, i) => (
-              <div key={i} className="vf-line vf-sl">
-                <Select className="inp" value={r.accountId} onChange={(v) => setRows(rows.map((x, j) => (j === i ? { ...x, accountId: v } : x)))} aria-label="Ledger" placeholder="Ledger" options={opts(other)} />
-                <CostCentreSelect className="inp" value={r.cc} onChange={(v) => setRows(rows.map((x, j) => (j === i ? { ...x, cc: v } : x)))} />
-                <input className="inp" inputMode="decimal" placeholder="0.00" aria-label="Amount" style={{ textAlign: 'right' }} value={r.amount} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
-                {rows.length > 1 ? <Btn small kind="ghost" icon="trash" aria-label="Remove line" onClick={() => setRows(rows.filter((_, j) => j !== i))} /> : <span />}
+          <div className="vf-lines vf-rp">
+            <div className="vf-line vf-lh"><span>{recv ? 'Received from (credit)' : 'Paid for (debit)'}</span><span className="r">Amount</span><span /></div>
+            <div className="vf-line">
+              <Select className="inp" value={party.accountId} onChange={(v) => setParty({ ...party, accountId: v })} aria-label="Ledger" placeholder="Ledger" options={opts(other)} />
+              <input className="inp" inputMode="decimal" placeholder="0.00" aria-label="Amount" style={{ textAlign: 'right' }} value={party.amount} onChange={(e) => setParty({ ...party, amount: e.target.value })} />
+              <span />
+            </div>
+            <div className="vf-line vf-lh">
+              <span>{recv ? 'Into (cash or bank)' : 'From (cash or bank)'}{kind && <em className="vf-kind"> · saved as a {kind} {ui}</em>}</span>
+              <span className="r">Amount</span>
+              <span />
+            </div>
+            <div className="vf-line">
+              <Select className="inp" value={cbId} onChange={setCbId} aria-label="Cash or bank ledger" placeholder="Choose cash or bank ledger" options={opts(cashBankAll)} />
+              <input className="inp" inputMode="decimal" placeholder="0.00" aria-label="Cash or bank amount" style={{ textAlign: 'right' }} value={cbAmt ?? (partyC ? fromC(partyC) : '')} onChange={(e) => setCbAmt(e.target.value)} />
+              <span />
+            </div>
+            {adjRows.map((r, i) => (
+              <div key={i} className="vf-line">
+                <Select
+                  className="inp"
+                  value={r.accountId}
+                  onChange={(v) => setAdj(r.auto ? [...adj, { accountId: v, amount: r.amount }] : adj.map((x, j) => (j === i ? { ...x, accountId: v } : x)))}
+                  aria-label="Ledger for the rest"
+                  placeholder={recv ? 'Ledger for the rest (e.g. discount allowed)' : 'Ledger for the rest (e.g. discount received)'}
+                  options={opts(other)}
+                />
+                <input className="inp" inputMode="decimal" placeholder="0.00" aria-label="Amount for the rest" style={{ textAlign: 'right' }} value={r.amount} onChange={(e) => setAdj(r.auto ? [...adj, { accountId: '', amount: e.target.value }] : adj.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
+                {r.auto ? <span /> : <Btn small kind="ghost" icon="trash" aria-label="Remove line" onClick={() => setAdj(adj.filter((_, j) => j !== i))} />}
               </div>
             ))}
-            <Btn small kind="s" icon="plus" onClick={() => setRows([...rows, blankAgainst()])}>Line</Btn>
           </div>
         )}
         {(!simple && !(type === 'contra' && !alterId)) && (
@@ -458,7 +489,11 @@ export function VoucherNew() {
         )}
         <div className={withBill ? 'vf-tail' : undefined}>
           <Field label="Narration (optional)">
-            <input value={d.narration} placeholder="What this voucher is for" onChange={(e) => setD({ ...d, narration: e.target.value })} />
+            {withBill ? (
+              <textarea value={d.narration} placeholder="What this voucher is for" onChange={(e) => setD({ ...d, narration: e.target.value })} />
+            ) : (
+              <input value={d.narration} placeholder="What this voucher is for" onChange={(e) => setD({ ...d, narration: e.target.value })} />
+            )}
           </Field>
           {withBill && (
             <div className="vf-bill">
@@ -486,6 +521,7 @@ export function VoucherNew() {
           <span>Credit <b>{amt(cr)}</b></span>
           {Math.abs(dr - cr) > 0.001 ? <span className="pill bd">Difference {amt(dr - cr)}</span> : dr > 0 ? <span className="pill ok">Balanced</span> : null}
           {missingAccount && dr > 0 && <span className="pill bd">Choose an account for every voucher line</span>}
+          {simple && partyC > 0 && cbC <= 0 && <span className="pill bd">Enter the {recv ? 'amount received into' : 'amount paid from'} cash or bank</span>}
           <div style={{ flex: 1 }} />
           {!alterId && <Btn busy={busy} disabled={!canSave} onClick={() => save(false)}>Save draft</Btn>}
           <Btn kind="p" icon="check" busy={busy} disabled={!canSave} onClick={() => save(true)}>
