@@ -62,7 +62,15 @@ export const STAFF_NAV: NavItem[] = [
 /** Shown instead of STAFF_NAV on every /staff/accounting page. */
 export const ACCOUNTING_NAV: NavItem[] = [
   { label: 'Day book', icon: 'book', tone: 'bg-r', to: '/staff/accounting/day-book' },
-  { label: 'Invoices', icon: 'doc', tone: 'bg-a', to: '/staff/accounting/invoices', perm: 'invoices' },
+  {
+    label: 'Sales', icon: 'doc', tone: 'bg-a', perm: 'invoices',
+    children: [
+      { label: 'Invoices', to: '/staff/accounting/invoices' },
+      { label: 'Quotations and proforma', to: '/staff/accounting/quotations' },
+      { label: 'Recurring invoices', to: '/staff/accounting/recurring' },
+      { label: 'Advances', to: '/staff/accounting/advances' },
+    ],
+  },
   {
     label: 'Vouchers', icon: 'doc', tone: 'bg-a', perm: 'accounting',
     children: [
@@ -79,19 +87,22 @@ export const ACCOUNTING_NAV: NavItem[] = [
   { label: 'Ledgers', icon: 'clip', tone: 'bg-c', to: '/staff/accounting/ledgers' },
   { label: 'Unders', icon: 'tag', tone: 'bg-a', to: '/staff/accounting/unders', perm: 'accounting' },
   { label: 'Cost centres', icon: 'tag', tone: 'bg-a', to: '/staff/accounting/cost-centres', perm: 'accounting' },
-  { label: 'Bills and vendors', icon: 'briefcase', tone: 'bg-v', to: '/staff/accounting/bills' },
   { label: 'Bank reconciliation', icon: 'check', tone: 'bg-p', to: '/staff/accounting/reconciliation' },
+  { label: 'Financial years', icon: 'lock', tone: 'bg-v', to: '/staff/accounting/years', perm: 'accounting' },
   {
     label: 'Reports', icon: 'chart', tone: 'bg-c', perm: 'accounting',
     children: [
       { label: 'Trial balance', to: '/staff/accounting/reports/trial-balance' },
       { label: 'Profit and loss', to: '/staff/accounting/reports/profit-loss' },
       { label: 'Balance sheet', to: '/staff/accounting/reports/balance-sheet' },
+      { label: 'Cash flow', to: '/staff/accounting/reports/cash-flow' },
       { label: 'Candidate-wise', to: '/staff/accounting/reports/candidate-wise' },
       { label: 'Client-wise', to: '/staff/accounting/reports/client-wise' },
       { label: 'Sales', to: '/staff/accounting/reports/sales' },
       { label: 'VAT', to: '/staff/accounting/reports/vat' },
       { label: 'Receivables ageing', to: '/staff/accounting/reports/ageing' },
+      { label: 'Payables', to: '/staff/accounting/reports/payables' },
+      { label: 'Withholding tax', to: '/staff/accounting/reports/withholding' },
     ],
   },
 ];

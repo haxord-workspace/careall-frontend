@@ -1,9 +1,15 @@
 import { Fragment, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Card, Donut, Empty, Kpi, Loading, PageHead, SearchBox, useEnter, useQ, Paged, ShowMore, DateInput } from '../../components/ui';
+import { Btn, Card, Donut, Empty, Kpi, Loading, PageHead, SearchBox, useEnter, useQ, Paged, ShowMore, DateInput } from '../../components/ui';
+import { DocFoot, DocHead } from '../../components/docPrint';
 import { amt, date, money, today, yearStart } from '../../lib/format';
 import { DateRange, ExportButtons } from './accounting';
+
+/** Opens the print dialog (where "Save as PDF" is offered) for a report wrapped in `.doc-print`. */
+export function PrintButton() {
+  return <Btn small kind="p" icon="print" onClick={() => window.print()}>PDF</Btn>;
+}
 
 export function TrialBalance() {
   const [asOf, setAsOf] = useState(today());
@@ -11,15 +17,19 @@ export function TrialBalance() {
   const nav = useNavigate();
   const ref = useEnter(q.data);
   return (
-    <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <PageHead title="Trial balance" sub="Closing balance of every ledger, opening balances included.">
-        <DateInput className="inp" value={asOf} onChange={(e) => setAsOf(e.target.value)} aria-label="As of" />
-        <ExportButtons path="/accounting/trial-balance" name={`trial-balance-${asOf}`} query={{ asOf }} />
-      </PageHead>
+    <div ref={ref} className="doc-print" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <div className="noprint">
+        <PageHead title="Trial balance" sub="Closing balance of every ledger, opening balances included.">
+          <DateInput className="inp" value={asOf} onChange={(e) => setAsOf(e.target.value)} aria-label="As of" />
+          <ExportButtons path="/accounting/trial-balance" name={`trial-balance-${asOf}`} query={{ asOf }} />
+          <PrintButton />
+        </PageHead>
+      </div>
+      <DocHead title="Trial balance" lines={[`As of ${date(asOf)}`]} />
       <Loading q={q}>
         {() => (
           <>
-            {Number(q.data!.difference) !== 0 && <div className="card pill bd" style={{ borderRadius: 16 }}>Opening balances differ by {amt(q.data!.difference)}. Fix the opening balances in Ledgers.</div>}
+            {Number(q.data!.difference) !== 0 && <div className="card pill bd noprint" style={{ borderRadius: 16 }}>Opening balances differ by {amt(q.data!.difference)}. Fix the opening balances in Ledgers.</div>}
             <Card flat>
               <div className="tw fit">
                 <table>
@@ -35,6 +45,7 @@ export function TrialBalance() {
                 </table>
               </div>
             </Card>
+            <DocFoot />
           </>
         )}
       </Loading>
@@ -42,26 +53,32 @@ export function TrialBalance() {
   );
 }
 
-type Group = { group: string; total: string; ledgers: Array<{ id: string; code: string; name: string; amount: string }> };
+type Group = { group: string; total: string; ledgers: Array<{ id: string; code: string; name: string; amount: string }>; children?: Group[] };
+
+/** One under and the unders inside it, each with its total, then its own ledgers. */
+function GroupRows({ g, level }: { g: Group; level: number }) {
+  const nav = useNavigate();
+  return (
+    <>
+      <tr className="grp"><td style={{ paddingLeft: 12 + level * 16 }}>{g.group}</td><td className="r">{amt(g.total)}</td></tr>
+      {(g.children ?? []).map((c) => <GroupRows key={c.group} g={c} level={level + 1} />)}
+      {g.ledgers.map((l) => (
+        <tr key={l.id} className="cl" onClick={() => nav(`/staff/accounting/ledgers/${l.id}`)}>
+          <td style={{ paddingLeft: 28 + level * 16 }}>{l.code} · {l.name}</td><td className="r">{amt(l.amount)}</td>
+        </tr>
+      ))}
+    </>
+  );
+}
 
 function Section({ title, total, groups }: { title: string; total: string; groups: Group[] }) {
-  const nav = useNavigate();
   return (
     <Card title={title} actions={<b>{money(total)}</b>} flat>
       <div className="tw fit">
         <table>
           <tbody>
             {groups.length === 0 && <tr><td className="mut">Nothing in this period</td></tr>}
-            {groups.map((g) => (
-              <Fragment key={g.group}>
-                <tr className="grp"><td>{g.group}</td><td className="r">{amt(g.total)}</td></tr>
-                {g.ledgers.map((l) => (
-                  <tr key={l.id} className="cl" onClick={() => nav(`/staff/accounting/ledgers/${l.id}`)}>
-                    <td style={{ paddingLeft: 28 }}>{l.code} · {l.name}</td><td className="r">{amt(l.amount)}</td>
-                  </tr>
-                ))}
-              </Fragment>
-            ))}
+            {groups.map((g) => <GroupRows key={g.group} g={g} level={0} />)}
           </tbody>
         </table>
       </div>
@@ -70,16 +87,22 @@ function Section({ title, total, groups }: { title: string; total: string; group
 }
 
 export function ProfitLoss() {
-  const [from, setFrom] = useState(yearStart());
+  // Empty "from" lets the API start at the beginning of the financial year (Settings › fiscal year start).
+  const [picked, setFrom] = useState<string | null>(null);
   const [to, setTo] = useState(today());
-  const q = useQ<{ income: { total: string; groups: Group[] }; expenses: { total: string; groups: Group[] }; netProfit: string }>(['pl'], '/accounting/profit-loss', { from, to });
+  const q = useQ<{ from: string; to: string; income: { total: string; groups: Group[] }; expenses: { total: string; groups: Group[] }; netProfit: string }>(['pl'], '/accounting/profit-loss', { from: picked ?? undefined, to });
+  const from = picked ?? q.data?.from ?? yearStart();
   const ref = useEnter(q.data);
   return (
-    <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <PageHead title="Profit and loss">
-        <ExportButtons path="/accounting/profit-loss" name={`profit-loss-${from}-${to}`} query={{ from, to }} />
-      </PageHead>
-      <div className="toolbar" data-a><DateRange from={from} to={to} onChange={(f, t) => (setFrom(f), setTo(t))} /></div>
+    <div ref={ref} className="doc-print" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <div className="noprint">
+        <PageHead title="Profit and loss">
+          <ExportButtons path="/accounting/profit-loss" name={`profit-loss-${from}-${to}`} query={{ from, to }} />
+          <PrintButton />
+        </PageHead>
+      </div>
+      <DocHead title="Profit and loss" lines={[`Period: ${date(from)} to ${date(to)}`]} />
+      <div className="toolbar noprint" data-a><DateRange from={from} to={to} onChange={(f, t) => (setFrom(f), setTo(t))} /></div>
       <Loading q={q}>
         {() => (
           <>
@@ -92,6 +115,7 @@ export function ProfitLoss() {
               <Section title="Income" total={q.data!.income.total} groups={q.data!.income.groups} />
               <Section title="Expenses" total={q.data!.expenses.total} groups={q.data!.expenses.groups} />
             </div>
+            <DocFoot />
           </>
         )}
       </Loading>
@@ -101,46 +125,52 @@ export function ProfitLoss() {
 
 export function BalanceSheet() {
   const [asOf, setAsOf] = useState(today());
-  const q = useQ<any>(['bs'], '/accounting/balance-sheet', { asOf });
+  type Side = { total: string; groups: Group[] };
+  const q = useQ<{ assets: Side; liabilities: Side; equity: Side & { profitToDate: string }; totalLiabilitiesAndEquity: string; difference: string }>(['bs'], '/accounting/balance-sheet', { asOf });
   const ref = useEnter(q.data);
-  const nav = useNavigate();
-  const list = (ls: Array<{ id: string; code: string; name: string; amount: string }>) =>
-    ls.map((l) => (
-      <tr key={l.id} className="cl" onClick={() => nav(`/staff/accounting/ledgers/${l.id}`)}>
-        <td>{l.code} · {l.name}</td><td className="r">{amt(l.amount)}</td>
-      </tr>
-    ));
   return (
-    <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <PageHead title="Balance sheet">
-        <DateInput className="inp" value={asOf} onChange={(e) => setAsOf(e.target.value)} aria-label="As of" />
-        <ExportButtons path="/accounting/balance-sheet" name={`balance-sheet-${asOf}`} query={{ asOf }} />
-      </PageHead>
+    <div ref={ref} className="doc-print" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <div className="noprint">
+        <PageHead title="Balance sheet" sub="Grouped by unders, the way they are nested in Accounting › Unders.">
+          <DateInput className="inp" value={asOf} onChange={(e) => setAsOf(e.target.value)} aria-label="As of" />
+          <ExportButtons path="/accounting/balance-sheet" name={`balance-sheet-${asOf}`} query={{ asOf }} />
+          <PrintButton />
+        </PageHead>
+      </div>
+      <DocHead title="Balance sheet" lines={[`As of ${date(asOf)}`]} />
       <Loading q={q}>
         {() => {
-          const b = q.data;
+          const b = q.data!;
           return (
             <>
-              {Number(b.difference) !== 0 && <div className="card pill bd" style={{ borderRadius: 16 }}>Out of balance by {amt(b.difference)} (opening balances). Correct them in Ledgers.</div>}
+              {Number(b.difference) !== 0 && <div className="card pill bd noprint" style={{ borderRadius: 16 }}>Out of balance by {amt(b.difference)}. Check the opening balances in Ledgers.</div>}
               <div className="g2">
                 <Card title="Assets" actions={<b>{money(b.assets.total)}</b>} flat>
-                  <div className="tw fit"><table><tbody>{list(b.assets.ledgers)}<tr className="tot"><td>Total assets</td><td className="r">{amt(b.assets.total)}</td></tr></tbody></table></div>
+                  <div className="tw fit">
+                    <table>
+                      <tbody>
+                        {b.assets.groups.map((g) => <GroupRows key={g.group} g={g} level={0} />)}
+                        <tr className="tot"><td>Total assets</td><td className="r">{amt(b.assets.total)}</td></tr>
+                      </tbody>
+                    </table>
+                  </div>
                 </Card>
                 <Card title="Liabilities and equity" actions={<b>{money(b.totalLiabilitiesAndEquity)}</b>} flat>
                   <div className="tw fit">
                     <table>
                       <tbody>
-                        <tr className="grp"><td>Liabilities</td><td className="r">{amt(b.liabilities.total)}</td></tr>
-                        {list(b.liabilities.ledgers)}
-                        <tr className="grp"><td>Equity</td><td className="r">{amt(b.equity.total)}</td></tr>
-                        {list(b.equity.ledgers)}
-                        <tr><td>Profit to date</td><td className="r">{amt(b.equity.profitToDate)}</td></tr>
+                        <tr className="grp"><td><b>Liabilities</b></td><td className="r"><b>{amt(b.liabilities.total)}</b></td></tr>
+                        {b.liabilities.groups.map((g) => <GroupRows key={g.group} g={g} level={1} />)}
+                        <tr className="grp"><td><b>Equity</b></td><td className="r"><b>{amt(b.equity.total)}</b></td></tr>
+                        {b.equity.groups.map((g) => <GroupRows key={g.group} g={g} level={1} />)}
+                        <tr><td style={{ paddingLeft: 28 }}>Profit to date</td><td className="r">{amt(b.equity.profitToDate)}</td></tr>
                         <tr className="tot"><td>Total</td><td className="r">{amt(b.totalLiabilitiesAndEquity)}</td></tr>
                       </tbody>
                     </table>
                   </div>
                 </Card>
               </div>
+              <DocFoot />
             </>
           );
         }}
@@ -539,6 +569,168 @@ export function SalesReport() {
             </>
           );
         }}
+      </Loading>
+    </div>
+  );
+}
+
+export function CashFlow() {
+  const [picked, setFrom] = useState<string | null>(null);
+  const [to, setTo] = useState(today());
+  type Sec = { section: string; title: string; total: string; ledgers: Array<{ id: string; code: string; name: string; group: string; amount: string }> };
+  const q = useQ<{ from: string; to: string; openingCash: string; sections: Sec[]; netChange: string; closingCash: string; difference: string }>(['cash-flow'], '/accounting/cash-flow', { from: picked ?? undefined, to });
+  const from = picked ?? q.data?.from ?? yearStart();
+  const ref = useEnter(q.data);
+  const nav = useNavigate();
+  return (
+    <div ref={ref} className="doc-print" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <div className="noprint">
+        <PageHead title="Cash flow" sub="Where cash and bank money came from and went, grouped by the ledger on the other side of each voucher.">
+          <ExportButtons path="/accounting/cash-flow" name={`cash-flow-${from}-${to}`} query={{ from, to }} />
+          <PrintButton />
+        </PageHead>
+      </div>
+      <DocHead title="Cash flow statement" lines={[`Period: ${date(from)} to ${date(to)}`]} />
+      <div className="toolbar noprint" data-a><DateRange from={from} to={to} onChange={(f, t) => (setFrom(f), setTo(t))} /></div>
+      <Loading q={q}>
+        {() => {
+          const c = q.data!;
+          return (
+            <>
+              <div className="kpis">
+                <Kpi icon="bank" tone="c" value={money(c.openingCash)} label="Opening cash and bank" />
+                <Kpi icon="chart" tone={Number(c.netChange) >= 0 ? 'g' : 'r'} value={money(c.netChange)} label="Net change" />
+                <Kpi icon="money" tone="p" value={money(c.closingCash)} label="Closing cash and bank" />
+              </div>
+              {Number(c.difference) !== 0 && <div className="card pill bd noprint" style={{ borderRadius: 16 }}>The statement is off by {amt(c.difference)}. A voucher may move money between a cash or bank ledger and itself.</div>}
+              <Card flat>
+                <div className="tw fit">
+                  <table>
+                    <tbody>
+                      {c.sections.map((x) => (
+                        <Fragment key={x.section}>
+                          <tr className="grp"><td>{x.title}</td><td className="r">{amt(x.total)}</td></tr>
+                          {x.ledgers.length === 0 && <tr><td className="mut" style={{ paddingLeft: 28 }}>Nothing in this period</td><td /></tr>}
+                          {x.ledgers.map((l) => (
+                            <tr key={l.id} className="cl" onClick={() => nav(`/staff/accounting/ledgers/${l.id}`)}>
+                              <td style={{ paddingLeft: 28 }}>{l.code} · {l.name} <span className="mut">({l.group})</span></td><td className="r">{amt(l.amount)}</td>
+                            </tr>
+                          ))}
+                        </Fragment>
+                      ))}
+                      <tr className="tot"><td>Net change in cash and bank</td><td className="r">{amt(c.netChange)}</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+              <DocFoot />
+            </>
+          );
+        }}
+      </Loading>
+    </div>
+  );
+}
+
+export function Payables() {
+  const [asOf, setAsOf] = useState(today());
+  const q = useQ<{ asOf: string; total: string; creditors: Array<{ id: string; code: string; name: string; group: string; balance: string; lastPayment: string | null; daysSincePayment: number | null }> }>(['payables'], '/accounting/payables', { asOf });
+  const ref = useEnter(q.data);
+  const nav = useNavigate();
+  return (
+    <div ref={ref} className="doc-print" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <div className="noprint">
+        <PageHead title="Payables" sub="What is owed to suppliers and other creditors (ledgers under Sundry Creditors or Trade Payables), with the last payment to each.">
+          <DateInput className="inp" value={asOf} onChange={(e) => setAsOf(e.target.value)} aria-label="As of" />
+          <ExportButtons path="/accounting/payables" name={`payables-${asOf}`} query={{ asOf }} />
+          <PrintButton />
+        </PageHead>
+      </div>
+      <DocHead title="Payables" lines={[`As of ${date(asOf)}`]} />
+      <Loading q={q}>
+        {() => (
+          <>
+            <div className="kpis">
+              <Kpi icon="money" tone="r" value={money(q.data!.total)} label="Owed to creditors" />
+              <Kpi icon="users" tone="c" value={q.data!.creditors.filter((c) => Number(c.balance) > 0).length} label="Creditors with a balance" />
+            </div>
+            <Card flat>
+              {q.data!.creditors.length === 0 ? (
+                <Empty icon="briefcase" title="No creditor ledgers yet" />
+              ) : (
+                <div className="tw fit">
+                  <table>
+                    <thead><tr><th>Creditor</th><th>Under</th><th>Last payment</th><th className="r">Days since</th><th className="r">Owed</th></tr></thead>
+                    <tbody>
+                      {q.data!.creditors.map((c) => (
+                        <tr key={c.id} className="cl" onClick={() => nav(`/staff/accounting/ledgers/${c.id}`)}>
+                          <td><b>{c.name}</b> <span className="mut">{c.code}</span></td><td className="mut">{c.group}</td>
+                          <td>{c.lastPayment ? date(c.lastPayment) : <span className="mut">Never</span>}</td>
+                          <td className="r">{c.daysSincePayment ?? ''}</td><td className="r">{amt(c.balance)}</td>
+                        </tr>
+                      ))}
+                      <tr className="tot"><td colSpan={4}>Total</td><td className="r">{amt(q.data!.total)}</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Card>
+            <DocFoot />
+          </>
+        )}
+      </Loading>
+    </div>
+  );
+}
+
+export function Withholding() {
+  const [picked, setFrom] = useState<string | null>(null);
+  const [to, setTo] = useState(today());
+  const q = useQ<{ from: string; to: string; total: string; withoutCertificate: number; items: Array<{ entryId: string; entryNo: string; date: string; cancellation: boolean; party: string; ledger: string; certificate: string | null; invoices: string | null; amount: string }> }>(['withholding'], '/accounting/withholding', { from: picked ?? undefined, to });
+  const from = picked ?? q.data?.from ?? yearStart();
+  const ref = useEnter(q.data);
+  const nav = useNavigate();
+  return (
+    <div ref={ref} className="doc-print" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <div className="noprint">
+        <PageHead title="Withholding tax" sub="Tax clients kept back from their payments. Type the certificate number in the line memo when you record the receipt.">
+          <ExportButtons path="/accounting/withholding" name={`withholding-${from}-${to}`} query={{ from, to }} />
+          <PrintButton />
+        </PageHead>
+      </div>
+      <DocHead title="Withholding tax register" lines={[`Period: ${date(from)} to ${date(to)}`]} />
+      <div className="toolbar noprint" data-a><DateRange from={from} to={to} onChange={(f, t) => (setFrom(f), setTo(t))} /></div>
+      <Loading q={q}>
+        {() => (
+          <>
+            <div className="kpis">
+              <Kpi icon="money" tone="p" value={money(q.data!.total)} label="Withheld by clients" />
+              <Kpi icon="doc" tone={q.data!.withoutCertificate ? 'r' : 'g'} value={q.data!.withoutCertificate} label="Without a certificate number" />
+            </div>
+            <Card flat>
+              {q.data!.items.length === 0 ? (
+                <Empty icon="doc" title="No withholding tax in this period" />
+              ) : (
+                <div className="tw fit">
+                  <table>
+                    <thead><tr><th>Date</th><th>Voucher</th><th>Client</th><th>Invoices</th><th>Certificate</th><th className="r">Amount</th></tr></thead>
+                    <tbody>
+                      {q.data!.items.map((i) => (
+                        <tr key={`${i.entryId}-${i.amount}`} className="cl" onClick={() => nav(`/staff/accounting/vouchers/${i.entryId}`)}>
+                          <td>{date(i.date)}</td><td>{i.entryNo}{i.cancellation && <span className="pill bd" style={{ marginLeft: 6 }}>Cancelled</span>}</td>
+                          <td>{i.party}</td><td className="mut">{i.invoices ?? ''}</td>
+                          <td>{i.certificate ?? <span className="mut">Missing</span>}</td><td className="r">{amt(i.amount)}</td>
+                        </tr>
+                      ))}
+                      <tr className="tot"><td colSpan={5}>Total</td><td className="r">{amt(q.data!.total)}</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Card>
+            <DocFoot />
+          </>
+        )}
       </Loading>
     </div>
   );
