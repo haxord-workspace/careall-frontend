@@ -94,6 +94,9 @@ export function SettingsPage() {
                 <SettingCard k="payment_terms_days" title="Payment terms" value={Number(s.payment_terms_days)}>
                   <Field label="Days to pay an invoice"><input type="number" value={s.payment_terms_days} onChange={(e) => set('payment_terms_days', e.target.value)} /></Field>
                 </SettingCard>
+                <SettingCard k="fiscal_year_start" title="Financial year" value={s.fiscal_year_start ?? '01-01'}>
+                  <Field label="Starts on (MM-DD)" hint="Reports start here by default. Ethiopia's year usually starts on 07-08."><input value={s.fiscal_year_start ?? '01-01'} maxLength={5} placeholder="01-01" onChange={(e) => set('fiscal_year_start', e.target.value)} /></Field>
+                </SettingCard>
                 <SettingCard k="refund_ledger_code" title="Refunds" value={s.refund_ledger_code}>
                   <Field label="Refund ledger">
                     <Select value={s.refund_ledger_code} onChange={(v) => set('refund_ledger_code', v)} options={(ledgers.data ?? []).filter((l) => l.type === 'expense').map((l) => ({ value: l.code, label: `${l.code} · ${l.name}` }))} />
