@@ -13,7 +13,9 @@ import { InvoiceDetail, Invoices } from './pages/staff/invoices';
 import { LedgerBulk, VoucherBulk } from './pages/staff/bulk';
 import { CostCentres } from './pages/staff/costcentres';
 import { Bills, CashBank, DayBook, LedgerStatement, Ledgers, Reconciliation, Unders, VoucherDetail, VoucherNew, Vouchers } from './pages/staff/accounting';
-import { Ageing, BalanceSheet, CandidateWise, ClientWise, ProfitLoss, SalesReport, TrialBalance, VatReport } from './pages/staff/reports';
+import { Ageing, BalanceSheet, CandidateWise, CashFlow, ClientWise, Payables, ProfitLoss, SalesReport, TrialBalance, VatReport, Withholding } from './pages/staff/reports';
+import { Quotations, RecurringInvoices } from './pages/staff/sales';
+import { Advances, FinancialYears } from './pages/staff/books';
 import { EditLocks, Lists, Periods, SettingsPage, UsersRoles } from './pages/staff/settings';
 import { CandidateCv, CvTemplates } from './pages/staff/cv';
 import { PortalCandidate, PortalCandidates, PortalHome, PortalInvoice, PortalInvoices, PortalPrivate, PortalSelection, PortalSelections, PortalTeam, PortalTemplate } from './pages/portal/portal';
@@ -73,6 +75,10 @@ export function App() {
         <Route path="clients/:id" element={<ClientDetail />} />
         <Route path="accounting/invoices" element={<Invoices />} />
         <Route path="accounting/invoices/:id" element={<InvoiceDetail />} />
+        <Route path="accounting/quotations" element={<Quotations />} />
+        <Route path="accounting/recurring" element={<RecurringInvoices />} />
+        <Route path="accounting/advances" element={<Advances />} />
+        <Route path="accounting/years" element={<FinancialYears />} />
         <Route path="invoices" element={<MoveToAccounting />} />
         <Route path="invoices/:id" element={<MoveToAccounting />} />
         <Route path="accounting/day-book" element={<DayBook />} />
@@ -93,6 +99,9 @@ export function App() {
         <Route path="accounting/reports/trial-balance" element={<TrialBalance />} />
         <Route path="accounting/reports/profit-loss" element={<ProfitLoss />} />
         <Route path="accounting/reports/balance-sheet" element={<BalanceSheet />} />
+        <Route path="accounting/reports/cash-flow" element={<CashFlow />} />
+        <Route path="accounting/reports/payables" element={<Payables />} />
+        <Route path="accounting/reports/withholding" element={<Withholding />} />
         <Route path="accounting/reports/candidate-wise" element={<CandidateWise />} />
         <Route path="accounting/reports/client-wise" element={<ClientWise />} />
         <Route path="accounting/reports/vat" element={<VatReport />} />
