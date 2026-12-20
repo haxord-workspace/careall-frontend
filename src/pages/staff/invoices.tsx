@@ -6,7 +6,7 @@ import { ShareButton } from '../../components/share';
 import { Icon } from '../../components/icons';
 import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ, Paged, DateInput, usePagedQ, PageOf } from '../../components/ui';
 import { get, patch, post } from '../../lib/api';
-import { CostCentreSelect, useCostCentres } from './costcentres';
+import { CostCentreSelect, CostCentreShares, blankShare, shareRow, shareValue, sharesProblem, useCostCentres, type CcShareRow } from './costcentres';
 import type { Ledger } from './accounting';
 import { useAuth } from '../../lib/auth';
 import { amt, date, label, money, today } from '../../lib/format';
@@ -187,7 +187,7 @@ export interface InvoiceData {
   incomeAccountId?: string | null;
   receivableAccount?: string | null;
   incomeAccount?: string | null;
-  lines: Array<{ id: string; lineNo: number; kind: string; description: string; amount: string; costId: string | null; accountId?: string | null; accountName?: string | null; costCentreId?: string | null; costCentre?: string | null; quantity?: string | null; rate?: string | null }>;
+  lines: Array<{ id: string; lineNo: number; kind: string; description: string; amount: string; costId: string | null; accountId?: string | null; accountName?: string | null; costCentreId?: string | null; costCentre?: string | null; quantity?: string | null; rate?: string | null; shownAmount?: string | null; shownPercent?: string | null }>;
   organisation: { id?: string | null; name: string; shortName: string; contactName: string | null; contactEmail: string | null; contactPhone: string | null; country?: string | null };
   partner: string | null;
   candidate: { refNo: string; fullName: string } | null;
@@ -212,6 +212,8 @@ export function InvoiceView({ i }: { i: InvoiceData }) {
   const c = i.company;
   const L = i.letter;
   const lines = i.lines.filter((l) => l.kind !== 'tax');
+  // Item amounts (one per cost centre) are for information; the subtotal and total below are the invoice's own.
+  const shown = lines.some((l) => l.shownAmount != null);
   const bank = L?.bank;
   const settled = Number(i.paidAmount ?? 0) + Number(i.creditedAmount ?? 0) > 0;
   const bankRows: Array<[string, string]> = bank
@@ -255,7 +257,7 @@ export function InvoiceView({ i }: { i: InvoiceData }) {
 
       <table className="iv-items">
         <thead>
-          <tr><th style={{ width: 56 }}>#</th><th>Item</th></tr>
+          <tr><th style={{ width: 56 }}>#</th><th>Item</th>{shown && <th className="r">Amount</th>}</tr>
         </thead>
         <tbody>
           {lines.map((l, n) => (
@@ -265,6 +267,7 @@ export function InvoiceView({ i }: { i: InvoiceData }) {
                 {l.description}
                 {l.quantity && Number(l.quantity) !== 1 && <div className="iv-mut iv-sm">× {Number(l.quantity)}</div>}
               </td>
+              {shown && <td className="r">{l.shownAmount != null ? amt(l.shownAmount) : ''}</td>}
             </tr>
           ))}
         </tbody>
@@ -313,7 +316,7 @@ export function invoiceShareText(i: InvoiceData) {
     i.candidate ? `Candidate: ${i.candidate.fullName} (${i.candidate.refNo})` : null,
     `Date: ${date(i.issueDate)} · Due: ${date(i.dueDate)}`,
     '',
-    ...i.lines.filter((l) => l.kind !== 'tax').map((l, n) => `${n + 1}. ${l.description}${l.quantity && Number(l.quantity) !== 1 ? ` × ${Number(l.quantity)}` : ''}`),
+    ...i.lines.filter((l) => l.kind !== 'tax').map((l, n) => `${n + 1}. ${l.description}${l.quantity && Number(l.quantity) !== 1 ? ` × ${Number(l.quantity)}` : ''}${l.shownAmount != null ? `: ${amt(l.shownAmount)}` : ''}`),
     '',
     Number(i.taxAmount) > 0 ? `VAT ${Number(i.taxRate)}%: ${amt(i.taxAmount)}` : null,
     `Total: ${money(i.total, i.currency)}`,
@@ -493,7 +496,8 @@ const toCents = (s: string) => (okMoney(s) ? Math.round(Number(s.trim()) * 100) 
 
 /**
  * The one invoice form (new and edit), used for every kind of sale. One total amount; the cost centres (medical, visa
- * processing, ticket…) are listed on the printed invoice as items, without amounts of their own. Candidate and client are
+ * processing, ticket…) are listed on the printed invoice as items, each with an optional amount or percentage that is
+ * shown for information only and never added to the total. Candidate and client are
  * optional; a client is billed to its own ledger (created here in one click if it has none). Choosing a candidate who
  * is ready to bill sets the client and fills in the fee plus unbilled costs.
  */
@@ -515,16 +519,15 @@ function InvoiceForm({ i, presetCandidate, onClose, onDone }: { i?: InvoiceData;
   const [notes, setNotes] = useState(i?.notes ?? '');
   const [billTo, setBillTo] = useState(i?.receivableAccountId ?? '');
   const [billToTouched, setBillToTouched] = useState(Boolean(i?.receivableAccountId));
-  const [ccs, setCcs] = useState<string[]>(() => {
-    const old = oldLines.map((l) => l.costCentreId ?? '').filter(Boolean);
-    return old.length ? old : [''];
+  const [ccs, setCcs] = useState<CcShareRow[]>(() => {
+    const old = oldLines.filter((l) => l.costCentreId).map((l) => shareRow(l.costCentreId, l.shownAmount, l.shownPercent));
+    return old.length ? old : [blankShare()];
   });
   const [amount, setAmount] = useState(() => (oldLines.length ? oldLines.reduce((a, l) => a + Number(l.amount), 0).toFixed(2) : ''));
   // An older line without a cost centre keeps its wording.
   const oldDesc = oldLines.find((l) => !l.costCentreId)?.description ?? '';
   const [filled, setFilled] = useState('');
-  const ccOpts = useCostCentres(ccs);
-  const setCc = (n: number, v: string) => setCcs((cs) => cs.map((x, j) => (j === n ? v : x)));
+  const ccOpts = useCostCentres(ccs.map((r) => r.cc));
   const pickClient = (id: string) => {
     setOrgId(id);
     // A client is always billed to its own ledger.
@@ -563,11 +566,12 @@ function InvoiceForm({ i, presetCandidate, onClose, onDone }: { i?: InvoiceData;
   const placed = Boolean(placementId);
   const billToName = L.billTo.find((o) => o.value === billTo)?.label ?? null;
   const ccName = (cc: string) => ccOpts.find((o) => o.value === cc)?.label.replace(/ \(off\)$/, '') ?? 'Services';
-  const picked = [...new Set(ccs.filter(Boolean))];
-  const firstCc = picked[0] ?? '';
+  const picked = ccs.filter((r, k) => r.cc && ccs.findIndex((x) => x.cc === r.cc) === k);
+  const firstCc = picked[0]?.cc ?? '';
   // Each cost centre is one printed item; the whole amount sits on the first, so the books keep one total.
+  // Its own amount or percentage is printed beside it for information and is not added to the total.
   const lines = picked.length
-    ? picked.map((cc, k) => ({ description: ccName(cc), accountId: null, quantity: '1', rate: k ? '0' : amount.trim(), costCentreId: cc, costId: null }))
+    ? picked.map((r, k) => ({ description: ccName(r.cc), accountId: null, quantity: '1', rate: k ? '0' : amount.trim(), costCentreId: r.cc, costId: null, ...shareValue(r) }))
     : [{ description: oldDesc || (placed || isPlacementEdit ? 'Placement fee' : 'Services'), accountId: null, quantity: '1', rate: amount.trim(), costCentreId: null, costId: null }];
   const body = {
     candidateId: candidateId || null,
@@ -596,6 +600,7 @@ function InvoiceForm({ i, presetCandidate, onClose, onDone }: { i?: InvoiceData;
   const customerOk = orgId ? Boolean(billTo) : placed || isPlacementEdit || Boolean(billTo);
   const amountOk = cents > 0;
   const taxOk = !applyTax || !taxRate.trim() || /^\d{1,2}(\.\d{1,2})?$/.test(taxRate.trim());
+  const ccOk = !sharesProblem(ccs);
   const candOpts = (cands.data?.items ?? []).map((c) => {
     const r = (ready.data ?? []).find((u) => u.candidateId === c.id);
     return { value: c.id, label: c.fullName, hint: r ? `${c.refNo} · ready to bill ${r.organisation}` : c.refNo };
@@ -609,7 +614,7 @@ function InvoiceForm({ i, presetCandidate, onClose, onDone }: { i?: InvoiceData;
         <>
           {!customerOk && <span className="pill bd">{orgId ? 'Choose or create the client\'s ledger' : 'Choose a client or a bill-to ledger'}</span>}
           <span className="inv-total">Total <b>{amt((cents + vat) / 100)}</b></span>
-          <Btn kind="p" busy={m.isPending} disabled={!customerOk || !amountOk || !taxOk} onClick={() => m.mutate(undefined)}>{i ? 'Save' : 'Create draft invoice'}</Btn>
+          <Btn kind="p" busy={m.isPending} disabled={!customerOk || !amountOk || !taxOk || !ccOk} onClick={() => m.mutate(undefined)}>{i ? 'Save' : 'Create draft invoice'}</Btn>
         </>
       }
     >
@@ -632,16 +637,8 @@ function InvoiceForm({ i, presetCandidate, onClose, onDone }: { i?: InvoiceData;
               <Select value={billTo} onChange={(x) => (setBillTo(x), setBillToTouched(true))} placeholder={orgId ? 'Choose the client\'s ledger' : 'Choose ledger'} options={orgId ? clientLedgers : L.billTo} />
             )}
           </Field>
-          <Field label="Cost centres (optional)">
-            <div className="inv-ccs">
-              {ccs.map((cc, n) => (
-                <div key={n} className="inv-cc">
-                  <Select value={cc} onChange={(x) => setCc(n, x)} placeholder="No cost centre" options={ccOpts} aria-label={`Cost centre ${n + 1}`} />
-                  {ccs.length > 1 && <Btn small kind="ghost" icon="trash" aria-label={`Remove cost centre ${n + 1}`} onClick={() => setCcs(ccs.filter((_, j) => j !== n))} />}
-                </div>
-              ))}
-              <Btn small kind="s" icon="plus" disabled={ccs.length >= 20} onClick={() => setCcs([...ccs, ''])}>Cost centre</Btn>
-            </div>
+          <Field label="Cost centres and amounts (optional)" hint="Amount or % of the amount before VAT. Shown on the invoice, not added to the total.">
+            <CostCentreShares rows={ccs} onChange={setCcs} baseCents={cents} />
           </Field>
           <Field label="Amount *" hint={filled || undefined}>
             <input inputMode="decimal" placeholder="0.00" style={{ textAlign: 'right' }} value={amount} onChange={(e) => (setAmount(e.target.value), setFilled(''))} />

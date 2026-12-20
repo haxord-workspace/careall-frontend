@@ -765,6 +765,7 @@ tbody tr.cl:focus, .vrow:focus, .dd .it:focus { outline: 2px solid #6366f1; outl
 .inv-ccs { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .inv-cc { display: flex; gap: 6px; align-items: center; width: 100%; }
 .inv-cc > :first-child { flex: 1; min-width: 0; }
+.inv-cc .cc-val { width: 92px; flex: none; text-align: right; }
 .inv-notes.inv-notes { height: 64px; }
 .inv-total { margin-right: auto; font-size: 15px; }
 .inv-total b { font-size: 18px; font-variant-numeric: tabular-nums; }
@@ -958,3 +959,8 @@ tbody tr.cl:focus, .vrow:focus, .dd .it:focus { outline: 2px solid #6366f1; outl
   .doc-print, .doc-print [data-a], .doc-print .card, .doc-print .kpi { opacity: 1 !important; transform: none !important; }
 }
 
+
+/* Journal line: cost centre picker, or "N cost centres" once it has a breakdown, plus the % button that opens it. */
+.vf-cc { display: flex; gap: 4px; align-items: center; min-width: 0; }
+.vf-cc > :first-child { flex: 1; min-width: 0; }
+.vf-ccn { justify-content: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
