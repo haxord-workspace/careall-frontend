@@ -39,15 +39,17 @@ export function Invoices() {
   const { can } = useAuth();
   const nav = useNavigate();
   const ref = useEnter(tab);
-  const [newOpen, setNewOpen] = useState<'' | 'new' | 'bulk'>('');
+  const [newOpen, setNewOpen] = useState<'' | 'new' | 'bulk' | 'opening'>('');
   const [preset, setPreset] = useState('');
   return (
     <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <PageHead title="Invoices" sub="Candidate invoices (placement fee, costs Careall paid, and VAT) and other invoices such as office services.">
         {can('invoices', 'create') && <Btn kind="s" icon="plus" onClick={() => nav('/staff/accounting/vouchers/bulk?kind=invoice')}>Multiple entry</Btn>}
+        {can('invoices', 'create') && <Btn kind="s" icon="clip" onClick={() => setNewOpen('opening')}>Opening balance</Btn>}
         {can('invoices', 'create') && <Btn kind="p" icon="plus" onClick={() => (setPreset(''), setNewOpen('new'))}>New invoice</Btn>}
       </PageHead>
       {newOpen === 'new' && <InvoiceForm presetCandidate={preset} onClose={() => setNewOpen('')} onDone={(id) => nav(`/staff/accounting/invoices/${id}`)} />}
+      {newOpen === 'opening' && <OpeningModal onClose={() => setNewOpen('')} onDone={(id) => nav(`/staff/accounting/invoices/${id}`)} />}
       <div className="toolbar" data-a>
         <Tabs
           value={tab}
@@ -195,8 +197,11 @@ export interface InvoiceData {
   paidAmount: string;
   creditedAmount: string;
   balance: string;
-  payments: Array<{ id: string; paidOn: string; method: string; reference: string | null; amount: string; account?: string; journalEntryId: string }>;
-  creditNotes: Array<{ id: string; creditNo: string; issueDate: string; amount: string; taxAmount: string; reason: string; account?: string }>;
+  /** Staff also see cancelled receipts and credit notes (marked cancelled); clients see only live ones. */
+  payments: Array<{ id: string; paidOn: string; method: string; reference: string | null; amount: string; account?: string; journalEntryId: string; cancelled?: boolean; cancelReason?: string | null }>;
+  creditNotes: Array<{ id: string; creditNo: string; issueDate: string; amount: string; taxAmount: string; reason: string; account?: string; cancelled?: boolean; cancelReason?: string | null }>;
+  /** A client balance brought in from before Careall. */
+  isOpening?: boolean;
   company: { name: string; address: string; phone?: string; email?: string; website?: string; logoUrl?: string | null };
   /** Letter text, bank details, signer and seal (from Settings › Invoice letter). */
   letter?: { intro: string; closing: string; signatory: string; signatoryTitle: string; bank: { holder: string; bank: string; account: string; branch: string; swift: string }; seal: string | null };
@@ -274,10 +279,10 @@ export function InvoiceView({ i }: { i: InvoiceData }) {
         <div className="iv-trow"><span>Subtotal</span><span>{amt(i.subtotal)}</span></div>
         {Number(i.taxAmount) > 0 && <div className="iv-trow"><span>VAT {Number(i.taxRate).toFixed(2)}%</span><span>{amt(i.taxAmount)}</span></div>}
         <div className="iv-grand"><span>Total</span><span>{money(i.total, i.currency)}</span></div>
-        {(i.creditNotes ?? []).map((cn) => (
+        {(i.creditNotes ?? []).filter((cn) => !cn.cancelled).map((cn) => (
           <div key={cn.id} className="iv-trow"><span>Credit note {cn.creditNo}</span><span>-{amt(cn.amount)}</span></div>
         ))}
-        {(i.payments ?? []).map((p) => (
+        {(i.payments ?? []).filter((p) => !p.cancelled).map((p) => (
           <div key={p.id} className="iv-trow"><span>Paid {date(p.paidOn)} · {label(p.method)}</span><span>-{amt(p.amount)}</span></div>
         ))}
         {settled && <div className="iv-grand"><span>Balance due</span><span>{money(i.balance, i.currency)}</span></div>}
@@ -335,6 +340,7 @@ export function InvoiceDetail() {
   const q = useQ<InvoiceData>(['invoice', id], `/invoices/${id}`);
   const { can } = useAuth();
   const [modal, setModal] = useState<'' | 'pay' | 'void' | 'edit' | 'reject' | 'credit'>('');
+  const [undo, setUndo] = useState<null | { kind: 'receipt' | 'credit'; id: string; label: string }>(null);
   const reload = () => q.refetch();
   const ref = useEnter(q.data?.status);
   const send = useM(() => post<{ entryNo: string }>(`/invoices/${id}/send`), { ok: (r) => `Sent. Sales voucher ${r.entryNo} posted.`, onDone: reload });
@@ -343,13 +349,20 @@ export function InvoiceDetail() {
   const ctl = useControls('invoice', id);
   const locked = Boolean(ctl.data?.lock.locked);
   const done = () => (setModal(''), reload(), ctl.refetch());
+  const cancel = useM(
+    (reason: string) => (undo!.kind === 'receipt' ? post<{ reversal: string }>(`/receivables/receipts/${undo!.id}/cancel`, { reason }) : post<{ reversal: string }>(`/receivables/credit-notes/${undo!.id}/cancel`, { reason })),
+    { ok: (r) => `Cancelled. Reversal voucher ${r.reversal} posted.`, invalidate: [['invoices'], ['badges']], onDone: () => (setUndo(null), reload(), ctl.refetch()) },
+  );
   return (
     <Loading q={q}>
       {() => {
         const i = q.data!;
         // Once money or a credit note is on it, an invoice is corrected with a credit note, not edited or voided.
         const settledSome = Number(i.paidAmount ?? 0) + Number(i.creditedAmount ?? 0) > 0;
-        const editable = ['draft', 'sent'].includes(i.status) && !settledSome;
+        const editable = ['draft', 'sent'].includes(i.status) && !settledSome && !i.isOpening;
+        // One row per receipt voucher: a receipt that settled several invoices is cancelled as a whole.
+        const receipts = [...new Map((i.payments ?? []).map((p) => [p.journalEntryId, p])).values()];
+        const settlements = [...receipts.map((p) => ({ key: p.id, kind: 'receipt' as const, id: p.journalEntryId, text: `Payment ${date(p.paidOn)} · ${label(p.method)}${p.reference ? ` · ${p.reference}` : ''}`, amount: p.amount, cancelled: p.cancelled, reason: p.cancelReason })), ...(i.creditNotes ?? []).map((cn) => ({ key: cn.id, kind: 'credit' as const, id: cn.id, text: `Credit note ${cn.creditNo} · ${date(cn.issueDate)} · ${cn.reason}`, amount: cn.amount, cancelled: cn.cancelled, reason: cn.cancelReason }))];
         const shareText = invoiceShareText(i);
         return (
           <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -381,7 +394,27 @@ export function InvoiceDetail() {
               </div>
             )}
             {editable && <LockNotice type="invoice" id={i.id} c={ctl.data} />}
+            {i.isOpening && <div className="card pill noprint" style={{ borderRadius: 16 }} data-a>Opening balance brought in from before Careall. It is not income in this year's books. To correct it, void it and enter it again.</div>}
             <InvoiceView i={i} />
+            {settlements.length > 0 && (
+              <Card title="Payments and credit notes" className="noprint">
+                <div className="tw fit">
+                  <table>
+                    <tbody>
+                      {settlements.map((m) => (
+                        <tr key={m.key}>
+                          <td>{m.text}{m.cancelled && <span className="pill bd" style={{ marginLeft: 8 }}>Cancelled{m.reason ? `: ${m.reason}` : ''}</span>}</td>
+                          <td className="r">{amt(m.amount)}</td>
+                          <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                            {!m.cancelled && can('invoices', 'delete') && <Btn small kind="ghost" icon="x" onClick={() => setUndo({ kind: m.kind, id: m.id, label: m.text })}>Cancel</Btn>}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            )}
             <Card title="Ledgers" className="noprint">
               <div className="kv">
                 <span className="mut">Billed to</span><b>{i.receivableAccount ?? 'Accounts receivable (default)'}</b>
@@ -403,6 +436,11 @@ export function InvoiceDetail() {
             {modal === 'reject' && <ReasonModal title={`Payment not received for ${i.invoiceNo}`} label="What to tell the client" action="Mark not received" busy={reject.isPending} onClose={() => setModal('')} onSubmit={(r) => reject.mutate(r)}><p className="mut">The client's payment report is cleared and they get a notification with your note. The invoice stays open.</p></ReasonModal>}
             {modal === 'void' && <ReasonModal title={`Void ${i.invoiceNo}`} action="Void invoice" busy={voidM.isPending} onClose={() => setModal('')} onSubmit={(r) => voidM.mutate(r)}><p className="mut">{i.status === 'sent' ? `A reversal voucher is posted${i.kind === 'placement' ? ' and the costs become billable again' : ''}.` : 'The draft is cancelled.'}</p></ReasonModal>}
             {modal === 'edit' && <InvoiceForm i={i} onClose={() => setModal('')} onDone={done} />}
+            {undo && (
+              <ReasonModal title={undo.kind === 'receipt' ? 'Cancel this receipt' : 'Cancel this credit note'} action={undo.kind === 'receipt' ? 'Cancel receipt' : 'Cancel credit note'} busy={cancel.isPending} onClose={() => setUndo(null)} onSubmit={(r) => cancel.mutate(r)}>
+                <p className="mut">{undo.label}. A reversal voucher is posted on the original date (or today if that period is closed), and the invoice gets its balance back.{undo.kind === 'receipt' ? ' If this receipt paid other invoices too, they reopen as well.' : ''} The original stays on record, marked cancelled.</p>
+              </ReasonModal>
+            )}
           </div>
         );
       }}
@@ -660,6 +698,35 @@ function InvoiceForm({ i, presetCandidate, onClose, onDone }: { i?: InvoiceData;
         </div>
         <Field label="Notes (optional)"><textarea className="inv-notes" value={notes} maxLength={1000} onChange={(e) => setNotes(e.target.value)} placeholder="Shown on the invoice" /></Field>
         {i?.status === 'sent' && <SentWarning />}
+      </div>
+    </Modal>
+  );
+}
+
+/**
+ * A client balance from before Careall, entered as an unpaid invoice so it ages and can be paid like any other.
+ * It is posted against Opening balance difference: no income and no VAT in this year's books.
+ */
+function OpeningModal({ onClose, onDone }: { onClose: () => void; onDone: (id: string) => void }) {
+  const orgs = useQ<Array<{ id: string; name: string }>>(['organisations'], '/organisations');
+  const [v, setV] = useState({ organisationId: '', customerName: '', oldInvoiceNo: '', issueDate: '', dueDate: '', amount: '' });
+  const ok = Boolean((v.organisationId || v.customerName.trim()) && v.issueDate && v.dueDate && v.dueDate >= v.issueDate && okMoney(v.amount) && Number(v.amount) > 0);
+  const m = useM(
+    () => post<{ id: string; invoiceNo: string }>('/invoices/opening', { organisationId: v.organisationId || null, customerName: v.organisationId ? null : v.customerName.trim(), oldInvoiceNo: v.oldInvoiceNo.trim() || null, issueDate: v.issueDate, dueDate: v.dueDate, amount: v.amount.trim() }),
+    { ok: (r) => `Opening balance ${r.invoiceNo} added`, invalidate: [['invoices']], onDone: (r) => onDone(r.id) },
+  );
+  return (
+    <Modal title="Opening balance" onClose={onClose} footer={<Btn kind="p" busy={m.isPending} disabled={!ok} onClick={() => m.mutate(undefined)}>Add opening balance</Btn>}>
+      <p className="mut">For an unpaid invoice from before you started using Careall. It shows in receivables ageing and can be paid like any other invoice, but it is not counted as income this year.</p>
+      <div className="fg">
+        <Field label="Client">
+          <Select value={v.organisationId} onChange={(x) => setV({ ...v, organisationId: x })} options={(orgs.data ?? []).map((o) => ({ value: o.id, label: o.name }))} placeholder="Not a client in Careall" />
+        </Field>
+        {!v.organisationId && <Field label="Customer name *"><input value={v.customerName} maxLength={160} onChange={(e) => setV({ ...v, customerName: e.target.value })} /></Field>}
+        <Field label="Old invoice number"><input value={v.oldInvoiceNo} maxLength={40} onChange={(e) => setV({ ...v, oldInvoiceNo: e.target.value })} /></Field>
+        <Field label="Amount still owed *"><input inputMode="decimal" value={v.amount} onChange={(e) => setV({ ...v, amount: e.target.value })} /></Field>
+        <Field label="Invoice date *"><DateInput value={v.issueDate} onChange={(e) => setV({ ...v, issueDate: e.target.value })} /></Field>
+        <Field label="Due date *" error={v.dueDate && v.issueDate && v.dueDate < v.issueDate ? 'Before the invoice date' : undefined}><DateInput value={v.dueDate} onChange={(e) => setV({ ...v, dueDate: e.target.value })} /></Field>
       </div>
     </Modal>
   );

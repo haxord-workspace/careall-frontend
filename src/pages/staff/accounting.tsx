@@ -34,6 +34,8 @@ export interface Ledger {
   phone: string | null;
   whatsapp: string | null;
   address: string | null;
+  tin: string | null;
+  systemKey?: string | null;
 }
 
 export const VTYPES: Record<string, { name: string; tone: string; icon: string }> = {
@@ -787,6 +789,7 @@ function LedgerView({ l, onClose, onEdit }: { l: Ledger; onClose: () => void; on
         {row('Phone', l.phone ? <a href={`tel:${l.phone}`}>{l.phone}</a> : null)}
         {row('WhatsApp', l.whatsapp)}
         {row('Address', l.address)}
+        {row('TIN', l.tin)}
       </div>
     </Modal>
   );
@@ -851,7 +854,7 @@ function LedgerModal({ l, existing, onClose, onDone }: { l: Ledger | null; exist
   })();
   const [v, setV] = useState({
     code: l?.code ?? '', name: l?.name ?? '', groupName: l?.groupName ?? '', type: l?.type ?? '', ...opening,
-    subtype: l?.subtype ?? '', organisationId: l?.organisationId ?? '', contactName: l?.contactName ?? '', email: l?.email ?? '', phone: l?.phone ?? '', whatsapp: l?.whatsapp ?? '', address: l?.address ?? '',
+    subtype: l?.subtype ?? '', organisationId: l?.organisationId ?? '', contactName: l?.contactName ?? '', email: l?.email ?? '', phone: l?.phone ?? '', whatsapp: l?.whatsapp ?? '', address: l?.address ?? '', tin: l?.tin ?? '',
     bankName: l?.cashBank?.bankName ?? '', last4: l?.cashBank?.last4 ?? '', isActive: l?.isActive ?? true,
   });
   const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement>) => setV({ ...v, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
@@ -868,7 +871,7 @@ function LedgerModal({ l, existing, onClose, onDone }: { l: Ledger | null; exist
 
   const net = debitSide(v.type) ? toCents(v.dr) - toCents(v.cr) : toCents(v.cr) - toCents(v.dr);
   const openingBalance = (net / 100).toFixed(2);
-  const details = { subtype: v.subtype || null, organisationId: v.organisationId || null, contactName: v.contactName || null, email: v.email || null, phone: v.phone || null, whatsapp: v.whatsapp || null, address: v.address || null };
+  const details = { subtype: v.subtype || null, organisationId: v.organisationId || null, contactName: v.contactName || null, email: v.email || null, phone: v.phone || null, whatsapp: v.whatsapp || null, address: v.address || null, tin: v.tin.trim() || null };
   const m = useM(
     () =>
       l
@@ -913,6 +916,7 @@ function LedgerModal({ l, existing, onClose, onDone }: { l: Ledger | null; exist
         <Field label="Phone"><input value={v.phone} onChange={set('phone')} inputMode="tel" /></Field>
         <Field label="WhatsApp No"><input value={v.whatsapp} onChange={set('whatsapp')} inputMode="tel" /></Field>
         <Field label="Contact person name"><input value={v.contactName} onChange={set('contactName')} /></Field>
+        <Field label="TIN (optional)" hint="Taxpayer identification number, printed on invoices"><input value={v.tin} onChange={set('tin')} inputMode="numeric" maxLength={20} /></Field>
         <Field label="Address (optional)" span><input value={v.address} onChange={set('address')} placeholder="Street, city, state, PIN" /></Field>
         <Field label="Opening balance Dr"><input inputMode="decimal" value={v.dr} onChange={set('dr')} placeholder="0.00" /></Field>
         <Field label="Opening balance Cr"><input inputMode="decimal" value={v.cr} onChange={set('cr')} placeholder="0.00" /></Field>
