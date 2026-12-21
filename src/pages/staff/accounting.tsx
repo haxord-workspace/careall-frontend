@@ -8,7 +8,7 @@ import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Pill, ReasonMod
 import { DocFoot, DocHead } from '../../components/docPrint';
 import { del, download, get, patch, post } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { CostCentreSelect } from './costcentres';
+import { CostCentreSelect, CostCentreShares, blankShare, shareRow, sharesForApi, sharesProblem, type CcShareRow } from './costcentres';
 import { amt, date, label, money, monthStart, today, yearStart } from '../../lib/format';
 
 export interface Ledger {
@@ -301,10 +301,18 @@ export function Vouchers() {
   );
 }
 
-type Line = { accountId: string; debit: string; credit: string; memo: string; cc: string };
+/** shares: several cost centres with an amount or % of the line, for information only (the debit or credit stays as typed). */
+type Line = { accountId: string; debit: string; credit: string; memo: string; cc: string; shares: CcShareRow[] };
 /** A ledger on the cash/bank side of a receipt or payment for what the cash or bank amount does not cover (discount, charges…). */
 type Adj = { accountId: string; amount: string };
-const blankLine = (): Line => ({ accountId: '', debit: '', credit: '', memo: '', cc: '' });
+const blankLine = (): Line => ({ accountId: '', debit: '', credit: '', memo: '', cc: '', shares: [] });
+/** A voucher line as the API takes it. */
+type BuiltLine = { accountId: string; debit: string; credit: string; memo: string | null; costCentreId: string | null; costCentres?: Array<{ costCentreId: string; amount?: string; percent?: string }> };
+/** The line's breakdown for the API, or nothing when it has none. */
+const sharesOf = (rows: CcShareRow[]) => {
+  const out = sharesForApi(rows);
+  return out.length ? { costCentres: out } : {};
+};
 const toC = (s: string) => Math.round((Number(s) || 0) * 100);
 const fromC = (c: number) => (c / 100).toFixed(2);
 
@@ -317,7 +325,11 @@ export function VoucherNew() {
   const [cbId, setCbId] = useState('');
   // Receipt / payment: one party ledger, the cash or bank ledger under it, then ledgers for anything the cash or bank amount does not cover.
   const [party, setParty] = useState({ accountId: '', amount: '' });
-  const [cc, setCc] = useState('');
+  // Receipt / payment: one or more cost centres, each with an optional amount or % of the party amount (information only).
+  const [ccRows, setCcRows] = useState<CcShareRow[]>([blankShare()]);
+  const cc = ccRows.find((r) => r.cc)?.cc ?? '';
+  // Journal line whose cost centre breakdown is open.
+  const [splitAt, setSplitAt] = useState<number | null>(null);
   const [cbAmt, setCbAmt] = useState<string | null>(null); // null: same as the party amount
   const [adj, setAdj] = useState<Adj[]>([]);
   const [contra, setContra] = useState({ from: '', to: '', amount: '', cc: '' });
@@ -356,7 +368,7 @@ export function VoucherNew() {
     get(`/accounting/vouchers/${alterId}`).then((v) => {
       setType(v.entryType);
       setD({ date: today(), narration: v.narration, reference: v.reference ?? '', party: v.party ?? '' });
-      setLines(v.lines.map((l: any) => ({ accountId: l.accountId, debit: Number(l.debit) ? l.debit : '', credit: Number(l.credit) ? l.credit : '', memo: l.memo ?? '', cc: l.costCentreId ?? '' })));
+      setLines(v.lines.map((l: any) => ({ accountId: l.accountId, debit: Number(l.debit) ? l.debit : '', credit: Number(l.credit) ? l.credit : '', memo: l.memo ?? '', cc: l.costCentreId ?? '', shares: (l.costCentres ?? []).map((c: any) => shareRow(c.costCentreId, c.amount, c.percent)) })));
       setCandidateId(v.lines.find((l: any) => l.candidateId)?.candidateId ?? '');
       setBillId(v.attachmentFileId ?? '');
     });
@@ -367,20 +379,21 @@ export function VoucherNew() {
   const restC = partyC - cbC - adj.reduce((a, r) => a + toC(r.amount), 0);
   // What the cash or bank amount does not cover goes on a new ledger row, filled with the rest; it repeats until balanced.
   const adjRows: Array<Adj & { auto?: boolean }> = simple && restC > 0 ? [...adj, { accountId: '', amount: fromC(restC), auto: true }] : adj;
-  const built = useMemo(() => {
+  const built = useMemo<BuiltLine[]>(() => {
     if (simple) {
       const book = (c: number) => (recv ? { debit: fromC(c), credit: '0' } : { debit: '0', credit: fromC(c) });
       const against = (c: number) => (recv ? { debit: '0', credit: fromC(c) } : { debit: fromC(c), credit: '0' });
       return [
-        { accountId: party.accountId, ...against(partyC), memo: null, costCentreId: cc || null },
+        { accountId: party.accountId, ...against(partyC), memo: null, costCentreId: cc || null, ...sharesOf(ccRows) },
         { accountId: cbId, ...book(cbC), memo: null, costCentreId: null },
         ...adjRows.filter((r) => toC(r.amount) > 0).map((r) => ({ accountId: r.accountId, ...book(toC(r.amount)), memo: null, costCentreId: cc || null })),
       ];
     }
     if (type === 'contra' && !alterId) return [{ accountId: contra.to, debit: contra.amount, credit: '0', memo: null, costCentreId: contra.cc || null }, { accountId: contra.from, debit: '0', credit: contra.amount, memo: null, costCentreId: contra.cc || null }];
-    return lines.filter((l) => l.accountId).map((l) => ({ accountId: l.accountId, debit: l.debit || '0', credit: l.credit || '0', memo: l.memo.trim() || null, costCentreId: l.cc || null }));
+    return lines.filter((l) => l.accountId).map((l) => ({ accountId: l.accountId, debit: l.debit || '0', credit: l.credit || '0', memo: l.memo.trim() || null, costCentreId: (l.shares.find((r) => r.cc)?.cc ?? l.cc) || null, ...sharesOf(l.shares) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [simple, recv, type, party, cc, cbId, cbAmt, adj, contra, lines, alterId]);
+  }, [simple, recv, type, party, ccRows, cbId, cbAmt, adj, contra, lines, alterId]);
+  const ccProblem = simple ? sharesProblem(ccRows, true) : lines.map((l) => sharesProblem(l.shares, true)).find(Boolean) ?? null;
   const dr = built.reduce((a, l) => a + Number(l.debit || 0), 0);
   const cr = built.reduce((a, l) => a + Number(l.credit || 0), 0);
   const missingAccount =
@@ -390,7 +403,7 @@ export function VoucherNew() {
       : type === 'contra' && !alterId
         ? !contra.from || !contra.to
         : lines.some((l) => (Number(l.debit) > 0 || Number(l.credit) > 0) && !l.accountId));
-  const canSave = built.length >= 2 && !missingAccount && dr > 0 && Math.abs(dr - cr) <= 0.001 && (!simple || cbC > 0);
+  const canSave = built.length >= 2 && !missingAccount && dr > 0 && Math.abs(dr - cr) <= 0.001 && (!simple || cbC > 0) && !ccProblem;
 
   async function save(postIt: boolean) {
     if (!canSave) return;
@@ -440,7 +453,9 @@ export function VoucherNew() {
           )}
           {simple && (
             <div className="wide">
-              <Field label="Cost centre (optional)"><CostCentreSelect value={cc} onChange={setCc} /></Field>
+              <Field label="Cost centres (optional)" hint="Amount or % of the amount. Shown on the voucher for information; debits and credits do not change.">
+                <CostCentreShares rows={ccRows} onChange={setCcRows} baseCents={partyC} needValues />
+              </Field>
             </div>
           )}
         </div>
@@ -492,7 +507,16 @@ export function VoucherNew() {
             {lines.map((l, i) => (
               <div key={i} className="vf-line vf-jl">
                 <Select className="inp" value={l.accountId} onChange={(v) => setLines(lines.map((x, j) => (j === i ? { ...x, accountId: v } : x)))} aria-label="Ledger" placeholder="Ledger" options={opts(type === 'journal' ? other : all)} />
-                <CostCentreSelect className="inp" value={l.cc} onChange={(v) => setLines(lines.map((x, j) => (j === i ? { ...x, cc: v } : x)))} />
+                <div className="vf-cc">
+                  {l.shares.some((r) => r.cc) ? (
+                    <Btn small kind="s" className="vf-ccn" onClick={() => setSplitAt(i)} title="Cost centres and amounts">
+                      {l.shares.filter((r) => r.cc).length} cost centre{l.shares.filter((r) => r.cc).length === 1 ? '' : 's'}
+                    </Btn>
+                  ) : (
+                    <CostCentreSelect className="inp" value={l.cc} onChange={(v) => setLines(lines.map((x, j) => (j === i ? { ...x, cc: v } : x)))} />
+                  )}
+                  <Btn small kind="ghost" aria-label={`Line ${i + 1}: several cost centres with amounts or %`} title="Several cost centres with amounts or %" onClick={() => setSplitAt(i)}>%</Btn>
+                </div>
                 <input className="inp" style={{ textAlign: 'right' }} inputMode="decimal" placeholder="0.00" aria-label="Debit" value={l.debit} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, debit: e.target.value, credit: e.target.value ? '' : x.credit } : x)))} />
                 <input className="inp" style={{ textAlign: 'right' }} inputMode="decimal" placeholder="0.00" aria-label="Credit" value={l.credit} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, credit: e.target.value, debit: e.target.value ? '' : x.debit } : x)))} />
                 {lines.length > 2 ? <Btn small kind="ghost" icon="trash" aria-label="Remove line" onClick={() => setLines(lines.filter((_, j) => j !== i))} /> : <span />}
@@ -500,6 +524,21 @@ export function VoucherNew() {
             ))}
             <Btn small kind="s" icon="plus" onClick={() => setLines([...lines, blankLine()])}>Line</Btn>
           </div>
+        )}
+        {splitAt !== null && lines[splitAt] && (
+          <Modal
+            title={`Cost centres for line ${splitAt + 1}`}
+            onClose={() => setSplitAt(null)}
+            footer={<Btn kind="p" disabled={Boolean(sharesProblem(lines[splitAt].shares, true))} onClick={() => setSplitAt(null)}>Done</Btn>}
+          >
+            <p className="mut" style={{ marginTop: 0, fontSize: 13 }}>Give each cost centre an amount or a % of this line. They are shown on the voucher for information; the debit or credit stays as typed.</p>
+            <CostCentreShares
+              rows={lines[splitAt].shares.length ? lines[splitAt].shares : [{ ...blankShare(), cc: lines[splitAt].cc }]}
+              onChange={(rows) => setLines(lines.map((x, j) => (j === splitAt ? { ...x, shares: rows, cc: rows.find((r) => r.cc)?.cc ?? '' } : x)))}
+              baseCents={toC(lines[splitAt].debit || lines[splitAt].credit)}
+              needValues
+            />
+          </Modal>
         )}
         <div className={withBill ? 'vf-tail' : undefined}>
           <Field label="Narration (optional)">
@@ -535,6 +574,7 @@ export function VoucherNew() {
           <span>Credit <b>{amt(cr)}</b></span>
           {Math.abs(dr - cr) > 0.001 ? <span className="pill bd">Difference {amt(dr - cr)}</span> : dr > 0 ? <span className="pill ok">Balanced</span> : null}
           {missingAccount && dr > 0 && <span className="pill bd">Choose an account for every voucher line</span>}
+          {ccProblem && <span className="pill bd">{ccProblem}</span>}
           {simple && partyC > 0 && cbC <= 0 && <span className="pill bd">Enter the {recv ? 'amount received into' : 'amount paid from'} cash or bank</span>}
           <div style={{ flex: 1 }} />
           {!alterId && <Btn busy={busy} disabled={!canSave} onClick={() => save(false)}>Save draft</Btn>}
@@ -573,7 +613,7 @@ export function VoucherDetail() {
           v.reference ? `Reference: ${v.reference}` : null,
           v.narration ? `Narration: ${v.narration}` : null,
           '',
-          ...v.lines.map((l: any) => `${l.accountName}: ${Number(l.debit) ? `${amt(l.debit)} Dr` : `${amt(l.credit)} Cr`}`),
+          ...v.lines.map((l: any) => `${l.accountName}: ${Number(l.debit) ? `${amt(l.debit)} Dr` : `${amt(l.credit)} Cr`}${(l.costCentres ?? []).length ? ` (${l.costCentres.map((c: any) => `${c.costCentre} ${amt(c.amount)}`).join(', ')})` : ''}`),
           '',
           `Total: ${amt(dr)}`,
         ].filter((x) => x !== null).join('\n');
@@ -628,7 +668,15 @@ export function VoucherDetail() {
                         <td>{l.accountCode} · {l.accountName}</td>
                         <td onClick={(e) => e.stopPropagation()}>{l.candidate ? <Link to={`/staff/candidates/${l.candidate.id}`}>{l.candidate.fullName}</Link> : ''}{l.candidate && <div className="mut" style={{ fontSize: 12 }}>{l.candidate.refNo}</div>}</td>
                         <td className="mut">{l.memo ?? ''}{l.originalCurrency ? ` (${money(l.originalAmount, l.originalCurrency)} @ ${l.fxRate})` : ''}</td>
-                        <td>{l.costCentre ?? ''}</td>
+                        <td>
+                          {(l.costCentres ?? []).length ? (
+                            (l.costCentres as Array<{ costCentreId: string; costCentre: string; amount: string; percent: string | null }>).map((c) => (
+                              <div key={c.costCentreId} style={{ whiteSpace: 'nowrap' }}>
+                                {c.costCentre} <span className="mut">{amt(c.amount)}{c.percent ? ` (${Number(c.percent)}%)` : ''}</span>
+                              </div>
+                            ))
+                          ) : (l.costCentre ?? '')}
+                        </td>
                         <td className="r">{Number(l.debit) ? amt(l.debit) : ''}</td>
                         <td className="r">{Number(l.credit) ? amt(l.credit) : ''}</td>
                       </tr>
