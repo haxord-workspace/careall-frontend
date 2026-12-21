@@ -223,6 +223,12 @@ export function PlacementDetail() {
   const voidCost = useM((cid: string) => post(`/costs/${cid}/void`, { reason: 'Entered by mistake' }), { ok: 'Cost voided with a reversal', onDone: reload });
   const verify = useM((v: { kind: 'visa' | 'agreement'; approve: boolean; reason?: string }) => post(`/processing/${id}/documents/${v.kind}/verify`, { approve: v.approve, reason: v.reason ?? null }), { ok: 'Saved', onDone: () => (setReject(null), reload()) });
   const [reject, setReject] = useState<null | 'visa' | 'agreement'>(null);
+  // A visa or agreement the client sent by email or on paper, uploaded here by staff.
+  const [visaNo, setVisaNo] = useState('');
+  const sendDoc = useM((v: { kind: 'visa' | 'agreement'; fileId: string }) => post(`/processing/${id}/${v.kind}`, { fileId: v.fileId, visaNumber: v.kind === 'visa' ? visaNo || null : null }), {
+    ok: 'Uploaded for the client',
+    onDone: () => (setVisaNo(''), reload()),
+  });
   const [costHist, setCostHist] = useState<null | { id: string; category: string }>(null);
   return (
     <Loading q={q}>
@@ -336,7 +342,7 @@ export function PlacementDetail() {
                 )}
               </Card>
             </div>
-            <Card title="Client documents" actions={<span className="mut">Uploaded by the client</span>}>
+            <Card title="Client documents" actions={<span className="mut">From the client, or uploaded here when they send it by email</span>}>
               <div className="docpair">
                 {(['visa', 'agreement'] as const).map((k) => {
                   const d = p.clientDocs?.[k] ?? (k === 'visa' ? (p.visaFileId ? { fileId: p.visaFileId, status: 'pending', verifiedAt: null, note: null } : null) : p.agreementFileId ? { fileId: p.agreementFileId, status: 'pending', verifiedAt: null, note: null } : null);
@@ -345,7 +351,10 @@ export function PlacementDetail() {
                       key={k}
                       title={k === 'visa' ? 'Visa' : 'Signed agreement'}
                       doc={d}
-                      canUpload={false}
+                      canUpload={can('lmis', 'edit') && ['selected', 'visa_received', 'processing'].includes(p.status)}
+                      busy={sendDoc.isPending}
+                      onSubmit={(fileId) => sendDoc.mutateAsync({ kind: k, fileId })}
+                      extra={k === 'visa' ? <Field label="Visa number (optional)"><input value={visaNo} onChange={(e) => setVisaNo(e.target.value)} /></Field> : undefined}
                       actions={
                         d && can('lmis', 'edit') && (
                           <>
@@ -358,7 +367,7 @@ export function PlacementDetail() {
                   );
                 })}
               </div>
-              {!p.visaFileId && !p.agreementFileId && <p className="mut" style={{ marginBottom: 0 }}>Waiting for the client to upload the visa and the signed agreement.</p>}
+              {!p.visaFileId && !p.agreementFileId && <p className="mut" style={{ marginBottom: 0 }}>Waiting for the client to upload the visa and the signed agreement. If they sent them another way, upload them here.</p>}
             </Card>
             {reject && <ReasonModal title={`Reject the ${reject === 'visa' ? 'visa' : 'signed agreement'}`} label="What should the client fix?" action="Reject" busy={verify.isPending} onClose={() => setReject(null)} onSubmit={(r) => verify.mutate({ kind: reject, approve: false, reason: r })} />}
             {costHist && <ItemHistoryModal type="cost" id={costHist.id} title={`History of ${costHist.category}`} onClose={() => setCostHist(null)} />}

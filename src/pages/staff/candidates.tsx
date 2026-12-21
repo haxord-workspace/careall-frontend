@@ -5,7 +5,7 @@ import { Icon } from '../../components/icons';
 import { Btn, Card, Empty, Field, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, Tabs, useDebounced, useEnter, useM, useQ, useToast, Paged, Pager, DateInput } from '../../components/ui';
 import { post } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { ago, date, dateTime, label } from '../../lib/format';
+import { ago, date, dateTime, label, today } from '../../lib/format';
 import { PrivateRequestDetail, REQUEST_DOCS, type PrivateRequest } from '../../components/privateRequest';
 import { EMPTY, PersonalFields, PublishBox, SkillsFields, saveCandidate, type CandidateDraft, type Country } from './candidateNew';
 
@@ -273,7 +273,7 @@ export function CandidateDetail() {
   const { id } = useParams();
   const q = useQ<Detail>(['candidate', id], `/candidates/${id}`);
   const { can } = useAuth();
-  const [modal, setModal] = useState<'' | 'edit' | 'publish' | 'reject' | 'doc'>('');
+  const [modal, setModal] = useState<'' | 'edit' | 'publish' | 'reject' | 'doc' | 'assign'>('');
   const ref = useEnter(q.data?.id);
   const toast = useToast();
   const reload = () => q.refetch();
@@ -329,6 +329,11 @@ export function CandidateDetail() {
                 {can('candidates', 'edit') && c.profileStatus !== 'rejected' && !c.placement && (
                   <Btn kind="d" icon="x" onClick={() => setModal('reject')}>
                     Reject
+                  </Btn>
+                )}
+                {!c.placement && c.profileStatus !== 'rejected' && can('lmis', 'edit') && (
+                  <Btn icon="plane" onClick={() => setModal('assign')} title="For a candidate a client already chose outside the portal">
+                    Assign to client
                   </Btn>
                 )}
                 {c.placement && can('lmis') && (
@@ -445,6 +450,7 @@ export function CandidateDetail() {
               </Modal>
             )}
             {modal === 'reject' && <ReasonModal title="Reject candidate" action="Reject" busy={reject.isPending} onClose={() => setModal('')} onSubmit={(r) => reject.mutate(r)} />}
+            {modal === 'assign' && <AssignToClient candidateId={c.id} onClose={() => setModal('')} onDone={() => (setModal(''), reload())} />}
             {modal === 'doc' && <AddDocument candidateId={c.id} onClose={() => setModal('')} onDone={() => (setModal(''), reload())} />}
           </div>
         );
@@ -492,6 +498,97 @@ function EditCandidate({ c, onClose, onDone }: { c: Detail; onClose: () => void;
         </div>
       )}
       {tab === 'skills' && <SkillsFields d={d} set={set} />}
+    </Modal>
+  );
+}
+
+interface AssignOptions {
+  clients: Array<{ id: string; name: string }>;
+  partners: Array<{ id: string; name: string }>;
+  stages: Array<{ code: string; name: string }>;
+}
+
+/**
+ * Records a selection made outside the portal (by phone or email, or before Careall used this app): the client,
+ * the date they chose the candidate, the visa and agreement if they are in, and how far processing has got.
+ */
+function AssignToClient({ candidateId, onClose, onDone }: { candidateId: string; onClose: () => void; onDone: () => void }) {
+  const [v, setV] = useState({ organisationId: '', partnerId: '', selectedOn: today(), reachedStage: 'selected', reachedOn: '', visaFileId: '', visaNumber: '', agreementFileId: '', note: '' });
+  const opts = useQ<AssignOptions>(['assign-options', v.organisationId], `/processing/assign-options${v.organisationId ? `?organisationId=${v.organisationId}` : ''}`);
+  const nav = useNavigate();
+  const m = useM(
+    () =>
+      post<{ placementId: string }>(`/candidates/${candidateId}/assign`, {
+        organisationId: v.organisationId,
+        partnerId: v.partnerId || null,
+        selectedOn: v.selectedOn,
+        reachedStage: v.reachedStage === 'selected' ? null : v.reachedStage,
+        reachedOn: v.reachedStage === 'selected' ? null : v.reachedOn || null,
+        visaFileId: v.visaFileId || null,
+        visaNumber: v.visaNumber || null,
+        agreementFileId: v.agreementFileId || null,
+        note: v.note || null,
+      }),
+    { ok: 'Assigned to the client', invalidate: [['candidate', candidateId], ['processing'], ['badges']], onDone: (r) => (onDone(), nav(`/staff/processing/${r.placementId}`)) },
+  );
+  const o = opts.data;
+  const stages = o?.stages ?? [];
+  const pick = (organisationId: string) => setV((x) => ({ ...x, organisationId, partnerId: '', reachedStage: 'selected' }));
+  return (
+    <Modal
+      title="Assign to client"
+      wide
+      onClose={onClose}
+      footer={
+        <Btn kind="p" icon="check" busy={m.isPending} disabled={!v.organisationId || !v.selectedOn} onClick={() => m.mutate(undefined)}>
+          Assign
+        </Btn>
+      }
+    >
+      <p className="mut" style={{ marginTop: 0 }}>
+        For a candidate the client already chose outside the portal. The client is told and sees the candidate under their selections. Later stages can still be recorded from the processing page.
+      </p>
+      <div className="fg">
+        <Field label="Client">
+          <Select value={v.organisationId} onChange={pick} placeholder="Choose the client" options={(o?.clients ?? []).map((c) => ({ value: c.id, label: c.name }))} />
+        </Field>
+        {(o?.partners.length ?? 0) > 0 && (
+          <Field label="Partner (optional)">
+            <Select value={v.partnerId} onChange={(x) => setV({ ...v, partnerId: x })} placeholder="Head office" options={o!.partners.map((p) => ({ value: p.id, label: p.name }))} />
+          </Field>
+        )}
+        <Field label="Chosen on">
+          <DateInput value={v.selectedOn} max={today()} onChange={(e) => setV({ ...v, selectedOn: e.target.value })} />
+        </Field>
+        <Field label="Stage already reached">
+          <Select
+            value={v.reachedStage}
+            disabled={!v.organisationId}
+            onChange={(x) => setV({ ...v, reachedStage: x })}
+            options={stages.length ? stages.map((s) => ({ value: s.code, label: s.name })) : [{ value: 'selected', label: 'Selected' }]}
+          />
+        </Field>
+        {v.reachedStage !== 'selected' && (
+          <Field label="Stages done on (optional)">
+            <DateInput value={v.reachedOn} min={v.selectedOn} max={today()} onChange={(e) => setV({ ...v, reachedOn: e.target.value })} />
+          </Field>
+        )}
+        <Field label="Visa number (optional)">
+          <input value={v.visaNumber} onChange={(e) => setV({ ...v, visaNumber: e.target.value })} />
+        </Field>
+      </div>
+      {v.reachedStage !== 'selected' && (
+        <p className="mut" style={{ fontSize: 13 }}>
+          Every stage up to this one is marked done{v.reachedOn ? ` on ${date(v.reachedOn)}` : ' on the date the client chose the candidate'}. You can change single dates later.
+        </p>
+      )}
+      <div className="g2" style={{ marginTop: 12 }}>
+        <FileDrop kind="document" accept="image/*,application/pdf" label="Visa (optional)" previewId={v.visaFileId || null} onUploaded={(id) => setV((x) => ({ ...x, visaFileId: id }))} />
+        <FileDrop kind="document" accept="image/*,application/pdf" label="Signed agreement (optional)" previewId={v.agreementFileId || null} onUploaded={(id) => setV((x) => ({ ...x, agreementFileId: id }))} />
+      </div>
+      <Field label="Note (optional)">
+        <input value={v.note} placeholder="For example: chosen by phone on the client's visit" onChange={(e) => setV({ ...v, note: e.target.value })} />
+      </Field>
     </Modal>
   );
 }
