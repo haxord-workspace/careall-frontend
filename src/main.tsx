@@ -8,12 +8,11 @@ import { ToastProvider } from './components/ui';
 import { AuthProvider } from './lib/auth';
 import { installKeyNav } from './lib/keynav';
 import { registerPwa } from './lib/pwa';
-import { initTheme } from './lib/theme';
+import { ThemeProvider } from './lib/theme';
 import './styles.css';
 // Standard colours (one brand colour, four status colours). Remove this line to go back to the old colours.
 import './colors.css';
 
-initTheme();
 registerPwa();
 installKeyNav();
 
@@ -25,15 +24,17 @@ const qc = new QueryClient({
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <QueryClientProvider client={qc}>
-      <BrowserRouter>
-        <ToastProvider>
-          <AuthProvider>
-            <App />
-            <UpdateBar />
-          </AuthProvider>
-        </ToastProvider>
-      </BrowserRouter>
-    </QueryClientProvider>
+    <ThemeProvider>
+      <QueryClientProvider client={qc}>
+        <BrowserRouter>
+          <ToastProvider>
+            <AuthProvider>
+              <App />
+              <UpdateBar />
+            </AuthProvider>
+          </ToastProvider>
+        </BrowserRouter>
+      </QueryClientProvider>
+    </ThemeProvider>
   </StrictMode>,
 );

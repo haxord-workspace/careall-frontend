@@ -35,7 +35,7 @@ export function SettingsPage() {
         {() =>
           !s ? null : (
             <>
-              <div className="g2">
+              <div className="g2 items-start">
                 <SettingCard k="company" title="Company" value={s.company}>
                   <div className="fg">
                     <Field label="Name"><input value={s.company.name} onChange={(e) => set('company', { ...s.company, name: e.target.value })} /></Field>
@@ -46,7 +46,7 @@ export function SettingsPage() {
                   </div>
                   <div style={{ marginTop: 12 }}>
                     <FileDrop kind="logo" accept="image/png,image/jpeg,image/svg+xml,image/webp" label="Company logo" hint="PNG or SVG. Served from the CDN." previewId={s.company.logo_file_id} onUploaded={(id) => set('company', { ...s.company, logo_file_id: id })} />
-                    {(s.branding?.logoUrl || s.company.logo_file_id) && <LogoImg src={s.branding?.logoUrl} fileId={s.company.logo_file_id} alt="Current logo" style={{ height: 48, marginTop: 10, borderRadius: 10 }} />}
+                    {(s.branding?.logoUrl || s.company.logo_file_id) && <LogoImg src={s.branding?.logoUrl} fileId={s.company.logo_file_id} alt="Current logo" style={{ height: 48, marginTop: 10, borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--border)', padding: 4, objectFit: 'contain' }} />}
                   </div>
                 </SettingCard>
                 {s.invoice_letter && (() => {
@@ -103,7 +103,7 @@ export function SettingsPage() {
                   </Field>
                 </SettingCard>
               </div>
-              <div className="g2">
+              <div className="g2 items-start">
                 <SettingCard k="expiry_alerts" title="Expiry alerts (days before)" value={Object.fromEntries(Object.entries(s.expiry_alerts).map(([k, v]) => [k, Number(v)]))}>
                   <div className="fg">
                     {Object.keys(s.expiry_alerts).map((k) => (
@@ -164,7 +164,7 @@ function Rates() {
         <div className="toolbar" style={{ marginBottom: 12 }}>
           <span className="mut">Currencies:</span>
           {['ETB', 'AED', 'KWD', 'SAR', 'QAR', 'OMR', 'BHD', 'JOD', 'EUR'].map((c) => (
-            <label key={c} className="check chip" style={{ background: auto.currencies.includes(c) ? 'var(--tint, #EEF2FF)' : 'var(--sf, #fff)' }}>
+            <label key={c} className={`check chip ${auto.currencies.includes(c) ? 'on' : ''}`}>
               <input type="checkbox" disabled={!edit} checked={auto.currencies.includes(c)} onChange={(e) => setAuto.mutate({ ...auto, currencies: e.target.checked ? [...auto.currencies, c] : auto.currencies.filter((x) => x !== c) })} />
               {c}
             </label>

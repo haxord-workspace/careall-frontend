@@ -17,7 +17,24 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <meta name="color-scheme" content="light dark" />
     <title>Careall</title>
+    <script>
+      (function () {
+        try {
+          var KEY = 'careall-theme';
+          var saved = localStorage.getItem(KEY);
+          var t = (saved === 'light' || saved === 'dark')
+            ? saved
+            : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+          var root = document.documentElement;
+          root.setAttribute('data-theme', t);
+          root.classList.toggle('dark', t === 'dark');
+          root.style.colorScheme = t;
+        } catch (e) {}
+      })();
+    </script>
+    <style>html{background:#F7F9FC}html.dark{background:#080D18}</style>
   </head>
   <body>
     <div id="root"></div>

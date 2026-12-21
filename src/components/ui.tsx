@@ -4,6 +4,7 @@ import { cloneElement, createContext, isValidElement, useCallback, useContext, u
 import { createPortal } from 'react-dom';
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
 import { ApiError, get } from '../lib/api';
+import { useChartColors } from '../lib/chartColors';
 import { label as lbl, tone } from '../lib/format';
 import { Icon } from './icons';
 
@@ -152,14 +153,14 @@ export function Card({ title, actions, children, flat, className = '' }: { title
   );
 }
 
-/** A figure card. Numbers show as they are (no counting-up animation anywhere). `plain` is kept for older callers. */
-export function Kpi({ icon, tone: t, value, label }: { icon: string; tone: string; value: string | number; label: string; plain?: boolean }) {
+/** A figure card. Numbers show as they are (no counting-up animation anywhere). `tone` colours the icon (amber or red for warnings). */
+export function Kpi({ icon, tone: t, value, label }: { icon: string; tone?: string; value: string | number; label: string; plain?: boolean }) {
   return (
     <div className="kpi" data-a>
-      <div className={`ci bg-${t}`}>
+      <div className={`ci ${t ? `bg-${t}` : ''}`}>
         <Icon n={icon} />
       </div>
-      <div>
+      <div style={{ minWidth: 0 }}>
         <b>{String(value)}</b>
         <span>{label}</span>
       </div>
@@ -187,8 +188,10 @@ export function Spinner() {
 export function Empty({ icon = 'search', title, children }: { icon?: string; title: string; children?: ReactNode }) {
   return (
     <div className="empty">
-      <Icon n={icon} size="lg" />
-      <p style={{ fontWeight: 700, color: 'var(--ink)', marginTop: 8 }}>{title}</p>
+      <div className="empty-ic">
+        <Icon n={icon} size="lg" />
+      </div>
+      <p style={{ fontWeight: 600, color: 'var(--text)', marginTop: 10 }}>{title}</p>
       {children && <div style={{ marginTop: 6 }}>{children}</div>}
     </div>
   );
@@ -577,10 +580,8 @@ export function useDebounced<T>(v: T, ms = 300) {
 
 // ---------- charts ----------
 
-/** Chart colours in a fixed order: brand indigo first, then teal, amber, slate, blue, rose, and lighter indigo and slate. */
-export const PALETTE = ['#4338CA', '#0D9488', '#F59E0B', '#64748B', '#2563EB', '#E11D48', '#818CF8', '#94A3B8'];
-
 export function Donut({ data, empty = 'No data yet' }: { data: Array<{ name: string; value: number }>; empty?: string }) {
+  const c = useChartColors();
   const rows = data.filter((d) => d.value > 0);
   const total = rows.reduce((a, b) => a + b.value, 0);
   if (!total) return <Empty icon="pie" title={empty} />;
@@ -589,25 +590,25 @@ export function Donut({ data, empty = 'No data yet' }: { data: Array<{ name: str
       <div style={{ width: 170, height: 170, flex: 'none', position: 'relative' }}>
         <ResponsiveContainer>
           <PieChart>
-            <Pie data={rows} dataKey="value" nameKey="name" innerRadius={52} outerRadius={80} paddingAngle={2} stroke="none" isAnimationActive>
+            <Pie data={rows} dataKey="value" nameKey="name" innerRadius={52} outerRadius={80} paddingAngle={2} stroke="none" isAnimationActive={false}>
               {rows.map((_, i) => (
-                <Cell key={i} fill={PALETTE[i % PALETTE.length]} />
+                <Cell key={i} fill={c.chart[i % c.chart.length]} />
               ))}
             </Pie>
-            <Tooltip />
+            <Tooltip contentStyle={{ backgroundColor: c.card, borderColor: c.border, color: c.text, borderRadius: 12 }} itemStyle={{ color: c.text }} />
           </PieChart>
         </ResponsiveContainer>
         <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', pointerEvents: 'none' }}>
-          <b style={{ fontSize: 20 }}>{total}</b>
+          <b style={{ fontSize: 20, fontVariantNumeric: 'tabular-nums', color: 'var(--text)' }}>{total}</b>
           <span className="mut" style={{ fontSize: 11 }}>total</span>
         </div>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 7, fontSize: 13, minWidth: 150, flex: 1 }}>
         {rows.map((d, i) => (
           <div key={d.name} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <i style={{ width: 11, height: 11, borderRadius: 4, background: PALETTE[i % PALETTE.length], flex: 'none' }} />
-            {d.name}
-            <b style={{ marginLeft: 'auto' }}>{d.value}</b>
+            <i style={{ width: 10, height: 10, borderRadius: 999, background: c.chart[i % c.chart.length], flex: 'none' }} />
+            <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.name}</span>
+            <b style={{ marginLeft: 'auto', fontVariantNumeric: 'tabular-nums' }}>{d.value}</b>
           </div>
         ))}
       </div>

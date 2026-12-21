@@ -649,7 +649,7 @@ export function VoucherDetail() {
             </div>
             {manual && <div className="noprint"><LockNotice type="voucher" id={v.id} c={ctl.data} /></div>}
             {(v.reversedBy || v.reversalOfId || v.amendedFromId || v.amendedBy) && (
-              <div className="card noprint" data-a style={{ background: 'var(--warn-bg, #FFFBEB)', borderColor: 'var(--warn-line, #FDE68A)' }}>
+              <div className="card noprint" data-a style={{ background: 'var(--warning-soft)', borderColor: 'var(--warning)', color: 'var(--warning)' }}>
                 {v.reversedBy && <div>Reversed by <Link to={`/staff/accounting/vouchers/${v.reversedBy.id}`}>{v.reversedBy.entryNo}</Link></div>}
                 {v.reversalOfId && <div>This reverses <Link to={`/staff/accounting/vouchers/${v.reversalOfId}`}>{v.reference}</Link></div>}
                 {v.amendedFromId && <div>Corrected version of <Link to={`/staff/accounting/vouchers/${v.amendedFromId}`}>the original voucher</Link></div>}
