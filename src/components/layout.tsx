@@ -62,15 +62,8 @@ export const STAFF_NAV: NavItem[] = [
 /** Shown instead of STAFF_NAV on every /staff/accounting page. */
 export const ACCOUNTING_NAV: NavItem[] = [
   { label: 'Day book', icon: 'book', tone: 'bg-r', to: '/staff/accounting/day-book' },
-  {
-    label: 'Sales', icon: 'doc', tone: 'bg-a', perm: 'invoices',
-    children: [
-      { label: 'Invoices', to: '/staff/accounting/invoices' },
-      { label: 'Quotations and proforma', to: '/staff/accounting/quotations' },
-      { label: 'Recurring invoices', to: '/staff/accounting/recurring' },
-      { label: 'Advances', to: '/staff/accounting/advances' },
-    ],
-  },
+  // Quotations, recurring invoices, advances and bank reconciliation are hidden from the menu (not used yet); their pages still exist.
+  { label: 'Invoices', icon: 'doc', tone: 'bg-a', to: '/staff/accounting/invoices', perm: 'invoices' },
   {
     label: 'Vouchers', icon: 'doc', tone: 'bg-a', perm: 'accounting',
     children: [
@@ -87,7 +80,6 @@ export const ACCOUNTING_NAV: NavItem[] = [
   { label: 'Ledgers', icon: 'clip', tone: 'bg-c', to: '/staff/accounting/ledgers' },
   { label: 'Unders', icon: 'tag', tone: 'bg-a', to: '/staff/accounting/unders', perm: 'accounting' },
   { label: 'Cost centres', icon: 'tag', tone: 'bg-a', to: '/staff/accounting/cost-centres', perm: 'accounting' },
-  { label: 'Bank reconciliation', icon: 'check', tone: 'bg-p', to: '/staff/accounting/reconciliation' },
   { label: 'Financial years', icon: 'lock', tone: 'bg-v', to: '/staff/accounting/years', perm: 'accounting' },
   {
     label: 'Reports', icon: 'chart', tone: 'bg-c', perm: 'accounting',

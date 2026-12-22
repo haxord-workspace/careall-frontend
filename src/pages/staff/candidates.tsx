@@ -297,7 +297,7 @@ export function CandidateDetail() {
             <div className="crumb" data-a>
               <Link to="/staff/candidates">Candidates</Link> / {c.refNo}
             </div>
-            <section className="card" data-a style={{ display: 'flex', gap: 18, alignItems: 'center', flexWrap: 'wrap' }}>
+            <section className="card phead" data-a style={{ display: 'flex', gap: 18, alignItems: 'center', flexWrap: 'wrap' }}>
               <Avatar name={c.fullName} fileId={c.media.photo} size="xl" />
               <div style={{ flex: 1, minWidth: 200 }}>
                 <h1 style={{ fontSize: 22, fontWeight: 800 }}>{c.fullName}</h1>

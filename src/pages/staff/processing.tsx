@@ -243,7 +243,7 @@ export function PlacementDetail() {
             <div className="crumb" data-a>
               <Link to="/staff/processing">LMIS board</Link> / {p.candidate.refNo}
             </div>
-            <section className="hero" data-a>
+            <section className="hero phead" data-a>
               <h1>{p.candidate.fullName}</h1>
               <p>
                 {p.candidate.refNo} · LMIS {p.candidate.lmisId ?? '–'} · Passport {p.candidate.passportNumber ?? '–'} · {p.organisation.shortName}

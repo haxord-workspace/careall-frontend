@@ -5,50 +5,174 @@ import { CvDownload, type CvDownloadChoice } from '../../components/cvDownload';
 import { fileUrl } from '../../lib/api';
 import { DocPanel } from '../../components/docpanel';
 import { PrivateRequestDetail, REQUEST_DOCS, type PrivateRequest } from '../../components/privateRequest';
-import { FileButton, FileDrop, LogoImg, SecureImg, SecureVideo } from '../../components/files';
+import { Avatar, FileButton, FileDrop, LogoImg, SecureImg, SecureVideo } from '../../components/files';
+import { DashHead, Delta, FlowBars, MonthBars, Tile } from '../../components/dash';
 import { Icon } from '../../components/icons';
 import { printInvoice } from '../../components/InvoiceDocument';
 import { Btn, Card, Empty, Field, Kpi, Loading, Modal, PageHead, Pill, ReasonModal, SearchBox, Select, useDebounced, useEnter, useM, useQ, useToast, Paged, Pager, DateInput } from '../../components/ui';
 import { patch, post, put } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { date, dateTime, grad, initials, label, money, today } from '../../lib/format';
+import { ago, date, dateTime, grad, initials, label, money, today } from '../../lib/format';
 import { ClientUserEditModal, ClientUserModal, TempPassword } from '../staff/clients';
 import { InvoiceView, type InvoiceData } from '../staff/invoices';
 
+interface Overview {
+  organisation: { name: string; shortName: string; country: string | null; countryCode: string | null };
+  careall: { phone: string | null; email: string | null };
+  available: number;
+  selected: number;
+  active: number;
+  readyToTravel: number;
+  departed: number;
+  awaitingVisa: number;
+  openInvoices: number;
+  overdueInvoices: number;
+  trend: Array<{ month: string; selected: number; departed: number }>;
+  byStage: Array<{ code: string; name: string; count: number }>;
+  money: Array<{ currency: string; outstanding: string; paidThisYear: string }>;
+  recent: any[];
+  activity: Array<{ placementId: string; fullName: string; photoFileId: string | null; stageName: string; outcome: string; at: string }>;
+}
+
+/** One colour per stage, used for the stage dots, the donut and its legend. */
+export const STAGE_TONE: Record<string, string> = {
+  selected: 'cyan', visa_agreement: 'blue', lmis_contract: 'blue', medical: 'pink', police: 'amber', embassy: 'amber',
+  authentication: 'amber', insurance: 'amber', ticket: 'orange', departed: 'violet', arrived: 'green',
+};
+const tone = (stage: string) => STAGE_TONE[stage] ?? 'indigo';
+
+/** What happens next for a selection, from the client's side. `you` marks a step the client has to take. */
+function nextAction(s: any): { text: string; you: boolean } {
+  if (['selected', 'visa_received'].includes(s.status) && !s.hasVisa) return { text: 'Upload visa', you: true };
+  if (['selected', 'visa_received'].includes(s.status) && !s.hasAgreement) return { text: 'Upload agreement', you: true };
+  if (s.status === 'departed') return { text: 'On the way', you: false };
+  if (s.status === 'arrived') return { text: 'Arrived', you: false };
+  if (['selected', 'visa_received', 'processing'].includes(s.status)) return { text: 'With Careall', you: false };
+  return { text: label(s.status), you: false };
+}
+
 export function PortalHome() {
-  const q = useQ<any>(['portal-overview'], '/portal/overview');
+  const q = useQ<Overview>(['portal-overview'], '/portal/overview');
   const { user } = useAuth();
   const nav = useNavigate();
   const ref = useEnter(q.data);
+  const first = user?.fullName.split(' ')[0];
   return (
-    <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <section className="hero" data-a>
-        <h1>Welcome, {user?.fullName.split(' ')[0]}</h1>
-        <p>{user?.organisation?.name}{user?.partner ? ` · ${user.partner.name}` : ''}</p>
-        <div className="acts" style={{ marginTop: 16 }}>
-          <button className="btn" onClick={() => nav('/portal/candidates')}><Icon n="users" size="sm" /> Browse candidates</button>
-          <button className="btn s" onClick={() => nav('/portal/selections')}><Icon n="clip" size="sm" /> My selections</button>
-        </div>
-      </section>
+    <div ref={ref} className="pd pp" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+      <DashHead
+        wave
+        name={first}
+        context={[user?.organisation?.name, user?.partner?.name, q.data?.organisation.country].filter(Boolean).join(' · ') || undefined}
+      >
+        <button type="button" className="btn" onClick={() => nav('/portal/selections')}>
+          <Icon n="selections" size="sm" /> My selections
+        </button>
+        <button type="button" className="btn p" onClick={() => nav('/portal/candidates')}>
+          <Icon n="users" size="sm" /> Browse candidates{q.data ? <span className="ph-count">{q.data.available}</span> : null}
+        </button>
+      </DashHead>
       <Loading q={q}>
-        {() => (
-          <>
-            <div className="kpis">
-              <Kpi icon="users" tone="c" value={q.data.available} label="Available now" />
-              <Kpi icon="clip" tone="p" value={q.data.active} label="In process" />
-              <Kpi icon="upload" tone="a" value={q.data.awaitingVisa} label="Waiting for your visa" />
-              <Kpi icon="plane" tone="g" value={q.data.departed} label="Departed" />
-              <Kpi icon="doc" tone={q.data.overdueInvoices ? 'x' : 'p'} value={q.data.openInvoices} label={`Open invoices${q.data.overdueInvoices ? ` (${q.data.overdueInvoices} overdue)` : ''}`} />
-            </div>
-            <Card title="Latest selections" actions={<Link className="btn sm s" to="/portal/selections">All</Link>}>
-              {q.data.recent.length === 0 ? (
-                <Empty icon="users" title="You have not selected anyone yet"><Link to="/portal/candidates">Browse candidates</Link></Empty>
-              ) : (
-                q.data.recent.map((s: any) => <SelectionRow key={s.id} s={s} />)
-              )}
-            </Card>
-          </>
-        )}
+        {() => {
+          const o = q.data!;
+          const sel = o.trend.map((m) => m.selected);
+          const dep = o.trend.map((m) => m.departed);
+          const thisMonth = (xs: number[]) => xs[xs.length - 1] ?? 0;
+          const lastMonth = (xs: number[]) => xs[xs.length - 2] ?? 0;
+          const total = o.byStage.reduce((n, x) => n + x.count, 0);
+          // The company phone setting may hold several numbers; the call button uses the first.
+          const phone = o.careall.phone?.split(/[,;/]/)[0]?.trim() || null;
+          return (
+            <>
+              <div className="pd-tiles">
+                <Tile tone="blue" icon="users" value={o.active} label="In progress">
+                  {o.awaitingVisa ? <><b>{o.awaitingVisa}</b> waiting for your visa</> : 'Nothing waiting on you'}
+                </Tile>
+                <Tile tone="green" icon="checkCircle" value={o.selected} label="Selected"><Delta now={thisMonth(sel)} before={lastMonth(sel)} /> this month vs last</Tile>
+                <Tile tone="violet" icon="plane" value={o.readyToTravel} label="Ready to travel">At the ticket stage</Tile>
+                <Tile tone="orange" icon="out" value={o.departed} label="Departed"><Delta now={thisMonth(dep)} before={lastMonth(dep)} /> this month vs last</Tile>
+              </div>
+              <div className="pp-row3">
+                <Card title="My candidates" actions={<Link className="btn sm s" to="/portal/selections">View all <Icon n="arrowRight" size="sm" /></Link>}>
+                  {o.recent.length === 0 ? (
+                    <Empty icon="users" title="You have not selected anyone yet"><Link to="/portal/candidates">Browse candidates</Link></Empty>
+                  ) : (
+                    <div className="pd-list">
+                      {o.recent.map((s) => {
+                        const a = nextAction(s);
+                        return (
+                          <div key={s.id} className="pd-row" onClick={() => nav(`/portal/selections/${s.id}`)}>
+                            <span className={`av ${grad(s.fullName)}`}><SecureImg id={s.photoFileId} alt={s.fullName} fallback={initials(s.fullName)} /></span>
+                            <div className="pd-who">
+                              <b>{s.fullName}</b>
+                              <span className="mut">{s.refNo}{s.partner ? ` · ${s.partner}` : ''}</span>
+                            </div>
+                            <span className={`pd-stage tone-${s.status === 'departed' || s.status === 'arrived' ? tone(s.status) : tone(s.stage)}`}><i />{s.status === 'departed' || s.status === 'arrived' ? label(s.status) : s.stageName}</span>
+                            <Link className={`pd-next ${a.you ? 'you' : ''}`} to={`/portal/selections/${s.id}`} onClick={(e) => e.stopPropagation()}>{a.text}</Link>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </Card>
+                <MonthBars trend={o.trend} />
+                <Card title="Recent activity">
+                  {o.activity.length === 0 ? (
+                    <p className="mut" style={{ margin: 0 }}>Nothing yet.</p>
+                  ) : (
+                    <div className="pd-feed pp-timeline">
+                      {o.activity.slice(0, 5).map((e, i) => (
+                        <Link key={i} to={`/portal/selections/${e.placementId}`} className="pd-feed-row">
+                          <span className={`av ${grad(e.fullName)}`}><SecureImg id={e.photoFileId} alt={e.fullName} fallback={initials(e.fullName)} /></span>
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div className="pd-feed-t"><b>{e.fullName}</b></div>
+                            <div className="pd-feed-sub">{e.outcome === 'done' ? 'Reached' : `${label(e.outcome)} at`} <span className="pd-feed-s">{e.stageName}</span> · {ago(e.at)}</div>
+                          </div>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </Card>
+              </div>
+              <div className="g2">
+                <Card title="Account summary" actions={<Link className="btn sm s" to="/portal/invoices">View invoices <Icon n="arrowRight" size="sm" /></Link>}>
+                    {o.money.length === 0 ? (
+                      <p className="mut" style={{ margin: 0 }}>No invoices yet.</p>
+                    ) : (
+                      o.money.map((m) => (
+                        <div key={m.currency} className="pp-money">
+                          <div className="pp-money-col">
+                            <span className="pp-money-ic orange"><Icon n="coins" /></span>
+                            <div>
+                              <b className={Number(m.outstanding) > 0 ? 'pp-owed' : ''}>{money(m.outstanding, m.currency)}</b>
+                              <span>Outstanding{o.overdueInvoices ? <> · <em className="pp-overdue">{o.overdueInvoices} overdue</em></> : null}</span>
+                            </div>
+                          </div>
+                          <div className="pp-money-col">
+                            <span className="pp-money-ic green"><Icon n="stack" /></span>
+                            <div>
+                              <b>{money(m.paidThisYear, m.currency)}</b>
+                              <span>Paid this year</span>
+                            </div>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </Card>
+                <div className="pd-help" data-a>
+                  <span className="pd-help-ic"><Icon n="headset" /></span>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <b>Need help?</b>
+                    <span>The Careall team is here for you.</span>
+                  </div>
+                  <div className="acts">
+                    {phone && <a className="btn pd-help-btn sm" href={`tel:${phone.replace(/[^\d+]/g, '')}`}><Icon n="chat" size="sm" /> {phone}</a>}
+                    {o.careall.email && <a className="btn pd-help-ghost sm" href={`mailto:${o.careall.email}`}><Icon n="mail" size="sm" /> Email</a>}
+                  </div>
+                </div>
+              </div>
+            </>
+          );
+        }}
       </Loading>
     </div>
   );
@@ -207,12 +331,19 @@ export function PortalSelection() {
         return (
           <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
             <div className="crumb" data-a><Link to="/portal/selections">My selections</Link> / {s.candidate.refNo}</div>
-            <section className="hero" data-a>
-              <h1>{s.candidate.fullName ?? 'Candidate'}</h1>
-              <p>{s.candidate.refNo} · selected {date(s.selectedAt)} · {label(s.status)}</p>
-              <div className="acts" style={{ marginTop: 14 }}>
-                {s.candidate.fullName && <Link className="btn s sm" to={`/portal/candidates/${s.candidate.id}`}>CV</Link>}
-                {s.status === 'selected' && can('portal', 'delete') && <Btn small kind="d" onClick={() => setCancel(true)}>Cancel selection</Btn>}
+            <section className="hero phead" data-a style={{ display: 'flex', gap: 18, alignItems: 'center', flexWrap: 'wrap' }}>
+              <Avatar name={s.candidate.fullName ?? 'Candidate'} fileId={s.candidate.media?.photo ?? null} size="xl" />
+              <div style={{ flex: 1, minWidth: 200 }}>
+                <h1>{s.candidate.fullName ?? 'Candidate'}</h1>
+                <p>{s.candidate.refNo} · selected {date(s.selectedAt)}</p>
+                <div className="acts" style={{ marginTop: 10, alignItems: 'center' }}>
+                  <Pill s={s.status} />
+                  {s.stageName && <span className="pill in">{s.stageName}</span>}
+                </div>
+              </div>
+              <div className="acts">
+                {s.candidate.fullName && <Link className="btn s" to={`/portal/candidates/${s.candidate.id}`}><Icon n="doc" size="sm" /> CV</Link>}
+                {s.status === 'selected' && can('portal', 'delete') && <Btn kind="d" icon="x" onClick={() => setCancel(true)}>Cancel selection</Btn>}
               </div>
             </section>
             {s.cancelReason && <div className="card" style={{ background: 'var(--danger-soft)', borderColor: 'var(--danger)', color: 'var(--danger)' }}><b>{label(s.status)}:</b> {s.cancelReason}</div>}

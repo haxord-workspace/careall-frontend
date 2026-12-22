@@ -56,6 +56,12 @@ const P: Record<string, string> = {
   moon: 'M12 3a6 6 0 009 9 9 9 0 11-9-9z',
   arrowRight: 'M5 12h14M12 5l7 7-7 7',
   loader: 'M21 12a9 9 0 11-6.219-8.56',
+  coins: 'M8 14a6 6 0 100-12 6 6 0 000 12M18.09 10.37A6 6 0 1110.34 18M7 6h1v4M16.71 13.88l.7.71-2.82 2.82',
+  stack: 'M12 8c4.4 0 8-1.3 8-3s-3.6-3-8-3-8 1.3-8 3 3.6 3 8 3M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
+  headset: 'M3 14h3a2 2 0 012 2v3a2 2 0 01-2 2H5a2 2 0 01-2-2v-7a9 9 0 0118 0v7a2 2 0 01-2 2h-1a2 2 0 01-2-2v-3a2 2 0 012-2h3',
+  checkCircle: 'M22 11.1V12a10 10 0 11-5.9-9.1M22 4L12 14l-3-3',
+  selections: 'M9 11l3 3 8-8M20 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11',
+  barChart: 'M12 20V10M18 20V4M6 20v-4',
 };
 
 export function Icon({ n, size, className = '' }: { n: keyof typeof P | string; size?: 'sm' | 'lg'; className?: string }) {

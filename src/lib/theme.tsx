@@ -47,11 +47,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setThemeState((prev) => {
-      const next: Theme = prev === 'dark' ? 'light' : 'dark';
-      applyThemeToDom(next, true);
-      return next;
-    });
+    const next: Theme = readDomTheme() === 'dark' ? 'light' : 'dark';
+    applyThemeToDom(next, true);
+    setThemeState(next);
   }, []);
 
   useEffect(() => {
